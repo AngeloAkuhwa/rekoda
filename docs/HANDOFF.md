@@ -6,7 +6,14 @@
 > where it names a document, that document may since have been archived
 > (see `REKODA_REFERENCE_MANIFEST.md`).
 
-## PR #447 (issue #439), 28 Nov 2026 (read first)
+## #438 PR, 28 Nov 2026 (read first)
+
+- **main:** `3bb138f` (#447, issue #439, merged by the owner 28 Nov 2026 23:19 UTC; not deployed, STAGING ACCEPTANCE PENDING; OD-80 still OPEN, recommendation A). Before it `061d4d1` (#445, OD-57).
+- **Active PR:** #438 (OD-68 race fix, OD-71 flag, the undelivered-prompt refusal), branch `angelo/magical-bell-nsp27i`, base `3bb138f`. CODE COMPLETE, PR OPEN, not merged, not deployed. No migration. Details: the OD-68 and OD-71 rows of `REKODA_LAUNCH_READINESS.md`.
+- **Deployment hold (OWN-104(2)):** still in force until this PR is merged, reviewed and deployed; WhatsApp erasure then stays off until the owner sets `WHATSAPP_DATA_ERASURE_ENABLED=1`.
+- **Queue:** OD-79 needs a ruling first (its fix is design: which correction words name a record); G-59 is already merged (#274, 20 Oct 2026); OD-59 and draft #435 (G-13) are the owner's.
+
+## PR #447 (issue #439), 28 Nov 2026 (history)
 
 - **main:** `061d4d1` (#445, OD-57, merged by the owner 28 Nov 2026 10:20 UTC; not deployed, OWN-104(2) hold; STAGING ACCEPTANCE PENDING). A post-merge independent review of its last delta (`d988944..bf11cf3`) found 0 BLOCKING / 0 IMPORTANT; its MINOR that `paymentPreviewOutOfDate` also answers a draft with no recorded invoice, where nothing "moved", is cosmetic and left as it is.
 - **Active PR:** #447 for issue #439 (a held purchase follows its latest identity question), branch `angelo/magical-bell-nsp27i`, base `061d4d1`. CODE COMPLETE, PR OPEN, not merged, not deployed. Migration `0249_held_purchase_question_message` (additive). OD-80 (issue #439 item 5) is an OPEN OWNER DECISION, recommendation A. Details: the OD-70 row of `REKODA_LAUNCH_READINESS.md`.
