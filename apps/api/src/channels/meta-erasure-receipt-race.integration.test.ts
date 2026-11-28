@@ -106,7 +106,7 @@ describe('the second DELETE MY DATA and a failed receipt for the first prompt (O
     expect(await facetsOf(business.id)).toBe(facets);
   });
 
-  it('a receipt for a prompt that was delivered changes nothing', async () => {
+  it('a delivered receipt does not hold back an erasure the merchant confirmed', async () => {
     const business = await ownerWithCustomer();
     await say('DELETE MY DATA', 'wamid.R3');
     const prompt = lastWamid();
@@ -117,7 +117,12 @@ describe('the second DELETE MY DATA and a failed receipt for the first prompt (O
         businessId: business.id,
         eventType: 'status.delivered',
         externalId: 'wamid.R3-status-delivered',
-        sealedPayload: sealPayload({ status: 'delivered' }, deps.config.vaultKey, 'meta', 'x'),
+        sealedPayload: sealPayload(
+          { status: 'delivered' },
+          deps.config.vaultKey,
+          'meta',
+          'wamid.R3-status-delivered',
+        ),
         failedOutboundMessageId: null,
       }),
     );

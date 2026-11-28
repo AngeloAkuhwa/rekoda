@@ -2243,8 +2243,9 @@ async function deterministicReply(
         skipRefusalsNotBy: await actorOf(tx, businessId, ctx.from),
       });
       /* What this ask closed comes back if its prompt never reaches WhatsApp: the sender's own
-       * refusal and the questions it retired are put back (`reopenClosedDrafts`), so a prompt
-       * nobody saw takes nothing away (issue #438). */
+       * refusal and the questions it retired are put back (`reopenClosedDrafts`; issue #438). A
+       * financial preview it superseded is not: it stays closed, as before, and the merchant sends
+       * it again (fails safe; independent review of #438). */
       if (ctx.outcome) (ctx.outcome.closedByAnswer ??= []).push(...superseded);
       const discarded = superseded.length - (paired && !shownBefore ? 1 : 0);
       const parked = await conversationsRepo.recordDraft(tx, {
