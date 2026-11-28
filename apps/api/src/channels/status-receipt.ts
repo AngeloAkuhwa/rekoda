@@ -1,0 +1,52 @@
+/**
+ * Storing a WhatsApp delivery receipt (G-20) under the tenant whose number sent the message.
+ *
+ * One transaction: the receipt is stored, and a `failed` one for a tenant's outbound message is
+ * queued as a `delivery.status` job in the same commit, so a crash between the two leaves neither.
+ * Everything else (sent, delivered, read) is stored processed and queues nothing.
+ */
+import { events, jobsRepo, type TenantDb } from '@rekoda/db';
+import { JobKind } from '../jobs/queue.service.js';
+
+/**
+ * How many times a `delivery.status` job runs before it dies. It waits on the business's
+ * conversation lock, which an inbound job holds across model calls, so a lock timeout is expected
+ * now and then: dying on the fifth (about 15 s of backoff) would leave an unseen preview
+ * confirmable, and this spans several minutes.
+ */
+export const DELIVERY_STATUS_MAX_ATTEMPTS = 12;
+
+export interface TenantStatus {
+  businessId: string;
+  /** `status.<sent|delivered|read|failed>`. */
+  eventType: string;
+  externalId: string;
+  /** The webhook body, already sealed (`sealPayload`). */
+  sealedPayload: unknown;
+  /** The outbound message a `failed` receipt reports, or null for any other status. */
+  failedOutboundMessageId: string | null;
+}
+
+export async function storeTenantStatus(
+  tx: TenantDb,
+  status: TenantStatus,
+): ReturnType<typeof events.recordEvent> {
+  const stored = await events.recordEvent(tx, {
+    provider: 'meta',
+    eventType: status.eventType,
+    externalId: status.externalId,
+    payload: status.sealedPayload,
+    businessId: status.businessId,
+    processed: status.failedOutboundMessageId === null,
+  });
+  if (stored.isNew && status.failedOutboundMessageId !== null) {
+    await jobsRepo.enqueue(tx, {
+      businessId: status.businessId,
+      kind: JobKind.DeliveryStatus,
+      payload: { eventId: stored.id, outboundMessageId: status.failedOutboundMessageId },
+      singletonKey: stored.id,
+      maxAttempts: DELIVERY_STATUS_MAX_ATTEMPTS,
+    });
+  }
+  return stored;
+}
