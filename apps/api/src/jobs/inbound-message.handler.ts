@@ -2098,6 +2098,12 @@ async function deterministicReply(
        * whole business in one irreversible statement, which is not a thing an
        * accountant or a delegate should be able to do from a phone. */
       if (!(await isOwner(tx, businessId, ctx.from))) return replies.erasureNotYours();
+      /* OD-71 Option A (OWN-104(2)): WhatsApp erasure is off unless the deployment switched it
+       * on. Checked here, on the command path, before either ask opens a prompt, claims one or
+       * erases: nothing below runs, and the merchant is pointed at the email route. */
+      if (!deps.config.whatsappDataErasureEnabled) {
+        return replies.erasureUnavailable(deps.config.webUrl);
+      }
 
       /* Two-message erasure (CG-style): the first ask parks an EraseData
        * draft, the second ask claims it and deletes. Anything else in
@@ -2201,6 +2207,11 @@ async function deterministicReply(
             c.consequence === ERASURE_CONSEQUENCE,
         );
         if (!confirmation) return replies.erasureKept();
+        /* The flag is read again at the destructive step itself, so no later path into this
+         * block can erase while WhatsApp erasure is off (OD-71). */
+        if (!deps.config.whatsappDataErasureEnabled) {
+          return replies.erasureUnavailable(deps.config.webUrl);
+        }
         const run = await deps.commandBus.run(
           tx,
           {

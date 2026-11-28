@@ -259,6 +259,16 @@ export interface ApiConfig {
    */
   voiceTranscriptionEnabled: boolean;
   /**
+   * Whether WhatsApp DELETE MY DATA may run at all (OD-71 Option A, OWN-104(2), issue #438).
+   *
+   * Off by default and fail-closed: only the exact value `1` turns it on; unset, empty or any
+   * other value is off, never permission (an invalid value does not refuse to boot, because off
+   * is already the safe reading). Off, neither ask opens a prompt or erases anything, and the
+   * merchant is pointed at the email route. The owner sets it explicitly once the release gate
+   * in `REKODA_LAUNCH_READINESS.md` (OD-68, OD-71) is met.
+   */
+  whatsappDataErasureEnabled: boolean;
+  /**
    * Whether photographed documents are read at all (ADR 0032, R3).
    *
    * The launch reader is Anthropic Claude vision as a transcription-only
@@ -1628,6 +1638,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     aiModelPrices: env['AI_MODEL_PRICES'] || null,
     aiTranscriptionPrices: env['AI_TRANSCRIPTION_PRICES'] || null,
     voiceTranscriptionEnabled: flag(env['VOICE_TRANSCRIPTION_ENABLED']),
+    whatsappDataErasureEnabled: env['WHATSAPP_DATA_ERASURE_ENABLED'] === '1',
     imageAiEnabled: flag(env['IMAGE_AI_ENABLED']),
     /**
      * Defaults are a ceiling, not a target. At ~₦8 a call (pricing-model.md),
