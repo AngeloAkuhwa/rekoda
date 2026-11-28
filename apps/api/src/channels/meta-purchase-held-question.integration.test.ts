@@ -56,9 +56,15 @@ const latestQuestionState = (businessId: string, userId: string) =>
 /**
  * The delegate is asked about a purchase matching one already booked; with `newMatch` the owner
  * records another match and the delegate's "separate" asks again. Then `reask` asks again
- * ("no" or doubt). Returns the wamids of the first question and of the latest one.
+ * ("no" or doubt), or with `none` the "separate" re-ask stays the latest question. Returns the
+ * wamids of the first question and of the latest one.
  */
-async function askTwice(businessId: string, tag: string, newMatch: boolean, reask: 'no' | 'doubt') {
+async function askTwice(
+  businessId: string,
+  tag: string,
+  newMatch: boolean,
+  reask: 'no' | 'doubt' | 'none',
+) {
   await bookMilo(businessId, tag);
   await say(`wamid.${tag}-first`, MILO, 'I bought 10 cartons of Milo for 100k cash', DELEGATE);
   expect(stubSender.lastText).toContain(QUESTION);
@@ -70,8 +76,10 @@ async function askTwice(businessId: string, tag: string, newMatch: boolean, reas
     await reply(`wamid.${tag}-reask`, 'separate', DELEGATE);
     expect(stubSender.lastText).toContain(QUESTION);
   }
-  await reply(`wamid.${tag}-again`, reask === 'no' ? 'no' : 'yes?', DELEGATE);
-  expect(stubSender.lastText).toContain(REASK);
+  if (reask !== 'none') {
+    await reply(`wamid.${tag}-again`, reask === 'no' ? 'no' : 'yes?', DELEGATE);
+    expect(stubSender.lastText).toContain(REASK);
+  }
   const current = lastWamid();
   expect(current).not.toBe(initial);
   return { initial, current };
@@ -116,6 +124,31 @@ describe('a held purchase follows its latest identity question (#439)', () => {
       },
     );
   }
+
+  /* The "separate" that found another match asks again (`reaskHeld`): with no later re-ask, that
+   * question alone is the hold's latest (CodeRabbit on #447). */
+  it.each(['initial', 'current'] as const)(
+    'a late failure of the %s question when the "separate" re-ask is the latest',
+    async (failed) => {
+      const business = await seedMerchant();
+      const delegate = await addDelegate(business.id);
+      const tag = `H-sep-${failed}`;
+      const { initial, current } = await askTwice(business.id, tag, true, 'none');
+
+      await receipt(DELEGATE, failed === 'initial' ? initial : current, 'failed');
+      await receipt(DELEGATE, failed === 'initial' ? initial : current, 'failed');
+      await drain();
+
+      expect(await latestQuestionState(business.id, delegate)).toBe(
+        failed === 'initial' ? 'open' : 'superseded',
+      );
+      expect(await withdrawnUndelivered(business.id)).toBe(failed === 'initial' ? 0 : 1);
+      await reply(`wamid.${tag}-same`, 'same', DELEGATE);
+      if (failed === 'initial') expect(stubSender.lastText).toContain(SAME_DONE);
+      else expect(stubSender.lastText).not.toContain(SAME_DONE);
+      expect(await purchases(business.id)).toBe(2);
+    },
+  );
 
   it('a hold with no recorded question (made before the link) keeps the earlier rule', async () => {
     const business = await seedMerchant();
