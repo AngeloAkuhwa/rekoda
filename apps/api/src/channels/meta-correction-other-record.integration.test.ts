@@ -1,0 +1,140 @@
+/**
+ * CG5: a correction that also states another record (OD-79; owner ruling OWN-102(2): a correction
+ * mixed with another instruction is asked about). Two shapes reached the replacement before:
+ *  (a) a draft that names nobody outside the anonymous-sale word check (an expense, an order), whose
+ *      other record reuses the draft's figures, so `correctionHoldsOtherFigures` saw nothing;
+ *  (b) an anonymous sale whose other sale names a customer, returned before the word check.
+ * Either way the replacement preview showed only the corrected record, and a "yes" to it dropped the
+ * other one. Now each is asked about: the waiting draft is unchanged and nothing is booked.
+ */
+import { describe, expect, it } from 'vitest';
+import { replies } from '@rekoda/core';
+import { identity, sql, withBusiness } from '@rekoda/db';
+import { buildRunner } from '../jobs/jobs.module.js';
+import {
+  db,
+  deps,
+  messagePayload,
+  post,
+  stubSender,
+  stubTransport,
+  useMetaWebhookHarness,
+  workerDb,
+} from './meta-webhook.fixtures.js';
+
+useMetaWebhookHarness();
+
+const OWNER = '2348031234567';
+
+const expense = (amount: number) => ({
+  intent: 'RecordExpense',
+  description: 'fuel for generator',
+  amount,
+  category: 'utilities',
+  paymentMethod: 'cash',
+});
+const ANON_SALE = {
+  intent: 'RecordSale',
+  customer: { kind: 'none' },
+  items: [{ name: 'cap', quantity: 3, unitPrice: 50_000 }],
+  statedTotal: 150_000,
+  reportedPayment: 0,
+  paymentMethod: 'transfer',
+  discount: null,
+  deliveryFee: null,
+  dueDescription: null,
+};
+/* The model reads only the other sentence's customer into the corrected sale. */
+const FOUR_TO_BOLA = {
+  ...ANON_SALE,
+  customer: { kind: 'mention', mention: 'Bola' },
+  items: [{ name: 'cap', quantity: 4, unitPrice: 50_000 }],
+  statedTotal: 200_000,
+};
+
+async function send(text: string, wamid: string, reading?: unknown) {
+  if (reading) stubTransport.replyWith(reading);
+  await post(messagePayload(OWNER, wamid, text));
+  const runner = buildRunner(workerDb, db, deps);
+  while (await runner.runOnce()) {
+    /* keep going */
+  }
+}
+
+async function seed() {
+  const user = await identity.upsertUserByPhone(db, `+${OWNER}`);
+  return identity.createBusinessWithOwner(db, {
+    name: 'Walk-in Caps',
+    businessType: null,
+    ownerUserId: user.id,
+  });
+}
+
+/** Every record draft with its command, oldest first. */
+const drafts = (businessId: string) =>
+  withBusiness(db, businessId, (tx) =>
+    tx.execute<{ id: string; intent: string; state: string; command: unknown }>(sql`
+      SELECT id, intent, state, command FROM command_drafts
+       WHERE business_id = ${businessId}::uuid AND intent NOT IN ('Query', 'Unclear')
+       ORDER BY insertion_seq`),
+  ).then((rows) => [...rows]);
+
+const booked = (businessId: string) =>
+  withBusiness(db, businessId, async (tx) => ({
+    invoices: Number(
+      (
+        await tx.execute<{ n: string }>(
+          sql`SELECT count(*)::text AS n FROM invoices WHERE business_id = ${businessId}::uuid`,
+        )
+      )[0]?.n ?? 0,
+    ),
+    expenses: [
+      ...(await tx.execute<{ amount_k: number }>(sql`
+        SELECT amount_k::int AS amount_k FROM expenses
+         WHERE business_id = ${businessId}::uuid ORDER BY created_at`)),
+    ].map((r) => r.amount_k),
+  }));
+
+describe('CG5: a correction that also states another record (OD-79)', () => {
+  it('(a) "No, 6k not 5k. Paid 6k for diesel as well" leaves the waiting expense as it was', async () => {
+    const business = await seed();
+    await send('fuel 5k cash', 'wamid.OR-EXP', expense(5_000));
+    const before = await drafts(business.id);
+    expect(before.map((r) => r.state)).toEqual(['pending']);
+
+    const sent = stubSender.sent.length;
+    await send('No, 6k not 5k. Paid 6k for diesel as well', 'wamid.OR-EXP-FIX', expense(6_000));
+    expect(stubSender.sent.length).toBe(sent + 1);
+    expect(stubSender.lastText).toBe(replies.correctionNotClear().text);
+    /* The same draft with the same command, no replacement to confirm, nothing booked. */
+    expect(await drafts(business.id)).toEqual(before);
+    expect(await booked(business.id)).toEqual({ invoices: 0, expenses: [] });
+  });
+
+  it('(b) "No, 4 not 3. Sold 4 caps at 50k to Bola" leaves the anonymous sale as it was', async () => {
+    const business = await seed();
+    await send('Sold 3 caps for 150k', 'wamid.OR-SALE', ANON_SALE);
+    const before = await drafts(business.id);
+    expect(before.map((r) => r.state)).toEqual(['pending']);
+
+    const sent = stubSender.sent.length;
+    await send('No, 4 not 3. Sold 4 caps at 50k to Bola', 'wamid.OR-SALE-FIX', FOUR_TO_BOLA);
+    expect(stubSender.sent.length).toBe(sent + 1);
+    expect(stubSender.lastText).toBe(replies.correctionNotClear().text);
+    expect(await drafts(business.id)).toEqual(before);
+    expect(await booked(business.id)).toEqual({ invoices: 0, expenses: [] });
+  });
+
+  it('a plain expense correction still replaces the preview and books ₦6,000 once', async () => {
+    const business = await seed();
+    await send('fuel 5k cash', 'wamid.OR-PLAIN', expense(5_000));
+    await send('No, fuel was 6k not 5k', 'wamid.OR-PLAIN-FIX', expense(6_000));
+    expect((await drafts(business.id)).map((r) => `${r.intent}:${r.state}`)).toEqual([
+      'RecordExpense:superseded',
+      'RecordExpense:pending',
+    ]);
+    await send('yes', 'wamid.OR-PLAIN-YES1');
+    await send('yes', 'wamid.OR-PLAIN-YES2');
+    expect((await booked(business.id)).expenses).toEqual([600_000]);
+  });
+});
