@@ -2238,11 +2238,15 @@ async function deterministicReply(
       /* A first ask asked again under the current consequence is not a preview the merchant
        * loses: it is not counted as discarded. Another member's refusal is left theirs to answer,
        * as a bare "no" and a correction leave it (CodeRabbit on #437 at aff3f63). */
-      const discarded =
-        (await conversationsRepo.supersedePendingDrafts(tx, businessId, {
-          asOf: ctx.receivedAt,
-          skipRefusalsNotBy: await actorOf(tx, businessId, ctx.from),
-        })) - (paired && !shownBefore ? 1 : 0);
+      const superseded = await conversationsRepo.supersedePendingDraftIds(tx, businessId, {
+        asOf: ctx.receivedAt,
+        skipRefusalsNotBy: await actorOf(tx, businessId, ctx.from),
+      });
+      /* What this ask closed comes back if its prompt never reaches WhatsApp: the sender's own
+       * refusal and the questions it retired are put back (`reopenClosedDrafts`), so a prompt
+       * nobody saw takes nothing away (issue #438). */
+      if (ctx.outcome) (ctx.outcome.closedByAnswer ??= []).push(...superseded);
+      const discarded = superseded.length - (paired && !shownBefore ? 1 : 0);
       const parked = await conversationsRepo.recordDraft(tx, {
         businessId,
         conversationMessageId: ctx.messageId,

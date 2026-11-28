@@ -502,9 +502,10 @@ describe('a first DELETE MY DATA whose prompt fails to send', () => {
     /* The refusal stands; the prompt nobody saw is retired. */
     expect(await drafts()).toEqual(['Unclear/refused:pending', 'EraseData:superseded']);
 
+    /* The yes answers the refusal (and so closes it), never the erasure prompt nobody saw. */
     await say('yes', 'wamid.RF3');
     expect(stubSender.lastText).not.toBe(replies.erasureKept().text);
-    expect(await drafts()).toEqual(['Unclear/refused:pending', 'EraseData:superseded']);
+    expect(await drafts()).toEqual(['Unclear/refused:superseded', 'EraseData:superseded']);
 
     await say('DELETE MY DATA', 'wamid.RF4');
     expect(stubSender.lastText).toBe(replies.confirmErasure().text);

@@ -1198,6 +1198,10 @@ export async function markDraftUnseen(
        AND conversation_message_id = ${conversationMessageId}::uuid
        AND state = 'pending'
        AND (intent = 'Query'
+            /* An erasure prompt that failed to send asked nothing: retired, as a late failed
+             * receipt retires it, so it is never counted as read and the next ask is a new first
+             * ask (issue #438). */
+            OR intent = 'EraseData'
             /* A clarification question too, never a refusal: the refusal is still the member's
              * live request (CodeRabbit on #437 at 88258dc). */
             OR (intent = 'Unclear' AND COALESCE(command->>'refused', '') <> 'true'))`);
@@ -1625,6 +1629,16 @@ export async function supersedePendingDrafts(
    * past it, so a bare "no" never takes away the guard it holds (CodeRabbit on #437 at 3d66867). */
   options: { asOf?: Date; skipRefusalsNotBy?: string | null } = {},
 ): Promise<number> {
+  return (await supersedePendingDraftIds(tx, businessId, options)).length;
+}
+
+/** `supersedePendingDrafts`, naming the drafts it superseded, so a reply nobody received can put
+ * them back (`reopenClosedDrafts`; issue #438). */
+export async function supersedePendingDraftIds(
+  tx: TenantDb,
+  businessId: string,
+  options: { asOf?: Date; skipRefusalsNotBy?: string | null } = {},
+): Promise<string[]> {
   const updated = await tx
     .update(commandDrafts)
     .set({ state: 'superseded', updatedAt: new Date() })
@@ -1637,7 +1651,7 @@ export async function supersedePendingDrafts(
       ),
     )
     .returning({ id: commandDrafts.id });
-  return updated.length;
+  return updated.map((row) => row.id);
 }
 
 /** Not a refusal another member (or nobody) recorded: NULL-safe, see `latestDraftToAnswer`. */
