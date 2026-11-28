@@ -1411,6 +1411,42 @@ export function correctionHoldsOtherFigures(
   return false;
 }
 
+/* A verb that states a record of its own: a sale, a payment, a purchase, an expense or an order. */
+const RECORD_VERB =
+  /(?<![\p{L}\p{N}])(?:sold|sell|sells|selling|paid|pay|pays|bought|buy|buys|spent|spend|spends|ordered|order|orders|received|receive|collected|collect|charged|charge|invoiced|invoice)(?![\p{L}\p{N}])/iu;
+/* What makes a clause the correcting one: it names the value it replaces or what it becomes. */
+const CORRECTING_CLAUSE =
+  /(?<![\p{L}\p{N}])(?:not|instead\s+of|rather\s+than|should\s+be|make\s+it|change(?:\s+\p{L}+){0,2}\s+to)(?![\p{L}\p{N}])/iu;
+/* Clause ends for this check: a comma (never a thousands separator, between two digits), a
+ * semicolon, a line break, a sentence end (never a decimal point, which a digit follows), an "and"
+ * or a "then". */
+const RECORD_CLAUSE_BREAK =
+  /(?<!\d),|,(?!\d)|[;\n]|[.!?](?=\s|$)|(?<![\p{L}\p{N}])(?:and|then)(?![\p{L}\p{N}])/u;
+
+/**
+ * Whether a correction also states another record (OD-79; owner ruling OWN-102(2): a correction
+ * mixed with another instruction is asked about). A clause other than the correcting one that holds
+ * a record verb and a figure ("No, 6k not 5k. Paid 6k for diesel as well", "No, 4 not 3. Sold 4 caps
+ * at 50k to Bola") is a record the replacement would silently drop, even when its figures are the
+ * draft's, so `correctionHoldsOtherFigures` cannot see it. The correcting clause itself may carry a
+ * verb ("No, she paid 60k not 50k"), a clause with no figure states no record ("paid by
+ * transfer"), and one record restated whole with no correcting clause is the replacement itself
+ * ("Sorry, bought fuel for 6k cash", OWN-103(1)); two records are never one. Fails closed: a restated figure in its own clause ("No, 4 not 3. I paid 50k") is asked
+ * about once.
+ */
+export function correctionCarriesAnotherRecord(text: string): boolean {
+  let correcting = 0;
+  let records = 0;
+  for (const clause of text.split(RECORD_CLAUSE_BREAK)) {
+    if (!clause) continue;
+    if (CORRECTING_CLAUSE.test(clause)) correcting += 1;
+    else if (RECORD_VERB.test(clause) && /\d/u.test(clause)) records += 1;
+  }
+  /* A record restated whole is the replacement itself ("Sorry, bought fuel for 6k cash", owner
+   * ruling OWN-103(1)); beside a correcting clause, or beside another record, it is another one. */
+  return records > 1 || (records > 0 && correcting > 0);
+}
+
 /** The field a correction's clause names for its figure, if it names one. */
 type NamedField = 'price' | 'payment' | 'discount' | 'fee' | 'amount' | 'total';
 /** A change's field: a named one, or the amount of a payment or an expense, which is what was paid. */

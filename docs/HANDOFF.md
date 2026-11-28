@@ -6,7 +6,14 @@
 > where it names a document, that document may since have been archived
 > (see `REKODA_REFERENCE_MANIFEST.md`).
 
-## PR #447 (issue #439), 28 Nov 2026 (read first)
+## OD-79 PR, 29 Nov 2026 (read first)
+
+- **main:** `3bb138f` (#447, issue #439, merged by the owner 28 Nov 2026 23:19 UTC; not deployed, OWN-104(2) hold; STAGING ACCEPTANCE PENDING).
+- **Active PR:** OD-79 (a correction that also states another record is asked about, OWN-102(2)), branch `angelo/magical-bell-lo667y`, base `3bb138f`. CODE COMPLETE, PR OPEN, not merged, not deployed. No migration. Details and evidence: the OD-79 row of `REKODA_LAUNCH_READINESS.md`.
+- **Merge authority:** the owner merges (OWN-99 to OWN-107; the 19 Nov freeze suspended OWN-26 and no later ruling restores it). The autopilot opens and drives the PR to READY FOR OWNER MERGE only.
+- **Queue after OD-79:** G-59 is already MERGED (#274, 20 Oct 2026), so the routine prompt's G-59 step is done. Next: #438 and OD-59 stay owner-sequenced; OD-80 is an OPEN OWNER DECISION (recommendation A); then the playbook queue (subscription lifecycle certification, G-96, G-98, G-92(5), G-87, G-99, G-53), each re-verified against main first.
+
+## PR #447 (issue #439), 28 Nov 2026 (history)
 
 - **main:** `061d4d1` (#445, OD-57, merged by the owner 28 Nov 2026 10:20 UTC; not deployed, OWN-104(2) hold; STAGING ACCEPTANCE PENDING). A post-merge independent review of its last delta (`d988944..bf11cf3`) found 0 BLOCKING / 0 IMPORTANT; its MINOR that `paymentPreviewOutOfDate` also answers a draft with no recorded invoice, where nothing "moved", is cosmetic and left as it is.
 - **Active PR:** #447 for issue #439 (a held purchase follows its latest identity question), branch `angelo/magical-bell-nsp27i`, base `061d4d1`. CODE COMPLETE, PR OPEN, not merged, not deployed. Migration `0249_held_purchase_question_message` (additive). OD-80 (issue #439 item 5) is an OPEN OWNER DECISION, recommendation A. Details: the OD-70 row of `REKODA_LAUNCH_READINESS.md`.
