@@ -18,6 +18,7 @@ import {
 import { stubSender } from './meta-webhook.fixtures.js';
 import { drain } from './meta-voice-note.fixtures.js';
 import { lastWamid, receipt } from './meta-preview-expiry.fixtures.js';
+import { mediaMessage } from './meta-continuations.fixtures.js';
 
 useMetaWebhookHarness();
 
@@ -462,5 +463,50 @@ describe('DELETE MY DATA while WhatsApp erasure is off', () => {
       deps.config.whatsappDataErasureEnabled = true;
     }
     expect(await facetsOf(business.id)).toBe(facets);
+  });
+});
+
+/* Issue #438 (CodeRabbit on #437 at 4a5fd80): a first ask whose prompt failed at once showed the
+ * merchant nothing, so it takes nothing away: their own refusal is still pending, the unshown
+ * prompt is retired (never counted as read), and a later ask opens a new prompt. */
+describe('a first DELETE MY DATA whose prompt fails to send', () => {
+  it("keeps the sender's refusal, so their yes claims nothing", async () => {
+    const user = await identity.upsertUserByPhone(db, `+${OWNER}`);
+    const business = await identity.createBusinessWithOwner(db, {
+      name: 'Ada Fashion',
+      businessType: null,
+      ownerUserId: user.id,
+    });
+    const drafts = () =>
+      withBusiness(db, business.id, (tx) =>
+        tx.execute<{ intent: string; state: string; refused: string | null }>(
+          sql`SELECT intent, state, command->>'refused' AS refused FROM command_drafts
+               WHERE business_id = ${business.id}::uuid ORDER BY insertion_seq`,
+        ),
+      ).then((rows) =>
+        [...rows].map((r) => `${r.intent}${r.refused ? '/refused' : ''}:${r.state}`),
+      );
+    /* The owner's own refusal: an unsupported message (a sticker) is answered with one. */
+    await post(
+      mediaMessage('wamid.RF1', {
+        type: 'sticker',
+        sticker: { id: 's-1', mime_type: 'image/webp' },
+      }),
+    );
+    await drain();
+    expect(await drafts()).toEqual(['Unclear/refused:pending']);
+
+    stubSender.failWith();
+    await say('DELETE MY DATA', 'wamid.RF2');
+
+    /* The refusal stands; the prompt nobody saw is retired. */
+    expect(await drafts()).toEqual(['Unclear/refused:pending', 'EraseData:superseded']);
+
+    await say('yes', 'wamid.RF3');
+    expect(stubSender.lastText).not.toBe(replies.erasureKept().text);
+    expect(await drafts()).toEqual(['Unclear/refused:pending', 'EraseData:superseded']);
+
+    await say('DELETE MY DATA', 'wamid.RF4');
+    expect(stubSender.lastText).toBe(replies.confirmErasure().text);
   });
 });
