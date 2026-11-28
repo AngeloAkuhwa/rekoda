@@ -81,6 +81,21 @@ function openFailedReceipt(businessId: string, wamid: string, externalId: string
   return { stored, release, committed };
 }
 
+/**
+ * Whether a session is waiting for the delivery lock of `wamid` (`lockOutboundDelivery`: one
+ * 64-bit advisory key, `hashtextextended('delivery:<business>:<wamid>', 0)`, which pg_locks shows
+ * split into classid (high 32 bits) and objid (low 32 bits) with objsubid 1).
+ */
+async function waitingOnDeliveryLock(businessId: string, wamid: string): Promise<boolean> {
+  const rows = await db.execute<{ n: number }>(sql`
+    WITH k AS (SELECT hashtextextended(${`delivery:${businessId}:${wamid}`}, 0) AS key)
+    SELECT count(*)::int AS n FROM pg_locks l, k
+     WHERE l.locktype = 'advisory' AND NOT l.granted AND l.objsubid = 1
+       AND l.classid::bigint = ((k.key >> 32) & 4294967295)
+       AND l.objid::bigint = (k.key & 4294967295)`);
+  return (rows[0]?.n ?? 0) > 0;
+}
+
 describe('the second DELETE MY DATA and a failed receipt for the first prompt (OD-68)', () => {
   it('a receipt in flight when the second ask is processed stops the erasure', async () => {
     const business = await ownerWithCustomer();
@@ -90,18 +105,32 @@ describe('the second DELETE MY DATA and a failed receipt for the first prompt (O
     const prompt = lastWamid();
 
     const receipt = openFailedReceipt(business.id, prompt, 'wamid.R1-status-failed');
-    await receipt.stored;
-    /* The receipt commits shortly after the second ask starts: before the erasure could commit,
-     * had it waited. */
-    const releaseLater = new Promise<void>((resolve) =>
-      setTimeout(() => {
-        receipt.release();
-        resolve();
-      }, 750),
-    );
-    await Promise.all([say('DELETE MY DATA', 'wamid.R2'), releaseLater, receipt.committed]);
+    let waited = false;
+    try {
+      await receipt.stored;
+      /* The second ask runs while the receipt's transaction holds the prompt's lock. The receipt
+       * is released only once the erasure is seen WAITING on that lock (an explicit checkpoint,
+       * never a fixed delay; CodeRabbit on #448), or once the ask has finished without waiting,
+       * which is the defect: it then read the evidence without the receipt. */
+      let settled = false;
+      const asking = say('DELETE MY DATA', 'wamid.R2').finally(() => (settled = true));
+      const deadline = Date.now() + 10_000;
+      while (!settled && Date.now() < deadline) {
+        if (await waitingOnDeliveryLock(business.id, prompt)) {
+          waited = true;
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      receipt.release();
+      await Promise.all([asking, receipt.committed]);
+    } finally {
+      receipt.release();
+    }
     await drain();
 
+    /* With either lock acquisition removed, the erasure never waits here and erases. */
+    expect(waited).toBe(true);
     expect(await claimedErasures(business.id)).toBe(0);
     expect(await facetsOf(business.id)).toBe(facets);
   });
