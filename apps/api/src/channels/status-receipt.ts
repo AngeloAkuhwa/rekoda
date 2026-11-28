@@ -5,7 +5,7 @@
  * queued as a `delivery.status` job in the same commit, so a crash between the two leaves neither.
  * Everything else (sent, delivered, read) is stored processed and queues nothing.
  */
-import { events, jobsRepo, type TenantDb } from '@rekoda/db';
+import { conversationsRepo, events, jobsRepo, type TenantDb } from '@rekoda/db';
 import { JobKind } from '../jobs/queue.service.js';
 
 /**
@@ -31,6 +31,16 @@ export async function storeTenantStatus(
   tx: TenantDb,
   status: TenantStatus,
 ): ReturnType<typeof events.recordEvent> {
+  /* OD-68 (#438): the receipt for an outbound message takes that message's delivery lock before it
+   * is stored, so a DELETE MY DATA deciding on the same prompt either sees it or is not overtaken
+   * by it. Only a `failed` receipt is evidence of anything; the others are never waited on. */
+  if (status.failedOutboundMessageId !== null) {
+    await conversationsRepo.lockOutboundDelivery(
+      tx,
+      status.businessId,
+      status.failedOutboundMessageId,
+    );
+  }
   const stored = await events.recordEvent(tx, {
     provider: 'meta',
     eventType: status.eventType,

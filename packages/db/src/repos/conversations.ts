@@ -737,6 +737,49 @@ export async function hasRefusalOrQuestionSince(
 }
 
 /**
+ * OD-68 (issue #438): the lock that serialises a delivery receipt for one outbound message with
+ * anything that decides on that message's delivery evidence. Transaction-scoped, keyed by the
+ * business and the provider message id (wamid) through this one derivation, so both sides always
+ * compute the same key. Held to commit.
+ */
+export async function lockOutboundDelivery(
+  tx: TenantDb,
+  businessId: string,
+  providerMessageId: string,
+): Promise<void> {
+  await tx.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtextextended(${`delivery:${businessId}:${providerMessageId}`}, 0))`,
+  );
+}
+
+/**
+ * Take `lockOutboundDelivery` for every reply WhatsApp accepted for a draft's message, in one
+ * fixed order (by wamid), before reading `draftReplyWasSent`. A receipt whose ingress holds the
+ * lock is waited for and then seen; one that arrives after this commits waits for it, and changes
+ * nothing it decided. Callers hold the business lock first, never after: business, then prompt.
+ */
+export async function lockDraftReplyDelivery(
+  tx: TenantDb,
+  businessId: string,
+  draftId: string,
+): Promise<void> {
+  const rows = await tx.execute<{ provider_message_id: string }>(sql`
+    SELECT DISTINCT m.provider_message_id
+      FROM conversation_messages m
+      JOIN command_drafts d
+        ON d.conversation_message_id = m.reply_to_message_id
+       AND d.business_id = m.business_id
+     WHERE d.id = ${draftId}::uuid
+       AND d.business_id = ${businessId}::uuid
+       AND m.direction = 'outbound'
+       AND m.provider_message_id IS NOT NULL
+     ORDER BY m.provider_message_id`);
+  for (const row of rows) {
+    await lockOutboundDelivery(tx, businessId, row.provider_message_id);
+  }
+}
+
+/**
  * Whether WhatsApp accepted the reply that answered the message `draftId` was recorded from: an
  * outbound row that names that message and carries Meta's id (`markOutboundSent`). The erasure's
  * first ask counts only when its prompt was sent (CodeRabbit on #437 at 58dd68b).

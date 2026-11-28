@@ -2159,6 +2159,11 @@ async function deterministicReply(
        * narrower one (before the erasure reached stored chat copies) is no agreement to this: this
        * ask becomes a new first ask below, shown and recorded under the current consequence, and
        * nothing is erased (CodeRabbit on #437 at 3d66867). */
+      /* OD-68 (#438): the first prompt's delivery lock, taken under the business lock already
+       * held and before the delivery evidence is read below, in the transaction that claims the
+       * draft and erases. A failed receipt whose ingress is in flight is waited for and seen; one
+       * arriving later waits for this commit. */
+      if (paired) await conversationsRepo.lockDraftReplyDelivery(tx, businessId, pending.id);
       const askedBefore = paired
         ? (await riskRepo.openConfirmationsFor(tx, businessId, ctx.receivedAt)).filter(
             (c) => c.command === 'EraseData' && c.subject === `draft:${pending.id}`,
