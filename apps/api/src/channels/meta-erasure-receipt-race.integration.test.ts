@@ -107,7 +107,9 @@ describe('the second DELETE MY DATA and a failed receipt for the first prompt (O
     const receipt = openFailedReceipt(business.id, prompt, 'wamid.R1-status-failed');
     let waited = false;
     try {
-      await receipt.stored;
+      /* A receipt that fails to store rejects `committed` before `stored` ever resolves: raced, so
+       * the error reaches the test instead of a timeout (CodeRabbit on #448). */
+      await Promise.race([receipt.stored, receipt.committed]);
       /* The second ask runs while the receipt's transaction holds the prompt's lock. The receipt
        * is released only once the erasure is seen WAITING on that lock (an explicit checkpoint,
        * never a fixed delay; CodeRabbit on #448), or once the ask has finished without waiting,
