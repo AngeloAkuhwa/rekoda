@@ -1489,8 +1489,15 @@ function paymentMethodTransfer(before: string): boolean {
 function orderNounHasFigures(text: string, end: number): boolean {
   const rest = text.slice(end);
   const next = new RegExp(RECORD_VERB_AT.source, 'iu').exec(rest);
-  return /\d/u.test(next ? rest.slice(0, next.index) : rest);
+  const tail = next ? rest.slice(0, next.index) : rest;
+  /* Only the balance the payment leaves ("for the order, balance 100k"; Codex on #449 at 60ac4c1)
+   * is the payment's own; any other figure is an order of its own. */
+  if (ORDER_BALANCE_ONLY.test(tail)) return false;
+  return /\d/u.test(tail);
 }
+/* Nothing but a balance figure, as `PAYMENT_ONLY`'s balance suffix reads it. */
+const ORDER_BALANCE_ONLY =
+  /^[\s,;-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$/iu;
 
 /** The text from each record verb to the next one, with the verb. */
 function recordSegments(text: string): { verb: string; text: string; index: number }[] {
