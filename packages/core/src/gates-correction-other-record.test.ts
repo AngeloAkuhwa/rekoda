@@ -88,6 +88,8 @@ describe('a correction that also states another record (OD-79)', () => {
       'a second payment after a leading negation',
       'No, not 5k, she paid 6k and paid the mechanic 6k',
     ],
+    ['another party still paying', 'Sorry, sold 3 caps at 50k to Bola, Ada paid 50k cash'],
+    ['used as a verb with money', 'No, 6k not 5k. Used 6k for diesel as well'],
   ])('%s is another record', (_label, text) => {
     expect(correctionCarriesAnotherRecord(text)).toBe(true);
   });
@@ -137,6 +139,10 @@ describe('a correction that also states another record (OD-79)', () => {
     ['a method phrase after the figure', 'No, paid 6k in cash, not 5k'],
     ['a leading negation then its replacement', 'No, not 5k, she paid 6k'],
     ['instead of first, then its replacement', 'No, instead of 5k I paid 6k'],
+    /* Codex on #449 at e307508: an item described with a verb form, and the sale's own customer paying. */
+    ['used phones', 'Sorry, sold 3 used phones at 50k to Bola'],
+    ['returned items resold', 'Sorry, sold 4 returned bags at 10k'],
+    ['the named customer paying', 'Sorry, sold 3 caps at 50k to Bola, Bola paid 50k cash'],
   ])('%s is no other record', (_label, text) => {
     expect(correctionCarriesAnotherRecord(text)).toBe(false);
   });
