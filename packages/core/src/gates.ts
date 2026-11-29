@@ -1412,39 +1412,79 @@ export function correctionHoldsOtherFigures(
 }
 
 /* A verb that states a record of its own: a sale, a payment, a purchase, an expense or an order. */
-const RECORD_VERB =
-  /(?<![\p{L}\p{N}])(?:sold|sell|sells|selling|paid|pay|pays|bought|buy|buys|spent|spend|spends|ordered|order|orders|received|receive|collected|collect|charged|charge|invoiced|invoice)(?![\p{L}\p{N}])/iu;
-/* What makes a clause the correcting one: it names the value it replaces or what it becomes. */
-const CORRECTING_CLAUSE =
-  /(?<![\p{L}\p{N}])(?:not|instead\s+of|rather\s+than|should\s+be|make\s+it|change(?:\s+\p{L}+){0,2}\s+to)(?![\p{L}\p{N}])/iu;
-/* Clause ends for this check: a comma (never a thousands separator, between two digits), a
- * semicolon, a line break, a sentence end (never a decimal point, which a digit follows), an "and"
- * or a "then". */
-const RECORD_CLAUSE_BREAK =
-  /(?<!\d),|,(?!\d)|[;\n]|[.!?](?=\s|$)|(?<![\p{L}\p{N}])(?:and|then)(?![\p{L}\p{N}])/u;
+const RECORD_VERBS = String.raw`(?:sold|sell|sells|selling|paid|pay|pays|bought|buy|buys|purchased|purchase|spent|spend|spends|ordered|order|orders|received|receive|collected|collect|charged|charge|invoiced|invoice|transferred|transfer|transfers|sent|send|sends|took|take|takes|gave|give|gives)`;
+const RECORD_VERB_AT = new RegExp(
+  String.raw`(?<![\p{L}\p{N}])${RECORD_VERBS}(?![\p{L}\p{N}])`,
+  'giu',
+);
+/* The verbs that say money moved for a record already stated ("sold 3 wigs for 90k, she paid 50k"). */
+const PAYMENT_VERB = /^(?:paid|pay|pays|transferred|transfer|transfers|sent|send|sends)$/iu;
+/* A payment that states its own purpose ("paid 6k for diesel") is its own record; "for it" or "for
+ * them" points back at the record before it. */
+const OWN_PURPOSE =
+  /(?<![\p{L}\p{N}])for\s+(?!(?:it|them|that|this|those|these|the\s+(?:goods|items|order|sale))(?![\p{L}\p{N}]))\p{L}/iu;
+/* A correcting phrase with the figure it names: "not 5k", "instead of the 3", "should be 60k",
+ * "make it 5", "change the price to 60k". A "not" with no figure ("not paid yet", "not Ada") is no
+ * correcting phrase. */
+const CORRECTING_PHRASE = new RegExp(
+  String.raw`(?<![\p{L}\p{N}])(?:(?:not|instead\s+of|rather\s+than)(?:\s+(?:the|that|this|it|its|it's|was|paid)){0,2}|should\s+be|make\s+it|change(?:\s+\p{L}+){0,2}\s+to)\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?`,
+  'giu',
+);
+/* A sentence end, never a decimal point (a digit follows it). */
+const RECORD_SENTENCE_BREAK = /[.!?](?!\d)|\n/u;
+
+/** The text from each record verb to the next one, with the verb. */
+function recordSegments(text: string): { verb: string; text: string }[] {
+  const at = [...text.matchAll(RECORD_VERB_AT)];
+  return at.map((m, i) => ({
+    verb: m[0],
+    text: text.slice(m.index, i + 1 < at.length ? at[i + 1]!.index : text.length),
+  }));
+}
+
+/** How many records the text states: a verb with a figure after it, a payment for a record already
+ * stated set aside. */
+function recordsStated(text: string): number {
+  let records = 0;
+  for (const segment of recordSegments(text)) {
+    if (!/\d/u.test(segment.text)) continue;
+    if (records > 0 && PAYMENT_VERB.test(segment.verb) && !OWN_PURPOSE.test(segment.text)) continue;
+    records += 1;
+  }
+  return records;
+}
 
 /**
  * Whether a correction also states another record (OD-79; owner ruling OWN-102(2): a correction
- * mixed with another instruction is asked about). A clause other than the correcting one that holds
- * a record verb and a figure ("No, 6k not 5k. Paid 6k for diesel as well", "No, 4 not 3. Sold 4 caps
- * at 50k to Bola") is a record the replacement would silently drop, even when its figures are the
- * draft's, so `correctionHoldsOtherFigures` cannot see it. The correcting clause itself may carry a
- * verb ("No, she paid 60k not 50k"), a clause with no figure states no record ("paid by
- * transfer"), and one record restated whole with no correcting clause is the replacement itself
- * ("Sorry, bought fuel for 6k cash", OWN-103(1)); two records are never one. Fails closed: a restated figure in its own clause ("No, 4 not 3. I paid 50k") is asked
+ * mixed with another instruction is asked about). The replacement would show only the corrected
+ * record, so another one it carries would be dropped, even when its figures are the draft's
+ * (`correctionHoldsOtherFigures` cannot see that). Read from the correcting phrases, never from
+ * punctuation (independent review of #449 at af4d7b6: "No 4 not 3 sold 4 caps at 50k to Bola"):
+ *  - a record verb with a figure after the correcting phrase it follows, or between two of them
+ *    ("No, 6k not 5k. Paid 6k for diesel as well", "No, 4 not 3. Sold 4 caps at 50k to Bola");
+ *  - a record in its own sentence before the correction ("Paid 6k for diesel. No, 6k not 5k");
+ *  - with no correcting phrase, more than one record ("Sorry, bought fuel for 6k. Paid 6k for
+ *    diesel"); one restated whole is the replacement itself ("Sorry, bought fuel for 6k cash",
+ *    OWN-103(1)), its payment included ("Sorry, sold 3 wigs for 90k, she paid 50k").
+ * A verb before its own correcting phrase is the correction's ("No, she paid 60k, not 50k"), and a
+ * verb with no figure after it states no record ("it was 60k not 50k, paid by transfer"). Fails
+ * closed: a figure restated with a verb after the correction ("No, 4 not 3. I paid 50k") is asked
  * about once.
  */
 export function correctionCarriesAnotherRecord(text: string): boolean {
-  let correcting = 0;
-  let records = 0;
-  for (const clause of text.split(RECORD_CLAUSE_BREAK)) {
-    if (!clause) continue;
-    if (CORRECTING_CLAUSE.test(clause)) correcting += 1;
-    else if (RECORD_VERB.test(clause) && /\d/u.test(clause)) records += 1;
+  const phrases = [...text.matchAll(CORRECTING_PHRASE)];
+  if (phrases.length === 0) return recordsStated(text) > 1;
+  /* After each correcting phrase, up to the next one or the end. */
+  for (let i = 0; i < phrases.length; i += 1) {
+    const from = phrases[i]!.index + phrases[i]![0].length;
+    const to = i + 1 < phrases.length ? phrases[i + 1]!.index : text.length;
+    if (recordsStated(text.slice(from, to)) > 0) return true;
   }
-  /* A record restated whole is the replacement itself ("Sorry, bought fuel for 6k cash", owner
-   * ruling OWN-103(1)); beside a correcting clause, or beside another record, it is another one. */
-  return records > 1 || (records > 0 && correcting > 0);
+  /* Before the first one, a whole sentence that states a record; the sentence the correction itself
+   * opens in may carry its own verb ("No, she paid 60k not 50k"). */
+  const sentences = text.slice(0, phrases[0]!.index).split(RECORD_SENTENCE_BREAK);
+  sentences.pop();
+  return sentences.some((sentence) => recordsStated(sentence) > 0);
 }
 
 /** The field a correction's clause names for its figure, if it names one. */
