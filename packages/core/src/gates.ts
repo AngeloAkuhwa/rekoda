@@ -1441,6 +1441,8 @@ const PAYMENT_METHOD_TAIL =
 const BALANCE_BEFORE =
   /(?<![\p{L}\p{N}])(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?[\s,.;:&-]*(?:(?:and|then)[\s,]*)?$/iu;
 const MERCHANT_RECEIVES = /^(?:received|receive|collected|collect)$/iu;
+/* Words between a payer and the payment verb ("she has paid", "he had already paid"). */
+const PAYMENT_AUXILIARY = /^(?:has|have|had|already|just|did)$/iu;
 
 /** Whether a payment segment is the record already stated, paid ("sold 3 wigs for 90k, she paid
  * 50k"), given the text just before its verb. */
@@ -1451,7 +1453,10 @@ function paysForStatedRecord(before: string, segment: { verb: string; text: stri
   if (BALANCE_BEFORE.test(before)) return false;
   /* The merchant receives or collects; only a payer may be someone else ("Bola paid 90k"). */
   if (MERCHANT_RECEIVES.test(segment.verb)) return true;
+  /* An auxiliary or "already" before the verb is not the payer ("she has paid 50k"; Codex on #449
+   * at 6724386). */
   const words = before.trim().split(/\s+/u);
+  while (words.length > 1 && PAYMENT_AUXILIARY.test(words.at(-1) ?? '')) words.pop();
   const token = (words.at(-1) ?? '').replace(/[^\p{L}\p{N}]/gu, '');
   if (/\d/u.test(token) || SAME_PAYER.test(token)) return true;
   /* The record's own party named again as the payer ("sold 3 caps to Bola, Bola paid 50k"; Codex
@@ -1510,6 +1515,15 @@ function recordSegments(text: string): { verb: string; text: string; index: numb
       /* A participle right after a bare count describes the item ("3 used phones", "4 returned
        * bags"), never another record (Codex on #449 at e307508). */
       !(/ed$/iu.test(m[0]) && /(?<![\d.,])\d+\s+$/u.test(text.slice(0, m.index))) &&
+      /* "Not fully paid", "not paid in full", "not paid yet" say how much of the record is paid,
+       * never another payment (Codex on #449 at 6724386). */
+      !(
+        /^paid$/iu.test(m[0]) &&
+        /(?<![\p{L}\p{N}])not\s+(?:yet\s+|fully\s+|completely\s+)?$/iu.test(
+          text.slice(0, m.index),
+        ) &&
+        /^paid(?:\s+(?:in\s+full|fully|yet))?\s*(?:[,.;!]|$)/iu.test(text.slice(m.index))
+      ) &&
       /* "For the order" is what a payment was for, the noun, never an order verb (Codex on #449 at
        * 3b30f3a), unless figures follow it before the next verb ("waiting for the order 5 caps at
        * 50k"; independent review of #449 at a8932dc). */
