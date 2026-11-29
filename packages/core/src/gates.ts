@@ -1485,6 +1485,13 @@ function paymentMethodTransfer(before: string): boolean {
   return new RegExp(RECORD_VERB_AT.source, 'iu').test(sentence);
 }
 
+/** Whether a figure follows "for the order" before the next record verb. */
+function orderNounHasFigures(text: string, end: number): boolean {
+  const rest = text.slice(end);
+  const next = new RegExp(RECORD_VERB_AT.source, 'iu').exec(rest);
+  return /\d/u.test(next ? rest.slice(0, next.index) : rest);
+}
+
 /** The text from each record verb to the next one, with the verb. */
 function recordSegments(text: string): { verb: string; text: string; index: number }[] {
   /* "Transfer" right after a figure, or after "by", "in", "via", "through" or "with", is how it was
@@ -1497,9 +1504,12 @@ function recordSegments(text: string): { verb: string; text: string; index: numb
        * bags"), never another record (Codex on #449 at e307508). */
       !(/ed$/iu.test(m[0]) && /(?<![\d.,])\d+\s+$/u.test(text.slice(0, m.index))) &&
       /* "For the order" is what a payment was for, the noun, never an order verb (Codex on #449 at
-       * 3b30f3a). */
+       * 3b30f3a), unless figures follow it before the next verb ("waiting for the order 5 caps at
+       * 50k"; independent review of #449 at a8932dc). */
       !(
-        /^orders?$/iu.test(m[0]) && /(?<![\p{L}\p{N}])for\s+the\s+$/iu.test(text.slice(0, m.index))
+        /^orders?$/iu.test(m[0]) &&
+        /(?<![\p{L}\p{N}])for\s+the\s+$/iu.test(text.slice(0, m.index)) &&
+        !orderNounHasFigures(text, m.index + m[0].length)
       ),
   );
   return at.map((m, i) => ({
@@ -1553,9 +1563,8 @@ function opensNextCorrection(segment: string): boolean {
  *    diesel"); one restated whole is the replacement itself ("Sorry, bought fuel for 6k cash",
  *    OWN-103(1)), its payment included ("Sorry, sold 3 wigs for 90k, she paid 50k").
  * A verb before its own correcting phrase is the correction's ("No, she paid 60k, not 50k"), and a
- * verb with no figure after it states no record ("it was 60k not 50k, paid by transfer"). Fails
- * closed: a figure restated with a verb after the correction ("No, 4 not 3. I paid 50k") is asked
- * about once.
+ * verb with no figure after it states no record ("it was 60k not 50k, paid by transfer"). A bare
+ * payment after the correction is the corrected record's own ("No, 4 not 3. I paid 50k").
  */
 export function correctionCarriesAnotherRecord(text: string): boolean {
   const phrases = [...text.matchAll(CORRECTING_PHRASE)];
