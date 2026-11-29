@@ -1454,6 +1454,16 @@ function recordsStated(text: string): number {
   return records;
 }
 
+/** Whether the text from a record verb up to the next correcting phrase is that correction's own
+ * head ("she paid 50k" before "not 40k"): one replacement figure, in the same sentence, with no
+ * purpose of its own. "Paid 6k for diesel, not 5k" or "Sold 4 caps at 50k to Bola, not 3" stays a
+ * record of its own. */
+function opensNextCorrection(segment: string): boolean {
+  if (RECORD_SENTENCE_BREAK.test(segment.replace(/[\s,;:-]+$/u, ''))) return false;
+  if (OWN_PURPOSE.test(segment)) return false;
+  return [...segment.matchAll(ANY_FIGURE)].length === 1;
+}
+
 /**
  * Whether a correction also states another record (OD-79; owner ruling OWN-102(2): a correction
  * mixed with another instruction is asked about). The replacement would show only the corrected
@@ -1474,11 +1484,18 @@ function recordsStated(text: string): number {
 export function correctionCarriesAnotherRecord(text: string): boolean {
   const phrases = [...text.matchAll(CORRECTING_PHRASE)];
   if (phrases.length === 0) return recordsStated(text) > 1;
-  /* After each correcting phrase, up to the next one or the end. */
+  /* After each correcting phrase, up to the next one or the end. Before a next one, the last verb
+   * may open that correction ("price 60k not 50k, she paid 50k not 40k", Codex on #449 at a90eef3). */
   for (let i = 0; i < phrases.length; i += 1) {
     const from = phrases[i]!.index + phrases[i]![0].length;
     const to = i + 1 < phrases.length ? phrases[i + 1]!.index : text.length;
-    if (recordsStated(text.slice(from, to)) > 0) return true;
+    let slice = text.slice(from, to);
+    if (i + 1 < phrases.length) {
+      const last = recordSegments(slice).at(-1);
+      if (last && opensNextCorrection(last.text))
+        slice = slice.slice(0, slice.length - last.text.length);
+    }
+    if (recordsStated(slice) > 0) return true;
   }
   /* Before the first one, a whole sentence that states a record; the sentence the correction itself
    * opens in may carry its own verb ("No, she paid 60k not 50k"). */
