@@ -130,6 +130,15 @@ describe('a correction that also states another record (OD-79)', () => {
      * purpose. */
     ['figures after "for the order"', 'No, 4 not 3, waiting for the order 5 caps at 50k'],
     ['an order noun with its own items', 'No, 4 not 3. Thanks for the order 2 bags at 10k'],
+    /* Codex on #449 at 6724386: neither an auxiliary nor "not fully paid" hides another record. */
+    [
+      'another payer before an auxiliary',
+      'Sorry, sold 3 caps at 50k to Bola, Ada has paid 50k cash',
+    ],
+    [
+      'a payment after "not fully paid"',
+      'Sorry, sold 3 caps at 50k, not fully paid, I paid 6k for diesel',
+    ],
     [
       'a record after the balance of a payment for the order',
       'Sorry, sold 3 caps at 50k, she paid 50k for the order, balance 100k, 2 bags at 10k',
@@ -207,6 +216,11 @@ describe('a correction that also states another record (OD-79)', () => {
     /* Codex on #449 at 3b30f3a: "for the order" is the record's own payment, not an order verb. */
     ['a payment for the order', 'Sorry, sold 3 caps at 50k to Bola, she paid 50k for the order'],
     ['a payment for the orders', 'Sorry, sold 3 caps at 50k, she paid 50k for the orders'],
+    /* Codex on #449 at 6724386: an auxiliary before the payment, and a sale not yet paid in full. */
+    ['an auxiliary before the payment', 'Sorry, sold 3 caps at 50k to Bola, she has paid 50k cash'],
+    ['not fully paid', 'Sorry, sold 3 caps at 50k to Bola, not fully paid, balance 50k'],
+    ['not paid in full', 'Sorry, sold 3 caps at 50k to Bola, not paid in full, balance 50k'],
+    ['not paid yet', 'Sorry, sold 3 caps at 50k to Bola, not paid yet'],
     /* Codex on #449 at 60ac4c1: the balance the payment for the order leaves. */
     [
       'the balance after a payment for the order',
