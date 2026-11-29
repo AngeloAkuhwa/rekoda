@@ -53,6 +53,20 @@ describe('a correction that also states another record (OD-79)', () => {
       'another record between two corrections',
       'No, price 60k not 50k, bought rice for 20k, she paid 50k not 40k',
     ],
+    /* Independent review of #449 at f7445d1. */
+    [
+      'a record before the correction in its sentence',
+      'Sorry, I paid 6k for diesel and the fuel was 6k not 5k',
+    ],
+    ['a record before the correction after a comma', 'No, paid 6k for diesel, fuel 6k not 5k'],
+    ['got', 'No, 6k not 5k. Got diesel for 6k as well'],
+    ['used', 'No, 6k not 5k. Used 6k for diesel'],
+    ['refunded', 'No, 6k not 5k. Refunded Ada 6k'],
+    ['lent', 'No, 6k not 5k. Lent Ada 6k'],
+    ['a payment to someone else', 'Sorry, bought fuel for 6k, paid the mechanic 6k'],
+    ['a payment by someone else', 'Sorry, sold 3 wigs for 90k to Ada, Bola paid 90k'],
+    ['a payment of its own after a correction', 'No, 6k not 5k. Paid 6k for diesel'],
+    ['an added payment after a correction', 'No, 6k not 5k. Paid 6k as well'],
   ])('%s is another record', (_label, text) => {
     expect(correctionCarriesAnotherRecord(text)).toBe(true);
   });
@@ -89,6 +103,14 @@ describe('a correction that also states another record (OD-79)', () => {
     ['a count and a payment corrected together', 'No, 4 not 3, she paid 50k not 40k'],
     ['a payment correction in its own sentence', 'No, 4 not 3. She paid 50k not 40k'],
     ['three fields corrected together', 'No, sold 4 not 3, price 60k not 50k, paid 50k not 40k'],
+    /* Codex on #449 at f7445d1: a receipt for the sale is the sale's own. */
+    ['received for the sale', 'Sorry, sold 3 caps at 50k to Bola, received 50k cash'],
+    ['collected for the sale', 'Sorry, sold 3 caps at 50k, collected 50k transfer'],
+    /* Independent review of #449 at f7445d1: the record's own payment after a correction (OD-76). */
+    ['a payment named after a price correction', 'No, price 50k not 40k, she paid 50k'],
+    ['a payment after a quantity correction', 'No, 4 not 3. I paid 50k'],
+    ['a payment already made', 'No, 4 not 3, she paid 100k already'],
+    ['the correction itself with its verb first', 'No, she paid 60k not 50k'],
   ])('%s is no other record', (_label, text) => {
     expect(correctionCarriesAnotherRecord(text)).toBe(false);
   });
