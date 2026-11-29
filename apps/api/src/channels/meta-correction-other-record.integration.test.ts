@@ -109,32 +109,45 @@ describe('CG5: a correction that also states another record (OD-79)', () => {
     /* The same draft with the same command, no replacement to confirm, nothing booked. */
     expect(await drafts(business.id)).toEqual(before);
     expect(await booked(business.id)).toEqual({ invoices: 0, expenses: [] });
+    /* The shown preview is still the one a "yes" confirms: ₦5,000, booked once (independent review
+     * of #449 at af4d7b6). */
+    await send('yes', 'wamid.OR-EXP-YES1');
+    await send('yes', 'wamid.OR-EXP-YES2');
+    expect(await booked(business.id)).toEqual({ invoices: 0, expenses: [500_000] });
   });
 
-  it('(b) "No, 4 not 3. Sold 4 caps at 50k to Bola" leaves the anonymous sale as it was', async () => {
+  it.each([
+    ['SALE', 'No, 4 not 3. Sold 4 caps at 50k to Bola'],
+    /* No punctuation between the two (independent review of #449 at af4d7b6). */
+    ['BARE', 'No 4 not 3 sold 4 caps at 50k to Bola'],
+  ])('(b) %s: %j leaves the anonymous sale as it was', async (id, text) => {
     const business = await seed();
-    await send('Sold 3 caps for 150k', 'wamid.OR-SALE', ANON_SALE);
+    await send('Sold 3 caps for 150k', `wamid.OR-${id}`, ANON_SALE);
     const before = await drafts(business.id);
     expect(before.map((r) => r.state)).toEqual(['pending']);
 
     const sent = stubSender.sent.length;
-    await send('No, 4 not 3. Sold 4 caps at 50k to Bola', 'wamid.OR-SALE-FIX', FOUR_TO_BOLA);
+    await send(text, `wamid.OR-${id}-FIX`, FOUR_TO_BOLA);
     expect(stubSender.sent.length).toBe(sent + 1);
     expect(stubSender.lastText).toBe(replies.correctionNotClear().text);
     expect(await drafts(business.id)).toEqual(before);
     expect(await booked(business.id)).toEqual({ invoices: 0, expenses: [] });
   });
 
-  it('a plain expense correction still replaces the preview and books ₦6,000 once', async () => {
+  it.each([
+    ['PLAIN', 'No, fuel was 6k not 5k'],
+    /* The replaced figure after a comma is the same correction (Codex on #449 at af4d7b6). */
+    ['COMMA', 'No, paid 6k, not 5k'],
+  ])('%s: %j still replaces the preview and books ₦6,000 once', async (id, text) => {
     const business = await seed();
-    await send('fuel 5k cash', 'wamid.OR-PLAIN', expense(5_000));
-    await send('No, fuel was 6k not 5k', 'wamid.OR-PLAIN-FIX', expense(6_000));
+    await send('fuel 5k cash', `wamid.OR-${id}`, expense(5_000));
+    await send(text, `wamid.OR-${id}-FIX`, expense(6_000));
     expect((await drafts(business.id)).map((r) => `${r.intent}:${r.state}`)).toEqual([
       'RecordExpense:superseded',
       'RecordExpense:pending',
     ]);
-    await send('yes', 'wamid.OR-PLAIN-YES1');
-    await send('yes', 'wamid.OR-PLAIN-YES2');
+    await send('yes', `wamid.OR-${id}-YES1`);
+    await send('yes', `wamid.OR-${id}-YES2`);
     expect((await booked(business.id)).expenses).toEqual([600_000]);
   });
 });

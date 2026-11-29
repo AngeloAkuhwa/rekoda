@@ -19,6 +19,26 @@ describe('a correction that also states another record (OD-79)', () => {
     ['thousands separators in both records', 'No, 50,000 not 40,000. Paid 50,000 for diesel'],
     ['another order', 'No, 4 not 3. Ordered 4 caps for 50k'],
     ['two records restated after an apology', 'Sorry, bought fuel for 6k. Paid 6k for diesel'],
+    /* Independent review of #449 at af4d7b6: punctuation, case and verbs. */
+    ['no space after the full stop', 'No, 4 not 3.Sold 4 caps at 50k to Bola'],
+    ['no punctuation at all', 'No 4 not 3 sold 4 caps at 50k to Bola'],
+    ['a dash', 'No, 4 not 3 - sold 4 caps at 50k to Bola'],
+    ['a colon', 'No, 4 not 3: sold 4 caps at 50k to Bola'],
+    ['an ampersand', 'No, 4 not 3 & sold 4 caps at 50k to Bola'],
+    ['capitals', 'NO, 4 NOT 3 AND SOLD 4 CAPS AT 50K TO BOLA'],
+    ['a capital And', 'No, 4 not 3 And sold 4 caps at 50k to Bola'],
+    ['transferred', 'No, 6k not 5k. Bola transferred 6k'],
+    ['sent', 'No, 6k not 5k. Ada sent 6k'],
+    ['took', 'No, 4 not 3. Bola took 4 caps for 50k'],
+    ['purchased', 'No, 4 not 3. Purchased 4 cartons for 50k'],
+    ['gave', 'No, 6k not 5k. Gave the driver 6k'],
+    ['a "not" inside the other record', 'No, 6k not 5k. Paid 6k for diesel not petrol'],
+    [
+      'a named party ruled out after the other record',
+      'No, 4 not 3, sold 4 caps at 50k to Bola, not Ada',
+    ],
+    ['another record before the correction', 'Paid 6k for diesel. No, 6k not 5k'],
+    ['two records restated with no punctuation', 'Sorry bought fuel for 6k paid 6k for diesel'],
   ])('%s is another record', (_label, text) => {
     expect(correctionCarriesAnotherRecord(text)).toBe(true);
   });
@@ -36,6 +56,18 @@ describe('a correction that also states another record (OD-79)', () => {
     ['instead of', 'sorry, 5 wigs instead of 3'],
     ['a decimal figure', 'No, paid 2.5k not 2k'],
     ['one record restated after an apology (OWN-103(1))', 'Sorry, bought fuel for 6k cash'],
+    ['a replacement and its comma-separated "not" (Codex on #449)', 'No, paid 6k, not 5k'],
+    ['a sale restated with its payment', 'Sorry, sold 3 wigs for 90k, she paid 50k'],
+    ['a sale restated with a transfer payment', 'Sorry, sold 2 bags for 20k, paid 20k transfer'],
+    ['an expense restated with its payment', 'Sorry, bought fuel for 6k, paid 6k cash'],
+    [
+      'a sale restated with its payment for them',
+      'Sorry, sold 3 wigs for 90k, she paid 90k for them',
+    ],
+    ['comma pairs with a verb', 'sorry, sold 4 wigs, not 3'],
+    ['capital NOT', 'NO, SHE PAID 60K NOT 50K'],
+    ['a replacement and its "and not"', 'she paid 60k and not 50k'],
+    ['a replacement and its comma-separated "instead of"', 'No, sold 5, instead of 3'],
   ])('%s is no other record', (_label, text) => {
     expect(correctionCarriesAnotherRecord(text)).toBe(false);
   });
