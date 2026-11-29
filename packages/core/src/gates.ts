@@ -1444,8 +1444,13 @@ function paysForStatedRecord(before: string, segment: { verb: string; text: stri
   if (!PAYMENT_VERB.test(segment.verb) || !PAYMENT_ONLY.test(segment.text.trim())) return false;
   /* The merchant receives or collects; only a payer may be someone else ("Bola paid 90k"). */
   if (MERCHANT_RECEIVES.test(segment.verb)) return true;
-  const token = (before.trim().split(/\s+/u).at(-1) ?? '').replace(/[^\p{L}\p{N}]/gu, '');
-  return /\d/u.test(token) || SAME_PAYER.test(token);
+  const words = before.trim().split(/\s+/u);
+  const token = (words.at(-1) ?? '').replace(/[^\p{L}\p{N}]/gu, '');
+  if (/\d/u.test(token) || SAME_PAYER.test(token)) return true;
+  /* The record's own party named again as the payer ("sold 3 caps to Bola, Bola paid 50k"; Codex
+   * on #449 at e307508). */
+  const fold = (w: string) => w.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
+  return words.slice(0, -1).some((w) => fold(w) === token.toLowerCase());
 }
 /* A payment that states its own purpose ("paid 6k for diesel") is its own record; "for it" or "for
  * them" points back at the record before it. */
@@ -1466,7 +1471,11 @@ function recordSegments(text: string): { verb: string; text: string; index: numb
   /* "Transfer" right after a figure is how it was paid ("6k transfer"), never another record (Codex
    * on #449 at ac271a9). */
   const at = [...text.matchAll(RECORD_VERB_AT)].filter(
-    (m) => !(/^transfers?$/iu.test(m[0]) && /\d(?:\s*[km])?\s*$/iu.test(text.slice(0, m.index))),
+    (m) =>
+      !(/^transfers?$/iu.test(m[0]) && /\d(?:\s*[km])?\s*$/iu.test(text.slice(0, m.index))) &&
+      /* A participle right after a bare count describes the item ("3 used phones", "4 returned
+       * bags"), never another record (Codex on #449 at e307508). */
+      !(/ed$/iu.test(m[0]) && /(?<![\d.,])\d+\s+$/u.test(text.slice(0, m.index))),
   );
   return at.map((m, i) => ({
     verb: m[0],
