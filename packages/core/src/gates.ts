@@ -1433,6 +1433,9 @@ const PAYMENT_ONLY = new RegExp(
   String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:cash|transfer|pos|already|in\s+full|(?:by|via|through)\s+(?:cash|transfer|pos|bank|card)|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|order|sale))))*[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
   'iu',
 );
+/* How a payment was made, after its figure ("in cash", "by transfer"): no purpose or party. */
+const PAYMENT_METHOD_TAIL =
+  /^(?:in|by|via|through|with)\s+(?:cash|transfer|bank\s+transfer|pos|card)$/iu;
 const MERCHANT_RECEIVES = /^(?:received|receive|collected|collect)$/iu;
 
 /** Whether a payment segment is the record already stated, paid ("sold 3 wigs for 90k, she paid
@@ -1460,7 +1463,11 @@ const RECORD_SENTENCE_BREAK = /[.!?](?!\d)|\n/u;
 
 /** The text from each record verb to the next one, with the verb. */
 function recordSegments(text: string): { verb: string; text: string; index: number }[] {
-  const at = [...text.matchAll(RECORD_VERB_AT)];
+  /* "Transfer" right after a figure is how it was paid ("6k transfer"), never another record (Codex
+   * on #449 at ac271a9). */
+  const at = [...text.matchAll(RECORD_VERB_AT)].filter(
+    (m) => !(/^transfers?$/iu.test(m[0]) && /\d(?:\s*[km])?\s*$/iu.test(text.slice(0, m.index))),
+  );
   return at.map((m, i) => ({
     verb: m[0],
     index: m.index,
@@ -1496,7 +1503,7 @@ function opensNextCorrection(segment: string): boolean {
   if (figures.length !== 1) return false;
   const figure = figures[0]!;
   const after = head.slice(figure.index + figure[1]!.length).trim();
-  return after === '' || /^\p{L}+$/u.test(after);
+  return after === '' || /^\p{L}+$/u.test(after) || PAYMENT_METHOD_TAIL.test(after);
 }
 
 /**
