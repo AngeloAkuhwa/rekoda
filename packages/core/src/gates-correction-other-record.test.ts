@@ -118,6 +118,14 @@ describe('a correction that also states another record (OD-79)', () => {
       'a second receipt after a balance',
       'Sorry, sold 3 wigs for 90k, she paid 50k, balance 40k, received 40k',
     ],
+    /* Codex on #449 at 3b30f3a: "for the order" hides no record after it, and a real order is
+     * still one. */
+    [
+      'another record after a payment for the order',
+      'Sorry, sold 3 caps at 50k, she paid 50k for the order. Paid 6k for diesel',
+    ],
+    ['an order of its own', 'No, 4 not 3. Ada ordered 2 bags at 10k'],
+    ['an order verb after "the"', 'No, 4 not 3, the customers order 5 caps at 50k'],
   ])('%s is another record', (_label, text) => {
     expect(correctionCarriesAnotherRecord(text)).toBe(true);
   });
@@ -188,6 +196,9 @@ describe('a correction that also states another record (OD-79)', () => {
       'Sorry, sold 3 caps at 50k to Bola, she paid 50k cash, balance 100k',
     ],
     ['the balance remaining', 'Sorry, sold 3 wigs for 90k, she paid 50k, remaining 40k'],
+    /* Codex on #449 at 3b30f3a: "for the order" is the record's own payment, not an order verb. */
+    ['a payment for the order', 'Sorry, sold 3 caps at 50k to Bola, she paid 50k for the order'],
+    ['a payment for the orders', 'Sorry, sold 3 caps at 50k, she paid 50k for the orders'],
   ])('%s is no other record', (_label, text) => {
     expect(correctionCarriesAnotherRecord(text)).toBe(false);
   });
