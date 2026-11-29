@@ -126,6 +126,10 @@ describe('a correction that also states another record (OD-79)', () => {
     ],
     ['an order of its own', 'No, 4 not 3. Ada ordered 2 bags at 10k'],
     ['an order verb after "the"', 'No, 4 not 3, the customers order 5 caps at 50k'],
+    /* Independent review of #449 at a8932dc: "for the order" with figures after it is no payment's
+     * purpose. */
+    ['figures after "for the order"', 'No, 4 not 3, waiting for the order 5 caps at 50k'],
+    ['an order noun with its own items', 'No, 4 not 3. Thanks for the order 2 bags at 10k'],
   ])('%s is another record', (_label, text) => {
     expect(correctionCarriesAnotherRecord(text)).toBe(true);
   });
