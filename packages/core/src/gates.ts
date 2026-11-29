@@ -1426,11 +1426,12 @@ const PAYMENT_VERB =
 const SAME_PAYER =
   /^(?:|she|he|they|i|we|you|customer|and|then|so|ok|okay|cash|transfer|pos|already)$/iu;
 /* A payment for the record already stated has nothing of its own: the verb, perhaps whom it was paid
- * to as a pronoun, one figure and at most how ("she paid 50k", "received 50k cash", "paid her 50k by
- * transfer", "paid 90k for them"). A purpose, a party or anything else after it ("paid 6k for diesel",
+ * to as a pronoun, one figure, at most how ("she paid 50k", "received 50k cash", "paid her 50k by
+ * transfer", "paid 90k for them") and at most the balance it leaves ("she paid 50k cash, balance
+ * 100k"; Codex on #449 at a4fe7a4). A purpose, a party or anything else after it ("paid 6k for diesel",
  * "paid 6k on diesel", "paid the mechanic 6k", "paid 6k as well") is a record of its own. */
 const PAYMENT_ONLY = new RegExp(
-  String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:cash|transfer|pos|already|in\s+full|(?:in|by|via|through|with)\s+(?:cash|transfer|bank\s+transfer|pos|bank|card)|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|order|sale))))*[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
+  String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:cash|transfer|pos|already|in\s+full|(?:in|by|via|through|with)\s+(?:cash|transfer|bank\s+transfer|pos|bank|card)|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|order|sale))))*(?:[\s,;-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?)?[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
   'iu',
 );
 /* How a payment was made, after its figure ("in cash", "by transfer"): no purpose or party. */
@@ -1468,11 +1469,17 @@ const RECORD_SENTENCE_BREAK = /[.!?](?!\d)|\n/u;
 
 /** The text from each record verb to the next one, with the verb. */
 function recordSegments(text: string): { verb: string; text: string; index: number }[] {
-  /* "Transfer" right after a figure is how it was paid ("6k transfer"), never another record (Codex
-   * on #449 at ac271a9). */
+  /* "Transfer" right after a figure, or after "by", "in", "via", "through" or "with", is how it was
+   * paid ("6k transfer", "paid 50k by transfer"), never another record (Codex on #449 at ac271a9
+   * and a4fe7a4). */
   const at = [...text.matchAll(RECORD_VERB_AT)].filter(
     (m) =>
-      !(/^transfers?$/iu.test(m[0]) && /\d(?:\s*[km])?\s*$/iu.test(text.slice(0, m.index))) &&
+      !(
+        /^transfers?$/iu.test(m[0]) &&
+        /(?:\d(?:\s*[km])?|(?<![\p{L}\p{N}])(?:in|by|via|through|with)(?:\s+(?:a|bank))?)\s*$/iu.test(
+          text.slice(0, m.index),
+        )
+      ) &&
       /* A participle right after a bare count describes the item ("3 used phones", "4 returned
        * bags"), never another record (Codex on #449 at e307508). */
       !(/ed$/iu.test(m[0]) && /(?<![\d.,])\d+\s+$/u.test(text.slice(0, m.index))),
