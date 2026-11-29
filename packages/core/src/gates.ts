@@ -1437,12 +1437,18 @@ const PAYMENT_ONLY = new RegExp(
 /* How a payment was made, after its figure ("in cash", "by transfer"): no purpose or party. */
 const PAYMENT_METHOD_TAIL =
   /^(?:in|by|via|through|with)\s+(?:cash|transfer|bank\s+transfer|pos|card)$/iu;
+/* The text ends with a balance figure ("balance 40k, "). */
+const BALANCE_BEFORE =
+  /(?<![\p{L}\p{N}])(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?[\s,.;:&-]*(?:(?:and|then)[\s,]*)?$/iu;
 const MERCHANT_RECEIVES = /^(?:received|receive|collected|collect)$/iu;
 
 /** Whether a payment segment is the record already stated, paid ("sold 3 wigs for 90k, she paid
  * 50k"), given the text just before its verb. */
 function paysForStatedRecord(before: string, segment: { verb: string; text: string }): boolean {
   if (!PAYMENT_VERB.test(segment.verb) || !PAYMENT_ONLY.test(segment.text.trim())) return false;
+  /* A payment after the balance an earlier payment left is a payment of its own ("paid 50k, balance
+   * 40k, paid 40k"; independent review of #449 at d1734bc). */
+  if (BALANCE_BEFORE.test(before)) return false;
   /* The merchant receives or collects; only a payer may be someone else ("Bola paid 90k"). */
   if (MERCHANT_RECEIVES.test(segment.verb)) return true;
   const words = before.trim().split(/\s+/u);
@@ -1467,6 +1473,18 @@ const CORRECTING_PHRASE = new RegExp(
 /* A sentence end, never a decimal point (a digit follows it). */
 const RECORD_SENTENCE_BREAK = /[.!?](?!\d)|\n/u;
 
+/** Whether "transfer" after this text is how a payment was made, not a record of its own: right after
+ * a figure ("6k transfer"), or after "by", "in", "via", "through" or "with" that follows a figure a
+ * record verb in the same sentence stated ("she paid 50k by transfer"). With no such verb before it,
+ * "by transfer 20k to Ada" states a record (independent review of #449 at d1734bc). */
+function paymentMethodTransfer(before: string): boolean {
+  if (/\d(?:\s*[km])?\s*$/iu.test(before)) return true;
+  if (!/\d(?:\s*[km])?\s+(?:in|by|via|through|with)(?:\s+(?:a|bank))?\s*$/iu.test(before))
+    return false;
+  const sentence = before.split(RECORD_SENTENCE_BREAK).at(-1) ?? '';
+  return new RegExp(RECORD_VERB_AT.source, 'iu').test(sentence);
+}
+
 /** The text from each record verb to the next one, with the verb. */
 function recordSegments(text: string): { verb: string; text: string; index: number }[] {
   /* "Transfer" right after a figure, or after "by", "in", "via", "through" or "with", is how it was
@@ -1474,12 +1492,7 @@ function recordSegments(text: string): { verb: string; text: string; index: numb
    * and a4fe7a4). */
   const at = [...text.matchAll(RECORD_VERB_AT)].filter(
     (m) =>
-      !(
-        /^transfers?$/iu.test(m[0]) &&
-        /(?:\d(?:\s*[km])?|(?<![\p{L}\p{N}])(?:in|by|via|through|with)(?:\s+(?:a|bank))?)\s*$/iu.test(
-          text.slice(0, m.index),
-        )
-      ) &&
+      !(/^transfers?$/iu.test(m[0]) && paymentMethodTransfer(text.slice(0, m.index))) &&
       /* A participle right after a bare count describes the item ("3 used phones", "4 returned
        * bags"), never another record (Codex on #449 at e307508). */
       !(/ed$/iu.test(m[0]) && /(?<![\d.,])\d+\s+$/u.test(text.slice(0, m.index))),
