@@ -80,6 +80,14 @@ describe('a correction that also states another record (OD-79)', () => {
     ['a payment by someone else', 'Sorry, sold 3 wigs for 90k to Ada, Bola paid 90k'],
     ['a payment of its own after a correction', 'No, 6k not 5k. Paid 6k for diesel'],
     ['an added payment after a correction', 'No, 6k not 5k. Paid 6k as well'],
+    [
+      'another record after a leading negation and its replacement',
+      'No, not 5k, she paid 6k. Paid 6k for diesel',
+    ],
+    [
+      'a second payment after a leading negation',
+      'No, not 5k, she paid 6k and paid the mechanic 6k',
+    ],
   ])('%s is another record', (_label, text) => {
     expect(correctionCarriesAnotherRecord(text)).toBe(true);
   });
@@ -124,6 +132,11 @@ describe('a correction that also states another record (OD-79)', () => {
     ['a payment after a quantity correction', 'No, 4 not 3. I paid 50k'],
     ['a payment already made', 'No, 4 not 3, she paid 100k already'],
     ['the correction itself with its verb first', 'No, she paid 60k not 50k'],
+    /* Codex on #449 at ac271a9: a payment method, and a replacement after its leading negation. */
+    ['a method noun after the figure', 'No, paid 6k transfer, not 5k'],
+    ['a method phrase after the figure', 'No, paid 6k in cash, not 5k'],
+    ['a leading negation then its replacement', 'No, not 5k, she paid 6k'],
+    ['instead of first, then its replacement', 'No, instead of 5k I paid 6k'],
   ])('%s is no other record', (_label, text) => {
     expect(correctionCarriesAnotherRecord(text)).toBe(false);
   });
