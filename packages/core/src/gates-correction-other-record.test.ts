@@ -108,6 +108,16 @@ describe('a correction that also states another record (OD-79)', () => {
       'a balance with a purpose of its own',
       'Sorry, sold 3 caps at 50k, she paid 50k, balance 100k for diesel',
     ],
+    /* Independent review of #449 at d1734bc: a method word with no verb before it, and a second
+     * payment after a balance. */
+    ['a transfer to another party with no verb', 'No, 4 not 3, by transfer 20k to Ada for diesel'],
+    ['a transfer straight after the correction', 'No, 4 not 3 by transfer 20k to Ada'],
+    ['a transfer in its own sentence', 'Sorry, sold 3 wigs for 90k. With transfer 90k to Bola'],
+    ['a second payment after a balance', 'No, 4 not 3. Paid 50k, balance 40k, paid 40k'],
+    [
+      'a second receipt after a balance',
+      'Sorry, sold 3 wigs for 90k, she paid 50k, balance 40k, received 40k',
+    ],
   ])('%s is another record', (_label, text) => {
     expect(correctionCarriesAnotherRecord(text)).toBe(true);
   });
