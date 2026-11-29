@@ -49,6 +49,19 @@ describe('a correction that also states another record (OD-79)', () => {
       'another sale with its own figures before a second "not"',
       'No, 4 not 3. Sold 4 caps at 50k to Bola, not 3',
     ],
+    /* Independent review of #449 at f7445d1: a purpose not written with "for", and a record earlier
+     * in the correction's own sentence. */
+    [
+      'another expense "on" its purpose before a second "not"',
+      'No, 6k not 5k. Paid 6k on diesel, not 5k',
+    ],
+    ['spent "on" before a second "not"', 'No, 6k not 5k. Spent 6k on diesel, not 5k'],
+    ['another sale "to" a name before a second "not"', 'No, 4 not 3. Sold 4 caps to Bola, not 3'],
+    [
+      "another record earlier in the correction's sentence",
+      'Sorry, paid 6k for diesel, the fuel was 6k not 5k',
+    ],
+    ["another sale earlier in the correction's sentence", 'sold 4 caps to Bola, it was 4 not 3'],
     [
       'another record between two corrections',
       'No, price 60k not 50k, bought rice for 20k, she paid 50k not 40k',
