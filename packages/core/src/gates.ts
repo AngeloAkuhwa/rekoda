@@ -1431,7 +1431,7 @@ const SAME_PAYER =
  * 100k"; Codex on #449 at a4fe7a4). A purpose, a party or anything else after it ("paid 6k for diesel",
  * "paid 6k on diesel", "paid the mechanic 6k", "paid 6k as well") is a record of its own. */
 const PAYMENT_ONLY = new RegExp(
-  String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:cash|transfer|pos|already|in\s+full|(?:in|by|via|through|with)\s+(?:cash|transfer|bank\s+transfer|pos|bank|card)|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|order|sale))))*(?:[\s,;-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?)?[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
+  String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:cash|transfer|pos|already|in\s+full|(?:in|by|via|through|with)\s+(?:cash|transfer|bank\s+transfer|pos|bank|card)|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|orders?|sale))))*(?:[\s,;-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?)?[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
   'iu',
 );
 /* How a payment was made, after its figure ("in cash", "by transfer"): no purpose or party. */
@@ -1462,7 +1462,7 @@ function paysForStatedRecord(before: string, segment: { verb: string; text: stri
 /* A payment that states its own purpose ("paid 6k for diesel") is its own record; "for it" or "for
  * them" points back at the record before it. */
 const OWN_PURPOSE =
-  /(?<![\p{L}\p{N}])for\s+(?!(?:it|them|that|this|those|these|the\s+(?:goods|items|order|sale))(?![\p{L}\p{N}]))\p{L}/iu;
+  /(?<![\p{L}\p{N}])for\s+(?!(?:it|them|that|this|those|these|the\s+(?:goods|items|orders?|sale))(?![\p{L}\p{N}]))\p{L}/iu;
 /* A correcting phrase with the figure it names: "not 5k", "instead of the 3", "should be 60k",
  * "make it 5", "change the price to 60k". A "not" with no figure ("not paid yet", "not Ada") is no
  * correcting phrase. */
@@ -1495,7 +1495,12 @@ function recordSegments(text: string): { verb: string; text: string; index: numb
       !(/^transfers?$/iu.test(m[0]) && paymentMethodTransfer(text.slice(0, m.index))) &&
       /* A participle right after a bare count describes the item ("3 used phones", "4 returned
        * bags"), never another record (Codex on #449 at e307508). */
-      !(/ed$/iu.test(m[0]) && /(?<![\d.,])\d+\s+$/u.test(text.slice(0, m.index))),
+      !(/ed$/iu.test(m[0]) && /(?<![\d.,])\d+\s+$/u.test(text.slice(0, m.index))) &&
+      /* "For the order" is what a payment was for, the noun, never an order verb (Codex on #449 at
+       * 3b30f3a). */
+      !(
+        /^orders?$/iu.test(m[0]) && /(?<![\p{L}\p{N}])for\s+the\s+$/iu.test(text.slice(0, m.index))
+      ),
   );
   return at.map((m, i) => ({
     verb: m[0],
