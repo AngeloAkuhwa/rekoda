@@ -150,4 +150,28 @@ describe('CG5: a correction that also states another record (OD-79)', () => {
     await send('yes', `wamid.OR-${id}-YES2`);
     expect((await booked(business.id)).expenses).toEqual([600_000]);
   });
+
+  /* Two fields of the one sale corrected together, the second opened by its own payment verb
+   * (Codex on #449 at a90eef3): one correction, not another record. */
+  it('"No, price 60k not 50k, she paid 50k not 40k" replaces the anonymous sale', async () => {
+    const business = await seed();
+    const sale = { ...ANON_SALE, reportedPayment: 40_000 };
+    await send('Sold 3 caps at 50k, she paid 40k', 'wamid.OR-TWO', sale);
+    await send('No, price 60k not 50k, she paid 50k not 40k', 'wamid.OR-TWO-FIX', {
+      ...sale,
+      items: [{ name: 'cap', quantity: 3, unitPrice: 60_000 }],
+      statedTotal: 180_000,
+      reportedPayment: 50_000,
+    });
+    expect(stubSender.lastText).not.toBe(replies.correctionNotClear().text);
+    const rows = await drafts(business.id);
+    expect(rows.map((r) => `${r.intent}:${r.state}`)).toEqual([
+      'RecordSale:superseded',
+      'RecordSale:pending',
+    ]);
+    expect(rows[1]!.command).toMatchObject({
+      items: [{ name: 'cap', quantity: 3, unitPrice: 60_000 }],
+      reportedPayment: 50_000,
+    });
+  });
 });
