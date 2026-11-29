@@ -1425,23 +1425,20 @@ const PAYMENT_VERB =
  * another party, so another record. */
 const SAME_PAYER =
   /^(?:|she|he|they|i|we|you|customer|and|then|so|ok|okay|cash|transfer|pos|already)$/iu;
-/* A payment that names whom it went to ("paid the mechanic 6k", "sent Bola 6k") is its own record;
- * "paid her 50k", "paid 50k cash" and "paid in full" are not. */
-const NAMES_PAYEE = new RegExp(
-  String.raw`^\p{L}+\s+(?!(?:₦|NGN|N)?\s*\d)(?!(?:her|him|them|me|us|you|cash|by|in|via|with|through|on|already|full|it|all|everything|balance)(?![\p{L}\p{N}]))\p{L}`,
+/* A payment for the record already stated has nothing of its own: the verb, perhaps whom it was paid
+ * to as a pronoun, one figure and at most how ("she paid 50k", "received 50k cash", "paid her 50k by
+ * transfer", "paid 90k for them"). A purpose, a party or anything else after it ("paid 6k for diesel",
+ * "paid 6k on diesel", "paid the mechanic 6k", "paid 6k as well") is a record of its own. */
+const PAYMENT_ONLY = new RegExp(
+  String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:cash|transfer|pos|already|in\s+full|(?:by|via|through)\s+(?:cash|transfer|pos|bank|card)|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|order|sale))))*[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
   'iu',
 );
 const MERCHANT_RECEIVES = /^(?:received|receive|collected|collect)$/iu;
-/* A payment that adds to what was stated ("paid 6k as well") is another one. */
-const ADDS_PAYMENT =
-  /(?<![\p{L}\p{N}])(?:also|too|as\s+well|again|another|extra|more)(?![\p{L}\p{N}])/iu;
 
 /** Whether a payment segment is the record already stated, paid ("sold 3 wigs for 90k, she paid
  * 50k"), given the text just before its verb. */
 function paysForStatedRecord(before: string, segment: { verb: string; text: string }): boolean {
-  if (!PAYMENT_VERB.test(segment.verb)) return false;
-  if (OWN_PURPOSE.test(segment.text) || NAMES_PAYEE.test(segment.text)) return false;
-  if (ADDS_PAYMENT.test(segment.text)) return false;
+  if (!PAYMENT_VERB.test(segment.verb) || !PAYMENT_ONLY.test(segment.text.trim())) return false;
   /* The merchant receives or collects; only a payer may be someone else ("Bola paid 90k"). */
   if (MERCHANT_RECEIVES.test(segment.verb)) return true;
   const token = (before.trim().split(/\s+/u).at(-1) ?? '').replace(/[^\p{L}\p{N}]/gu, '');
@@ -1488,13 +1485,18 @@ function recordsStated(text: string, afterRecord = false): number {
 }
 
 /** Whether the text from a record verb up to the next correcting phrase is that correction's own
- * head ("she paid 50k" before "not 40k"): one replacement figure, in the same sentence, with no
- * purpose of its own. "Paid 6k for diesel, not 5k" or "Sold 4 caps at 50k to Bola, not 3" stays a
- * record of its own. */
+ * head ("she paid 50k" before "not 40k", "sold 4 wigs" before ", not 3"): one replacement figure, in
+ * the same sentence, with at most one word after it (the item it counts). A purpose or a party after
+ * the figure ("Paid 6k for diesel, not 5k", "Paid 6k on diesel, not 5k", "Sold 4 caps to Bola, not
+ * 3"), or a second figure, makes it a record of its own (independent review of #449 at f7445d1). */
 function opensNextCorrection(segment: string): boolean {
-  if (RECORD_SENTENCE_BREAK.test(segment.replace(/[\s,;:-]+$/u, ''))) return false;
-  if (OWN_PURPOSE.test(segment)) return false;
-  return [...segment.matchAll(ANY_FIGURE)].length === 1;
+  const head = segment.replace(/(?:[\s,;:&-]|(?<![\p{L}\p{N}])and(?![\p{L}\p{N}]))+$/iu, '');
+  if (RECORD_SENTENCE_BREAK.test(head)) return false;
+  const figures = [...head.matchAll(ANY_FIGURE)];
+  if (figures.length !== 1) return false;
+  const figure = figures[0]!;
+  const after = head.slice(figure.index + figure[1]!.length).trim();
+  return after === '' || /^\p{L}+$/u.test(after);
 }
 
 /**
@@ -1530,16 +1532,15 @@ export function correctionCarriesAnotherRecord(text: string): boolean {
     }
     if (recordsStated(slice, true) > 0) return true;
   }
-  /* Before the first one: a whole sentence that states a record, or in the correction's own
-   * sentence any record but the correction's head ("No, she paid 60k not 50k"), whatever joins them
-   * ("Sorry, I paid 6k for diesel and the fuel was 6k not 5k", independent review of #449 at
-   * f7445d1). */
+  /* Before the first one, a whole sentence that states a record. The sentence the correction itself
+   * opens in may carry its own verb ("No, she paid 60k not 50k"), but no record before that one
+   * ("Sorry, paid 6k for diesel, the fuel was 6k not 5k", independent review of #449 at f7445d1). */
   const sentences = text.slice(0, phrases[0]!.index).split(RECORD_SENTENCE_BREAK);
-  let own = sentences.pop() ?? '';
-  if (sentences.some((sentence) => recordsStated(sentence) > 0)) return true;
-  const head = recordSegments(own).at(-1);
-  if (head && opensNextCorrection(head.text)) own = own.slice(0, head.index);
-  return recordsStated(own) > 0;
+  let opening = sentences.pop() ?? '';
+  const last = recordSegments(opening).at(-1);
+  if (last && opensNextCorrection(last.text))
+    opening = opening.slice(0, opening.length - last.text.length);
+  return recordsStated(opening) > 0 || sentences.some((sentence) => recordsStated(sentence) > 0);
 }
 
 /** The field a correction's clause names for its figure, if it names one. */
