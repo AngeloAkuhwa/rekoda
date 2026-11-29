@@ -1430,7 +1430,7 @@ const SAME_PAYER =
  * transfer", "paid 90k for them"). A purpose, a party or anything else after it ("paid 6k for diesel",
  * "paid 6k on diesel", "paid the mechanic 6k", "paid 6k as well") is a record of its own. */
 const PAYMENT_ONLY = new RegExp(
-  String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:cash|transfer|pos|already|in\s+full|(?:by|via|through)\s+(?:cash|transfer|pos|bank|card)|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|order|sale))))*[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
+  String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:cash|transfer|pos|already|in\s+full|(?:in|by|via|through|with)\s+(?:cash|transfer|bank\s+transfer|pos|bank|card)|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|order|sale))))*[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
   'iu',
 );
 /* How a payment was made, after its figure ("in cash", "by transfer"): no purpose or party. */
