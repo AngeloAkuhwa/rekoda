@@ -90,6 +90,11 @@ describe('a correction that also states another record (OD-79)', () => {
     ],
     ['another party still paying', 'Sorry, sold 3 caps at 50k to Bola, Ada paid 50k cash'],
     ['used as a verb with money', 'No, 6k not 5k. Used 6k for diesel as well'],
+    /* Kept asked about (Codex on #449 at b189a2a): a head with two figures may be another sale. */
+    [
+      'a restated sale with its price before a second "not"',
+      'No, 4 not 3, sold 2 bags at 10k not 5k',
+    ],
   ])('%s is another record', (_label, text) => {
     expect(correctionCarriesAnotherRecord(text)).toBe(true);
   });
@@ -143,6 +148,8 @@ describe('a correction that also states another record (OD-79)', () => {
     ['used phones', 'Sorry, sold 3 used phones at 50k to Bola'],
     ['returned items resold', 'Sorry, sold 4 returned bags at 10k'],
     ['the named customer paying', 'Sorry, sold 3 caps at 50k to Bola, Bola paid 50k cash'],
+    /* Codex on #449 at b189a2a. */
+    ['a payment in cash for the sale', 'Sorry, sold 3 caps at 50k to Bola, she paid 50k in cash'],
   ])('%s is no other record', (_label, text) => {
     expect(correctionCarriesAnotherRecord(text)).toBe(false);
   });
