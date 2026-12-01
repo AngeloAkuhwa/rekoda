@@ -495,3 +495,37 @@ describe('a trailing payment belongs to the waiting record only in its own direc
     expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
   });
 });
+
+/* Codex on #449 at a430bed: the currency word, an incoming payment's "me", and a held product name of
+ * several words are the corrected record's own. */
+describe("a correction head in the waiting record's own words (OD-79)", () => {
+  const fuel5k = { intent: 'RecordExpense', description: 'fuel for generator', amount: 5_000 };
+  const bolaPaid5k = {
+    intent: 'RecordPayment',
+    amount: 5_000,
+    customer: { kind: 'mention', mention: 'Bola' },
+  };
+  const tenRedCaps = {
+    intent: 'RecordPurchase',
+    amount: 50_000,
+    quantity: 10,
+    productMention: 'red caps',
+  };
+  it.each([
+    ['the currency word after each figure', fuel5k, 'No, paid 6000 naira not 5000 naira'],
+    ['"me" on an incoming payment', bolaPaid5k, 'No, Bola paid me 6k not 5k'],
+    ['a held product name of two words', tenRedCaps, 'No, bought 10 red caps for 60k not 50k'],
+  ])('%s is no other record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
+  });
+  it.each([
+    [
+      'a product name the draft does not hold',
+      tenRedCaps,
+      'No, bought 10 blue caps for 60k not 50k',
+    ],
+    ['a name among the product words', tenRedCaps, 'No, bought 10 red caps Ada for 60k not 50k'],
+  ])('%s is another record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
+  });
+});
