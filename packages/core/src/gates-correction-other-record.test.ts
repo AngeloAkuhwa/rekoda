@@ -311,4 +311,40 @@ describe("a restated sale that keeps the draft's own figures (OD-79)", () => {
   ])('%s is another record', (_label, stored, text) => {
     expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
   });
+
+  /* Independent review of #449 at 4185f07: a one-figure head is held to the same rules, so a payee
+   * or a purpose before or after its figure is another record. */
+  const fuel5k = {
+    intent: 'RecordExpense',
+    description: 'fuel for generator',
+    amount: 5_000,
+    category: 'utilities',
+    paymentMethod: 'cash',
+  };
+  it.each([
+    ['a payee after the verb, after a correction', 'No, 6k not 5k. Paid Musa 6k, not 5k'],
+    ['a payee after "gave", after a correction', 'No, 6k not 5k. Gave Musa 6k, not 5k'],
+    ['a purpose before the figure, after a correction', 'No, 6k not 5k. Paid diesel 6k, not 5k'],
+    ['a purpose after the figure, after a correction', 'No, 6k not 5k. Paid 6k diesel, not 5k'],
+    ['a purpose before the figure', 'No, paid diesel 6k not 5k'],
+    ['a payee before the figure', 'No, paid Musa 6k not 5k'],
+  ])('%s is another record', (_label, text) => {
+    expect(correctionCarriesAnotherRecord(text, fuel5k)).toBe(true);
+  });
+
+  it.each([
+    ['the payment restated', 'No, paid 6k not 5k'],
+    ['the payment restated with its method', 'No, paid 6k cash, not 5k'],
+    ['a pronoun before the figure', 'No, paid them 6k not 5k'],
+    ['the expense restated by its own word', 'No, paid 6k fuel, not 5k'],
+  ])('%s is no other record', (_label, text) => {
+    expect(correctionCarriesAnotherRecord(text, fuel5k)).toBe(false);
+  });
+
+  it.each([
+    ['a name after the money figure', threeCapsAt40k, 'No, sold 3 caps at 50k Ada not 40k'],
+    ['a party before a one-figure head', threeCapsAt40k, 'No, sold Ada 4 caps, not 3'],
+  ])('%s is another record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
+  });
 });

@@ -223,4 +223,17 @@ describe('CG5: a correction that also states another record (OD-79)', () => {
     expect(stubSender.lastText).toBe(replies.correctionNotClear().text);
     expect(await drafts(business.id)).toEqual(before);
   });
+
+  /* A payee in a one-figure head after a correction (independent review of #449 at 4185f07): the
+   * expense was replaced and the payment to Musa dropped. Now it is asked about. */
+  it('"No, 6k not 5k. Paid Musa 6k, not 5k" leaves the waiting expense as it was', async () => {
+    const business = await seed();
+    await send('fuel 5k cash', 'wamid.OR-MUSA', expense(5_000));
+    const before = await drafts(business.id);
+    expect(before.map((r) => r.state)).toEqual(['pending']);
+    await send('No, 6k not 5k. Paid Musa 6k, not 5k', 'wamid.OR-MUSA-FIX', expense(6_000));
+    expect(stubSender.lastText).toBe(replies.correctionNotClear().text);
+    expect(await drafts(business.id)).toEqual(before);
+    expect(await booked(business.id)).toEqual({ invoices: 0, expenses: [] });
+  });
 });
