@@ -195,6 +195,24 @@ export function erasureDone(erasedFacets: number, webUrl: string | null): Reply 
   );
 }
 
+/**
+ * DELETE MY DATA where WhatsApp erasure is not switched on for this deployment (OD-71 Option A,
+ * OWN-104(2)). Nothing was asked, opened or deleted; the email route on the data deletion page is
+ * the way to ask. Never worded as though anything was erased.
+ */
+export function erasureUnavailable(webUrl: string | null): Reply {
+  const lead =
+    'Deleting your data from WhatsApp is not available for your account yet, so nothing has ' +
+    'been deleted.';
+  const page = webLink(webUrl, '/data-deletion');
+  return reply(
+    page
+      ? `${lead} To ask for your data to be deleted, follow the email steps on this page:\n${page}`
+      : `${lead} To ask for your data to be deleted, follow the email steps on the "Delete my ` +
+          'data" page on Rekoda\'s website.',
+  );
+}
+
 /** The merchant asked to delete, then said anything but the confirm phrase. */
 export function erasureKept(): Reply {
   return reply('Kept. Nothing was deleted.');

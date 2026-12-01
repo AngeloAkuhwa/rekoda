@@ -84,7 +84,9 @@ export function useMetaWebhookHarness(): void {
 
     ({ db, close: closeDb } = createDb(urls.app, { max: 4 }));
     ({ db: workerDb, close: closeWorkerDb } = createDb(urls.worker, { max: 2 }));
-    const config: ApiConfig = loadConfig();
+    /* WhatsApp erasure is off by default (OD-71); these suites exercise the enabled workflow, and
+     * a test of the disabled one switches it off on `deps.config`. */
+    const config: ApiConfig = { ...loadConfig(), whatsappDataErasureEnabled: true };
     stubTransport = StubTransport.answering({
       intent: 'Unclear',
       clarification: 'How many wigs?',

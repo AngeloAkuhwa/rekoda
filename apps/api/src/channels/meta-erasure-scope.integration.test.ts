@@ -18,6 +18,7 @@ import {
 import { stubSender } from './meta-webhook.fixtures.js';
 import { drain } from './meta-voice-note.fixtures.js';
 import { lastWamid, receipt } from './meta-preview-expiry.fixtures.js';
+import { mediaMessage } from './meta-continuations.fixtures.js';
 
 useMetaWebhookHarness();
 
@@ -402,5 +403,111 @@ describe('an erasure ask that arrived before the first prompt was sent', () => {
     await say('DELETE MY DATA', 'wamid.EP2');
     expect(stubSender.lastText).toBe(replies.confirmErasure().text);
     expect(await facetsOf(business.id)).toBe(facets);
+  });
+});
+
+/* OD-71 Option A (OWN-104(2), issue #438): with WhatsApp erasure off, neither ask opens a prompt
+ * or erases anything, and the merchant is pointed at the email route. */
+describe('DELETE MY DATA while WhatsApp erasure is off', () => {
+  it('opens no prompt and erases nothing, however often it is asked', async () => {
+    const user = await identity.upsertUserByPhone(db, `+${OWNER}`);
+    const business = await identity.createBusinessWithOwner(db, {
+      name: 'Ada Fashion',
+      businessType: null,
+      ownerUserId: user.id,
+    });
+    await deps.gateway.resolveMention(business.id, 'Bola Ige');
+    const facets = await facetsOf(business.id);
+    expect(facets).toBeGreaterThan(0);
+    const erasureRows = () =>
+      withBusiness(db, business.id, (tx) =>
+        tx.execute<{ drafts: number; asks: number }>(
+          sql`SELECT (SELECT count(*)::int FROM command_drafts
+                       WHERE business_id = ${business.id}::uuid AND intent = 'EraseData') AS drafts,
+                     (SELECT count(*)::int FROM pending_confirmations
+                       WHERE business_id = ${business.id}::uuid AND command = 'EraseData') AS asks`,
+        ),
+      ).then((r) => r[0]);
+
+    deps.config.whatsappDataErasureEnabled = false;
+    try {
+      await say('DELETE MY DATA', 'wamid.OFF1');
+      expect(stubSender.lastText).toBe(replies.erasureUnavailable(deps.config.webUrl).text);
+      await say('DELETE MY DATA', 'wamid.OFF2');
+      expect(stubSender.lastText).toBe(replies.erasureUnavailable(deps.config.webUrl).text);
+      expect(stubSender.lastText).not.toMatch(/^Done\./);
+    } finally {
+      deps.config.whatsappDataErasureEnabled = true;
+    }
+    expect(await erasureRows()).toEqual({ drafts: 0, asks: 0 });
+    expect(await facetsOf(business.id)).toBe(facets);
+  });
+
+  it('a first ask parked while it was on erases nothing once it is switched off', async () => {
+    const user = await identity.upsertUserByPhone(db, `+${OWNER}`);
+    const business = await identity.createBusinessWithOwner(db, {
+      name: 'Ada Fashion',
+      businessType: null,
+      ownerUserId: user.id,
+    });
+    await deps.gateway.resolveMention(business.id, 'Bola Ige');
+    const facets = await facetsOf(business.id);
+    await say('DELETE MY DATA', 'wamid.OFF3');
+    expect(stubSender.lastText).toBe(replies.confirmErasure().text);
+
+    deps.config.whatsappDataErasureEnabled = false;
+    try {
+      await say('DELETE MY DATA', 'wamid.OFF4');
+      expect(stubSender.lastText).toBe(replies.erasureUnavailable(deps.config.webUrl).text);
+    } finally {
+      deps.config.whatsappDataErasureEnabled = true;
+    }
+    expect(await facetsOf(business.id)).toBe(facets);
+  });
+});
+
+/* Issue #438 (CodeRabbit on #437 at 4a5fd80): a first ask whose prompt failed at once showed the
+ * merchant nothing, so it takes nothing away: their own refusal is still pending, the unshown
+ * prompt is retired (never counted as read), and a later ask opens a new prompt. */
+describe('a first DELETE MY DATA whose prompt fails to send', () => {
+  it("keeps the sender's refusal, so their yes claims nothing", async () => {
+    const user = await identity.upsertUserByPhone(db, `+${OWNER}`);
+    const business = await identity.createBusinessWithOwner(db, {
+      name: 'Ada Fashion',
+      businessType: null,
+      ownerUserId: user.id,
+    });
+    const drafts = () =>
+      withBusiness(db, business.id, (tx) =>
+        tx.execute<{ intent: string; state: string; refused: string | null }>(
+          sql`SELECT intent, state, command->>'refused' AS refused FROM command_drafts
+               WHERE business_id = ${business.id}::uuid ORDER BY insertion_seq`,
+        ),
+      ).then((rows) =>
+        [...rows].map((r) => `${r.intent}${r.refused ? '/refused' : ''}:${r.state}`),
+      );
+    /* The owner's own refusal: an unsupported message (a sticker) is answered with one. */
+    await post(
+      mediaMessage('wamid.RF1', {
+        type: 'sticker',
+        sticker: { id: 's-1', mime_type: 'image/webp' },
+      }),
+    );
+    await drain();
+    expect(await drafts()).toEqual(['Unclear/refused:pending']);
+
+    stubSender.failWith();
+    await say('DELETE MY DATA', 'wamid.RF2');
+
+    /* The refusal stands; the prompt nobody saw is retired. */
+    expect(await drafts()).toEqual(['Unclear/refused:pending', 'EraseData:superseded']);
+
+    /* The yes answers the refusal (and so closes it), never the erasure prompt nobody saw. */
+    await say('yes', 'wamid.RF3');
+    expect(stubSender.lastText).not.toBe(replies.erasureKept().text);
+    expect(await drafts()).toEqual(['Unclear/refused:superseded', 'EraseData:superseded']);
+
+    await say('DELETE MY DATA', 'wamid.RF4');
+    expect(stubSender.lastText).toBe(replies.confirmErasure().text);
   });
 });

@@ -8,7 +8,12 @@
 
 ## OD-79 PR, 1 Dec 2026 update (read first)
 
-- **main:** `3bb138f`. **Active PR:** #449 (OD-79), branch `angelo/magical-bell-lo667y`. On the owner's instruction (1 Dec 2026: fix the open comment and make the PR merge-ready), the thread held for the owner is fixed: a correction's head may repeat the waiting draft's own unchanged figures. RED `ba49015` (core) and `c2a8b21` (a purchase end to end), fix `ed5dd65`. "No, 4 not 3, sold 2 bags at 10k not 5k" is still another record. An anonymous sale's "sold ..." restatement is still asked about by #437's older word check, which fails closed. Details: the OD-79 row of `REKODA_LAUNCH_READINESS.md`. #448 (OD-81 fixed the same day) is also open. The owner merges.
+- **main:** `d9e87dc` (#448, issue #438 with the OD-81 fix, merged by the owner 1 Dec 2026; not deployed; STAGING ACCEPTANCE PENDING; WhatsApp erasure stays off until the owner sets `WHATSAPP_DATA_ERASURE_ENABLED=1`). #449's branch has main merged in.
+- **Active PR:** #449 (OD-79), branch `angelo/magical-bell-lo667y`. On the owner's instruction (1 Dec 2026: fix the open comment and make the PR merge-ready), the thread held for the owner is fixed: a record restated before the first correcting phrase may repeat the waiting draft's own unchanged figures. RED `ba49015` and `c2a8b21`, fix `ed5dd65`.
+  - A read-only independent review of `af6baf7` found 0 BLOCKING and 1 IMPORTANT: another record whose figures happen to be the draft's was waved through after the first correction, e.g. "No, 4 not 3, sold 3 shoes at 10k not 5k" beside 3 bags.
+  - The IMPORTANT is fixed in the commit after RED `test: another record whose figures happen to be the draft's...`. The relaxation now applies only before the first correcting phrase, with nothing between the verb and the first figure, with the item word the draft's own, and never when the message says "also", "another", "again" and the like.
+  - "No, 4 not 3, sold 2 bags at 10k not 5k" is still another record.
+  - Details: the OD-79 row of `REKODA_LAUNCH_READINESS.md`. The owner merges.
 
 ## OD-79 PR, 29 Nov 2026 (history)
 
@@ -21,6 +26,18 @@
 - **29 Nov 2026 autopilot run (about 04:00 to 04:35 UTC):** Codex at `6724386` raised two fail-closed P2s ("she has paid 50k cash"; "not fully paid, balance 50k"), fixed in `154f570` (RED `ded845b`), threads resolved. A transient Deployment (Docker) failure at `e77514e` passed on the next head. **At `154f570`: all 10 CI checks green (run 46224047005), Codex completed with no findings, and a final read-only independent review of `60ac4c1..154f570` found 0 BLOCKING / 0 IMPORTANT.** Its MINORs are deferred because each sits inside the known no-verb limit already reported to the owner: "not paid yet, 2 bags at 10k to Ada" now relies on the same no-verb detection as the message without "not paid yet" (false before and after); "Ada and Bola have paid 50k" reads only the last name, as before; "No, 4 not 3. has paid 50k" asks once. The only open thread is the owner's ("No, sold 3 caps at 50k not 40k", fail closed). **Status: READY FOR OWNER MERGE** once CI is green on this docs-only head.
 - **Merge authority:** the owner merges (OWN-99 to OWN-107; the 19 Nov freeze suspended OWN-26 and no later ruling restores it). The autopilot opens and drives the PR to READY FOR OWNER MERGE only.
 - **Queue after OD-79:** G-59 is already MERGED (#274, 20 Oct 2026), so the routine prompt's G-59 step is done. Next: #438 and OD-59 stay owner-sequenced; OD-80 is an OPEN OWNER DECISION (recommendation A); then the playbook queue (subscription lifecycle certification, G-96, G-98, G-92(5), G-87, G-99, G-53), each re-verified against main first.
+
+## PR #448 OD-81 fix, 1 Dec 2026 (history; merged as `d9e87dc`)
+
+- **main:** `3bb138f` (unchanged). **Active PR:** #448 (issue #438), branch `angelo/magical-bell-nsp27i`. On the owner's instruction (1 Dec 2026: fix the open comment and make the PR approval-ready), OD-81 is fixed rather than accepted: RED `2d0ae05`, fix `6b10197`. An unattributed `failed` receipt takes a wamid-keyed lock that the second DELETE MY DATA also takes, and the erasure's delivery evidence reads that receipt through the app role's existing unattributed-ingress policy (0130), so no new cross-tenant read. No migration. Details: the OD-81 row of `REKODA_LAUNCH_READINESS.md`. CODE COMPLETE, PR OPEN, not merged, not deployed; WhatsApp erasure stays off until the owner sets `WHATSAPP_DATA_ERASURE_ENABLED=1`.
+- **Still open elsewhere:** #449 (OD-79), READY FOR OWNER MERGE with one thread held for the owner; OD-80 (recommendation A); draft #435 (G-13) held by the owner.
+
+## PR #448 (issue #438), 28 Nov 2026 (history)
+
+- **main:** `3bb138f` (#447, issue #439, merged by the owner 28 Nov 2026 23:19 UTC; not deployed, STAGING ACCEPTANCE PENDING; OD-80 still OPEN, recommendation A). Before it `061d4d1` (#445, OD-57).
+- **Active PR:** #448 for issue #438 (OD-68 race fix, OD-71 flag, the undelivered-prompt refusal), branch `angelo/magical-bell-nsp27i`, base `3bb138f`. CODE COMPLETE, PR OPEN, not merged, not deployed. No migration. Details: the OD-68 and OD-71 rows of `REKODA_LAUNCH_READINESS.md`.
+- **Deployment hold (OWN-104(2)):** still in force until this PR is merged, reviewed and deployed; WhatsApp erasure then stays off until the owner sets `WHATSAPP_DATA_ERASURE_ENABLED=1`.
+- **Queue:** OD-79 needs a ruling first (its fix is design: which correction words name a record); G-59 is already merged (#274, 20 Oct 2026); OD-59 and draft #435 (G-13) are the owner's.
 
 ## PR #447 (issue #439), 28 Nov 2026 (history)
 
