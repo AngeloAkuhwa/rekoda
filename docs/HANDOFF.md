@@ -6,7 +6,12 @@
 > where it names a document, that document may since have been archived
 > (see `REKODA_REFERENCE_MANIFEST.md`).
 
-## PR #448 (issue #438), 28 Nov 2026 (read first)
+## PR #448 OD-81 fix, 1 Dec 2026 (read first)
+
+- **main:** `3bb138f` (unchanged). **Active PR:** #448 (issue #438), branch `angelo/magical-bell-nsp27i`. On the owner's instruction (1 Dec 2026: fix the open comment and make the PR approval-ready), OD-81 is fixed rather than accepted: RED `2d0ae05`, fix `6b10197`. An unattributed `failed` receipt takes a wamid-keyed lock that the second DELETE MY DATA also takes, and the erasure's delivery evidence reads that receipt through the app role's existing unattributed-ingress policy (0130), so no new cross-tenant read. No migration. Details: the OD-81 row of `REKODA_LAUNCH_READINESS.md`. CODE COMPLETE, PR OPEN, not merged, not deployed; WhatsApp erasure stays off until the owner sets `WHATSAPP_DATA_ERASURE_ENABLED=1`.
+- **Still open elsewhere:** #449 (OD-79), READY FOR OWNER MERGE with one thread held for the owner; OD-80 (recommendation A); draft #435 (G-13) held by the owner.
+
+## PR #448 (issue #438), 28 Nov 2026 (history)
 
 - **main:** `3bb138f` (#447, issue #439, merged by the owner 28 Nov 2026 23:19 UTC; not deployed, STAGING ACCEPTANCE PENDING; OD-80 still OPEN, recommendation A). Before it `061d4d1` (#445, OD-57).
 - **Active PR:** #448 for issue #438 (OD-68 race fix, OD-71 flag, the undelivered-prompt refusal), branch `angelo/magical-bell-nsp27i`, base `3bb138f`. CODE COMPLETE, PR OPEN, not merged, not deployed. No migration. Details: the OD-68 and OD-71 rows of `REKODA_LAUNCH_READINESS.md`.
