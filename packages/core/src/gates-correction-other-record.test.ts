@@ -452,3 +452,46 @@ describe("a correction's verb belongs to the waiting record (OD-79)", () => {
     expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
   });
 });
+
+/* Independent review of #449 at a430bed: money coming in beside a purchase or an expense is
+ * another record, wherever it stands; "paid me" is a sale's own payment. */
+describe('a trailing payment belongs to the waiting record only in its own direction (OD-79)', () => {
+  const tenAnkara = {
+    intent: 'RecordPurchase',
+    amount: 50_000,
+    quantity: 10,
+    productMention: 'ankara',
+  };
+  const fuel5k = { intent: 'RecordExpense', description: 'fuel for generator', amount: 5_000 };
+  const threeCaps = {
+    intent: 'RecordSale',
+    items: [{ name: 'caps', quantity: 3, unitPrice: 50_000 }],
+    reportedPayment: 50_000,
+  };
+  it.each([
+    ['money received after a purchase correction', tenAnkara, 'No, 12 not 10. Received 50k'],
+    ['money collected after a purchase correction', tenAnkara, 'No, 12 not 10, collected 50k cash'],
+    [
+      'money received after a restated purchase',
+      tenAnkara,
+      'Sorry, bought 10 ankara for 50k, received 50k',
+    ],
+    ['money received after an expense correction', fuel5k, 'No, 6k not 5k, received 6k'],
+    [
+      'money paid to the merchant after an expense correction',
+      fuel5k,
+      'No, 6k not 5k. She paid me 6k',
+    ],
+    ['money received after a restated expense', fuel5k, 'Sorry, bought 5k fuel, received 5k'],
+  ])('%s is another record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
+  });
+  it.each([
+    ['a payment received for the sale', threeCaps, 'No, 4 not 3. Received 50k'],
+    ['she paid me, as the sale head', threeCaps, 'No, she paid me 60k not 50k'],
+    ['he paid us, as the sale head', threeCaps, 'No, he paid us 60k cash not 50k'],
+    ['a payment after a purchase correction', tenAnkara, 'No, 12 not 10. I paid 50k'],
+  ])('%s is no other record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
+  });
+});

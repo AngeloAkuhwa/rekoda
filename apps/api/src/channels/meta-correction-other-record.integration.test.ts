@@ -272,4 +272,16 @@ describe('CG5: a correction that also states another record (OD-79)', () => {
     expect(stubSender.lastText).toBe(replies.correctionNotClear().text);
     expect(await drafts(business.id)).toEqual(before);
   });
+
+  /* Money coming in after an expense correction (independent review of #449 at a430bed): another
+   * record, asked about, never replacing the expense and dropping the receipt. */
+  it('"No, 6k not 5k, received 6k" leaves the waiting expense as it was', async () => {
+    const business = await seed();
+    await send('fuel 5k cash', 'wamid.OR-RCV', expense(5_000));
+    const before = await drafts(business.id);
+    expect(before.map((r) => r.state)).toEqual(['pending']);
+    await send('No, 6k not 5k, received 6k', 'wamid.OR-RCV-FIX', expense(6_000));
+    expect(stubSender.lastText).toBe(replies.correctionNotClear().text);
+    expect(await drafts(business.id)).toEqual(before);
+  });
 });
