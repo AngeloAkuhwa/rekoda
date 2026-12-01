@@ -768,8 +768,9 @@ export async function lockUnattributedDelivery(
 }
 
 /**
- * Take `lockOutboundDelivery` for every reply WhatsApp accepted for a draft's message, in one
- * fixed order (by wamid), before reading `draftReplyWasSent`. A receipt whose ingress holds the
+ * Take `lockOutboundDelivery` and then `lockUnattributedDelivery` for every reply WhatsApp
+ * accepted for a draft's message, in one fixed order (by wamid), before reading
+ * `draftReplyWasSent`. A receipt whose ingress holds the
  * lock is waited for and then seen; one that arrives after this commits waits for it, and changes
  * nothing it decided. Callers hold the business lock first, never after: business, then prompt.
  */

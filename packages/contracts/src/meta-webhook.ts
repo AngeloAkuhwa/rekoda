@@ -272,6 +272,8 @@ export function extractInboundEvents(body: MetaWebhookBody): InboundEvent[] {
           kind: 'status',
           // One message produces sent, delivered and read. Keyed on the id
           // alone, the second and third would be discarded as duplicates.
+          // `draftReplyWasSent` (packages/db) reads an unattributed `<wamid>:failed` receipt by
+          // this key (OD-81); a change here must change it too (pinned by the OD-81 race test).
           externalId: `${status.id}:${status.status}`,
           from: status.recipient_id ?? '',
           phoneNumberId,

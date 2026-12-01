@@ -264,6 +264,8 @@ describe('the second DELETE MY DATA and a failed receipt for the first prompt (O
 
     await drain();
 
+    /* The second ask became a new first ask because the prompt failed, not for another reason. */
+    expect(stubSender.lastText).toBe(replies.confirmErasure().text);
     expect(await claimedErasures(business.id)).toBe(0);
     expect(await facetsOf(business.id)).toBe(facets);
   });
@@ -297,6 +299,8 @@ describe('the second DELETE MY DATA and a failed receipt for the first prompt (O
 
     /* Without the shared lock the erasure reads the evidence before the receipt commits. */
     expect(waited).toBe(true);
+    /* The second ask became a new first ask because the prompt failed, not for another reason. */
+    expect(stubSender.lastText).toBe(replies.confirmErasure().text);
     expect(await claimedErasures(business.id)).toBe(0);
     expect(await facetsOf(business.id)).toBe(facets);
   });
