@@ -1565,7 +1565,8 @@ const ADDS_ANOTHER_RECORD =
 
 /** A waiting draft's own figures and the words naming what it records. */
 interface HeldRecord {
-  readonly figures: DraftFigures;
+  /* Null after a correcting phrase: there, no figure is the draft's to repeat. */
+  readonly figures: DraftFigures | null;
   readonly words: ReadonlySet<string>;
 }
 
@@ -1578,6 +1579,9 @@ function heldRecord(command: Record<string, unknown>): HeldRecord {
     if (typeof name === 'string') names.push(name);
   }
   if (typeof command['productMention'] === 'string') names.push(command['productMention']);
+  /* An expense names what it was for only in its description ("fuel for generator"). */
+  if (command['intent'] === 'RecordExpense' && typeof command['description'] === 'string')
+    names.push(command['description']);
   const words = new Set<string>();
   for (const name of names) {
     for (const w of name.toLowerCase().match(/\p{L}+/gu) ?? []) words.add(w);
@@ -1620,16 +1624,17 @@ function opensNextCorrection(segment: string, held: HeldRecord | null): boolean 
    * sold 3 caps at 50k not 40k" beside 3 caps at 40k; Codex on #449 at 48af8d5). A figure the draft
    * does not hold ("No, 4 not 3, sold 2 bags at 10k not 5k" beside 3 bags) or a party between them
    * is another record. */
-  if (figures.length > 1) {
-    if (!held) return false;
-    /* Nothing between the verb and the first figure: "sold Ada 3 caps", "sold another 3 caps" or
-     * "bought from Musa 10 ankara" names something else (independent review of #449 at af6baf7). */
-    const verb = /^\p{L}+/u.exec(head)?.[0] ?? '';
-    if (head.slice(verb.length, figures[0]!.index).trim() !== '') return false;
-  }
+  /* Nothing between the verb and the first figure but whom it was paid to as a pronoun: "sold Ada 3
+   * caps", "sold another 3 caps", "bought from Musa 10 ankara" or "paid Musa 6k" names something else
+   * (independent review of #449 at af6baf7 and 4185f07). */
+  const verb = /^\p{L}+/u.exec(head)?.[0] ?? '';
+  const lead = head.slice(verb.length, figures[0]!.index).trim();
+  if (lead !== '' && !/^(?:her|him|them|me|us|you)$/iu.test(lead)) return false;
+  const heldFigures = held?.figures ?? null;
+  if (figures.length > 1 && !heldFigures) return false;
   for (let i = 0; i + 1 < figures.length; i += 1) {
     const figure = figures[i]!;
-    if (!figureHeld(figure[1]!.trim(), held!.figures)) return false;
+    if (!figureHeld(figure[1]!.trim(), heldFigures!)) return false;
     const gap = HELD_FIGURE_GAP.exec(
       head.slice(figure.index + figure[1]!.length, figures[i + 1]!.index),
     );
@@ -1641,7 +1646,16 @@ function opensNextCorrection(segment: string, held: HeldRecord | null): boolean 
   }
   const figure = figures.at(-1)!;
   const after = head.slice(figure.index + figure[1]!.length).trim();
-  return after === '' || /^\p{L}+$/u.test(after) || PAYMENT_METHOD_TAIL.test(after);
+  if (
+    after === '' ||
+    PAYMENT_METHOD_TAIL.test(after) ||
+    /^(?:cash|transfer|pos|each)$/iu.test(after)
+  )
+    return true;
+  /* One word after the figure is the item it counts, so it must be the draft's own ("paid 6k
+   * diesel" beside fuel, or "at 50k Ada", names something else). With no draft to read, any one
+   * word, as before. */
+  return /^\p{L}+$/u.test(after) && (!held || itemWordHeld(after.toLowerCase(), held.words));
 }
 
 /**
@@ -1666,7 +1680,10 @@ export function correctionCarriesAnotherRecord(
   stored?: Record<string, unknown>,
 ): boolean {
   /* A word that adds a record ("also sold 3 caps", "another 10") never restates the draft. */
-  const held = stored && !ADDS_ANOTHER_RECORD.test(text) ? heldRecord(stored) : null;
+  /* Its words always; its figures only where nothing says another record is added. */
+  const record = stored ? heldRecord(stored) : null;
+  const wordsOnly = record && { figures: null, words: record.words };
+  const held = record && !ADDS_ANOTHER_RECORD.test(text) ? record : wordsOnly;
   const phrases = [...text.matchAll(CORRECTING_PHRASE)];
   if (phrases.length === 0) return recordsStated(text) > 1;
   /* After each correcting phrase, up to the next one or the end. Before a next one, the last verb
@@ -1680,7 +1697,7 @@ export function correctionCarriesAnotherRecord(
       /* Only a record restated before the first correcting phrase may repeat the draft's figures;
        * after one, a second record whose figures match the draft's would be waved through
        * (independent review of #449 at af6baf7). */
-      if (last && opensNextCorrection(last.text, null))
+      if (last && opensNextCorrection(last.text, wordsOnly))
         slice = slice.slice(0, slice.length - last.text.length);
     }
     if (recordsStated(slice, true) > 0) return true;

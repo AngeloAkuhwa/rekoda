@@ -348,3 +348,10 @@ describe("a restated sale that keeps the draft's own figures (OD-79)", () => {
     expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
   });
 });
+
+it('"also" with a purpose after a one-figure head is another record (OD-79)', () => {
+  const fuel5k = { intent: 'RecordExpense', description: 'fuel for generator', amount: 5_000 };
+  expect(correctionCarriesAnotherRecord('No, 6k not 5k, also paid 6k diesel, not 5k', fuel5k)).toBe(
+    true,
+  );
+});
