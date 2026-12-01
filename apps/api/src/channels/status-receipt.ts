@@ -60,3 +60,21 @@ export async function storeTenantStatus(
   }
   return stored;
 }
+
+/** A receipt with no tenant (an unclaimed number, or an owner's number that names no one business). */
+export type UnattributedStatus = Omit<TenantStatus, 'businessId'>;
+
+/** Storing a receipt with no tenant: born processed, queues nothing. */
+export async function storeUnattributedStatus(
+  tx: TenantDb,
+  status: UnattributedStatus,
+): ReturnType<typeof events.recordEvent> {
+  return events.recordEvent(tx, {
+    provider: 'meta',
+    eventType: status.eventType,
+    externalId: status.externalId,
+    payload: status.sealedPayload,
+    businessId: null,
+    processed: true,
+  });
+}

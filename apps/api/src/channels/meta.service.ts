@@ -8,7 +8,7 @@ import { DB, WORKER_DB } from '../db/db.module.js';
 import { JobKind } from '../jobs/queue.service.js';
 import { sealPayload } from '../privacy/payload-vault.js';
 import { IngressRefused, IngressSequencer, IngressStoreFailed } from './ingress-sequencer.js';
-import { storeTenantStatus } from './status-receipt.js';
+import { storeTenantStatus, storeUnattributedStatus } from './status-receipt.js';
 
 /**
  * Turns an inbound Meta event into a durable, de-duplicated row.
@@ -193,14 +193,14 @@ export class MetaIngressService {
             failedOutboundMessageId: outboundMessageId,
           }),
         )
-      : await events.recordEvent(this.db, {
-          provider: 'meta',
-          eventType,
-          externalId: event.externalId,
-          payload: sealedPayload,
-          businessId: null,
-          processed: true,
-        });
+      : await this.db.transaction((tx) =>
+          storeUnattributedStatus(tx, {
+            eventType,
+            externalId: event.externalId,
+            sealedPayload,
+            failedOutboundMessageId: outboundMessageId,
+          }),
+        );
     if (!recorded.isNew) {
       this.log.debug(`ignored a duplicate Meta event ${redactForLog(event.externalId)}`);
     }
