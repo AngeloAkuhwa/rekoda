@@ -17,6 +17,7 @@
   - Codex at `4185f07` (P2, failed closed): "Sorry, bought 10 ankara for 50k, paid 50k not 40k" is now one correction. Fixed in `649ea85` (RED `e8a4cc8`).
   - A third independent review, of `07bc563`, found 1 BLOCKING, fixed in `ad8c577` (RED `2454c19`): a restatement with another record's verb ("Sorry, returned 10 ankara for 50k, paid 50k not 40k") replaced the purchase. Restatements and heads now use the draft's own verb (or its own payment verb).
   - A fourth independent review, of `a430bed`, found 0 BLOCKING and 1 IMPORTANT (older than #449), fixed in `fd3a3ac` (RED `f80c574`): money coming in after a correction beside a purchase or an expense ("received 6k", "she paid me 6k") counted as the draft's own payment. It now counts only in the draft's own direction, and "paid me" is accepted again for sales.
+  - Codex at `a430bed` (three P2s, failing closed): the currency word, a held product name of several words, and an incoming payment's "me" now belong to a correction head (RED `6d299f3`, fix `09b474a`).
   - Details: the OD-79 row of `REKODA_LAUNCH_READINESS.md`. The owner merges.
 
 ## OD-79 PR, 29 Nov 2026 (history)
