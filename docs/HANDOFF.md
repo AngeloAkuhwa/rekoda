@@ -13,6 +13,8 @@
   - A read-only independent review of `af6baf7` found 0 BLOCKING and 1 IMPORTANT: another record whose figures happen to be the draft's was waved through after the first correction, e.g. "No, 4 not 3, sold 3 shoes at 10k not 5k" beside 3 bags.
   - The IMPORTANT is fixed in the commit after RED `test: another record whose figures happen to be the draft's...`. The relaxation now applies only before the first correcting phrase, with nothing between the verb and the first figure, with the item word the draft's own, and never when the message says "also", "another", "again" and the like.
   - "No, 4 not 3, sold 2 bags at 10k not 5k" is still another record.
+  - A second independent review, of `4185f07`, found 0 BLOCKING and 1 IMPORTANT: a one-figure head took a payee or purpose ("No, 6k not 5k. Paid Musa 6k, not 5k" replaced a fuel expense). Fixed in `bd860e2` (RED `7dcb6be`): every head is held to the same rules.
+  - Codex at `4185f07` (P2, failed closed): "Sorry, bought 10 ankara for 50k, paid 50k not 40k" is now one correction. Fixed in `649ea85` (RED `e8a4cc8`).
   - Details: the OD-79 row of `REKODA_LAUNCH_READINESS.md`. The owner merges.
 
 ## OD-79 PR, 29 Nov 2026 (history)
