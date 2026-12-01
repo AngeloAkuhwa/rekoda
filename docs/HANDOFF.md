@@ -15,6 +15,7 @@
   - "No, 4 not 3, sold 2 bags at 10k not 5k" is still another record.
   - A second independent review, of `4185f07`, found 0 BLOCKING and 1 IMPORTANT: a one-figure head took a payee or purpose ("No, 6k not 5k. Paid Musa 6k, not 5k" replaced a fuel expense). Fixed in `bd860e2` (RED `7dcb6be`): every head is held to the same rules.
   - Codex at `4185f07` (P2, failed closed): "Sorry, bought 10 ankara for 50k, paid 50k not 40k" is now one correction. Fixed in `649ea85` (RED `e8a4cc8`).
+  - A third independent review, of `07bc563`, found 1 BLOCKING, fixed in `ad8c577` (RED `2454c19`): a restatement with another record's verb ("Sorry, returned 10 ankara for 50k, paid 50k not 40k") replaced the purchase. Restatements and heads now use the draft's own verb (or its own payment verb).
   - Details: the OD-79 row of `REKODA_LAUNCH_READINESS.md`. The owner merges.
 
 ## OD-79 PR, 29 Nov 2026 (history)
