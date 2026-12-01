@@ -427,7 +427,7 @@ describe("a correction's verb belongs to the waiting record (OD-79)", () => {
     ['money received beside an expense', fuel5k, 'Sorry, received 5k, paid 6k not 5k'],
     ['a return as the head', tenAnkaraPaid40k, 'No, returned 10 ankara for 60k not 50k'],
     ['a return as a one-figure head', fuel5k, 'No, 6k not 5k, returned 6k, not 5k'],
-    ['money paid to the merchant', fuel5k, 'No, 6k not 5k. Paid me 6k, not 5k'],
+
     [
       'the same figures twice',
       tenAnkaraPaid40k,

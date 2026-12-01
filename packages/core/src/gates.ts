@@ -1557,7 +1557,36 @@ function recordsStated(text: string, afterRecord = false): number {
 }
 
 /* Between two figures of one restated record: at most an item word, then "at", "for" or "@". */
-const HELD_FIGURE_GAP = /^\s*(?:(\p{L}+)\s+)?(?:(?:at|for|@)\s*)?(?:₦|NGN|N)?\s*$/iu;
+/* Something must stand between them ("10 ankara for 50k 10 ankara" is the figures twice). */
+const HELD_FIGURE_GAP =
+  /^(?=[^]*[\p{L}@])\s*(?:(\p{L}+)\s+)?(?:(?:at|for|@)\s*)?(?:₦|NGN|N)?\s*$/iu;
+
+/* The verbs that state each kind of record, and the payment verbs its own payment may use (money in
+ * for a sale or an order; money out for a purchase or an expense). A correction's verb outside them
+ * ("returned", "borrowed", "sold" beside a purchase) states another record (independent review of
+ * #449 at 07bc563). */
+const OWN_VERBS: Readonly<Record<string, RegExp>> = {
+  RecordSale: /^(?:sold|sell|sells|selling|charged|charge|charges|invoiced|invoice)$/iu,
+  RecordOrder: /^(?:ordered|order|orders)$/iu,
+  RecordPurchase: /^(?:bought|buy|buys|purchased|purchase)$/iu,
+  RecordExpense: /^(?:spent|spend|spends|bought|buy|buys)$/iu,
+};
+const MONEY_OUT = /^(?:paid|pay|pays|transferred|transfer|transfers|sent|send|sends)$/iu;
+const OWN_PAYMENT_VERBS: Readonly<Record<string, RegExp>> = {
+  RecordSale: PAYMENT_VERB,
+  RecordOrder: PAYMENT_VERB,
+  RecordPayment: PAYMENT_VERB,
+  RecordPurchase: MONEY_OUT,
+  RecordExpense: MONEY_OUT,
+};
+
+/** A draft's kind: its intent, or what its fields say (a sale's items, a purchase's product). */
+function draftKind(command: Record<string, unknown>): string | null {
+  if (typeof command['intent'] === 'string') return command['intent'];
+  if (Array.isArray(command['items'])) return 'RecordSale';
+  if (typeof command['productMention'] === 'string') return 'RecordPurchase';
+  return null;
+}
 
 /* Words that add a record rather than restate one. */
 const ADDS_ANOTHER_RECORD =
@@ -1568,6 +1597,10 @@ interface HeldRecord {
   /* Null after a correcting phrase: there, no figure is the draft's to repeat. */
   readonly figures: DraftFigures | null;
   readonly words: ReadonlySet<string>;
+  /* The verbs that state this kind of record, if known. */
+  readonly ownVerb: RegExp | null;
+  /* The payment verbs its own payment may use. */
+  readonly paymentVerb: RegExp | null;
 }
 
 /** The words naming what a draft records: its items' names and a purchase's product. */
@@ -1586,7 +1619,13 @@ function heldRecord(command: Record<string, unknown>): HeldRecord {
   for (const name of names) {
     for (const w of name.toLowerCase().match(/\p{L}+/gu) ?? []) words.add(w);
   }
-  return { figures: draftFigures(command), words };
+  const kind = draftKind(command);
+  return {
+    figures: draftFigures(command),
+    words,
+    ownVerb: kind ? (OWN_VERBS[kind] ?? null) : null,
+    paymentVerb: kind ? (OWN_PAYMENT_VERBS[kind] ?? null) : null,
+  };
 }
 
 /** Whether an item word is one of the draft's, singular or plural. */
@@ -1628,8 +1667,11 @@ function opensNextCorrection(segment: string, held: HeldRecord | null): boolean 
    * caps", "sold another 3 caps", "bought from Musa 10 ankara" or "paid Musa 6k" names something else
    * (independent review of #449 at af6baf7 and 4185f07). */
   const verb = /^\p{L}+/u.exec(head)?.[0] ?? '';
+  /* Beside a draft, the head's verb is the draft's own kind or its own payment. */
+  if (held && !held.ownVerb?.test(verb) && !held.paymentVerb?.test(verb)) return false;
   const lead = head.slice(verb.length, figures[0]!.index).trim();
-  if (lead !== '' && !/^(?:her|him|them|me|us|you)$/iu.test(lead)) return false;
+  /* "Paid me", "paid us" is money coming in: another record. */
+  if (lead !== '' && !/^(?:her|him|them)$/iu.test(lead)) return false;
   const heldFigures = held?.figures ?? null;
   if (figures.length > 1 && !heldFigures) return false;
   for (let i = 0; i + 1 < figures.length; i += 1) {
@@ -1663,12 +1705,15 @@ const RESTATEMENT_OPENER =
   /^[\s,.;:!-]*(?:(?:no+|nope|nah|sorry|correction|oh|ok|okay)[\s,.;:!-]*)?$/iu;
 
 /** Whether the text is the waiting draft restated whole: one record, opened by at most an apology,
- * every figure the draft's own, nothing between its verb and its first figure, and no word but the
- * draft's own item word and "at" or "for" around its figures. */
+ * its verb the draft's own kind, every figure the draft's own, nothing between its verb and its first
+ * figure, and no word but the draft's own item word and "at" or "for" around its figures. */
 function restatesDraft(text: string, held: HeldRecord): boolean {
   const segments = recordSegments(text);
   if (segments.length !== 1 || !held.figures) return false;
   const segment = segments[0]!;
+  /* Restated with the draft's own verb: "returned", "borrowed" or "sold" beside a purchase is
+   * another record, whatever its figures (independent review of #449 at 07bc563). */
+  if (!held.ownVerb?.test(segment.verb)) return false;
   if (!RESTATEMENT_OPENER.test(text.slice(0, segment.index))) return false;
   const body = segment.text.replace(/[\s,;:&-]+$/u, '');
   if (RECORD_SENTENCE_BREAK.test(body)) return false;
@@ -1719,7 +1764,7 @@ export function correctionCarriesAnotherRecord(
   /* A word that adds a record ("also sold 3 caps", "another 10") never restates the draft. */
   /* Its words always; its figures only where nothing says another record is added. */
   const record = stored ? heldRecord(stored) : null;
-  const wordsOnly = record && { figures: null, words: record.words };
+  const wordsOnly = record && { ...record, figures: null };
   const held = record && !ADDS_ANOTHER_RECORD.test(text) ? record : wordsOnly;
   const phrases = [...text.matchAll(CORRECTING_PHRASE)];
   if (phrases.length === 0) return recordsStated(text) > 1;
