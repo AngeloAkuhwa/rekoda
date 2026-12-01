@@ -1573,7 +1573,13 @@ function recordsStated(
 /* Between two figures of one restated record: at most an item word, then "at", "for" or "@". */
 /* Something must stand between them ("10 ankara for 50k 10 ankara" is the figures twice). */
 const HELD_FIGURE_GAP =
-  /^(?=[^]*[\p{L}@])\s*(?:(\p{L}+)\s+)?(?:(?:at|for|@)\s*)?(?:₦|NGN|N)?\s*$/iu;
+  /^(?=[^]*[\p{L}@])\s*((?:\p{L}+\s+)*?)(?:(?:at|for|@)\s*)?(?:₦|NGN|N)?\s*$/iu;
+
+/** Whether every word is one of the draft's item words ("red caps" beside red caps; Codex on #449
+ * at a430bed). No words is true. */
+function itemWordsHeld(text: string | undefined, words: ReadonlySet<string>): boolean {
+  return (text?.toLowerCase().match(/\p{L}+/gu) ?? []).every((w) => itemWordHeld(w, words));
+}
 
 /* The verbs that state each kind of record, and the payment verbs its own payment may use (money in
  * for a sale or an order; money out for a purchase or an expense). A correction's verb outside them
@@ -1698,23 +1704,23 @@ function opensNextCorrection(segment: string, held: HeldRecord | null): boolean 
       head.slice(figure.index + figure[1]!.length, figures[i + 1]!.index),
     );
     if (!gap) return false;
-    /* The item word, when there is one, is the draft's own ("3 caps" beside caps, never "3 shoes"
-     * beside bags). */
-    const item = gap[1]?.toLowerCase();
-    if (item && !itemWordHeld(item, held!.words)) return false;
+    /* The item words, when there are any, are the draft's own ("3 caps" beside caps, never "3
+     * shoes" beside bags). */
+    if (!itemWordsHeld(gap[1], held!.words)) return false;
   }
   const figure = figures.at(-1)!;
   const after = head.slice(figure.index + figure[1]!.length).trim();
   if (
     after === '' ||
     PAYMENT_METHOD_TAIL.test(after) ||
-    /^(?:cash|transfer|pos|each)$/iu.test(after)
+    /^(?:cash|transfer|pos|each|naira)$/iu.test(after)
   )
     return true;
   /* One word after the figure is the item it counts, so it must be the draft's own ("paid 6k
    * diesel" beside fuel, or "at 50k Ada", names something else). With no draft to read, any one
    * word, as before. */
-  return /^\p{L}+$/u.test(after) && (!held || itemWordHeld(after.toLowerCase(), held.words));
+  if (!held) return /^\p{L}+$/u.test(after);
+  return /^\p{L}+(?:\s+\p{L}+)*$/u.test(after) && itemWordsHeld(after, held.words);
 }
 
 /* What may open a message before a restated record: an apology or a "no", nothing else. */
@@ -1743,13 +1749,13 @@ function restatesDraft(text: string, held: HeldRecord): boolean {
     const end = figure.index + figure[1]!.length;
     if (i + 1 < figures.length) {
       const gap = HELD_FIGURE_GAP.exec(body.slice(end, figures[i + 1]!.index));
-      const item = gap?.[1]?.toLowerCase();
-      if (!gap || (item && !itemWordHeld(item, held.words))) return false;
+      if (!gap || !itemWordsHeld(gap[1], held.words)) return false;
     } else {
       const after = body.slice(end).trim();
       if (
         after !== '' &&
-        !(/^\p{L}+$/u.test(after) && itemWordHeld(after.toLowerCase(), held.words))
+        after.toLowerCase() !== 'naira' &&
+        !(/^\p{L}+(?:\s+\p{L}+)*$/u.test(after) && itemWordsHeld(after, held.words))
       )
         return false;
     }
