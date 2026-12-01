@@ -230,3 +230,36 @@ describe('a correction that also states another record (OD-79)', () => {
     expect(correctionCarriesAnotherRecord(text)).toBe(false);
   });
 });
+
+/* Codex on #449 at 48af8d5: a sale restated with the draft's own unchanged figures and one price
+ * correction is that sale's correction, not another record. A figure the draft does not hold, or a
+ * party between the figures, is still another record (fail closed). */
+describe("a restated sale that keeps the draft's own figures (OD-79)", () => {
+  const threeCapsAt40k = { items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }] };
+  const threeBagsAt5k = { items: [{ name: 'bags', quantity: 3, unitPrice: 5_000 }] };
+
+  it.each([
+    ['the price corrected inline', 'No, sold 3 caps at 50k not 40k'],
+    ['the price corrected inline, with a comma', 'No, sold 3 caps at 50k, not 40k'],
+    ['the price corrected with "instead of"', 'Sorry, sold 3 caps at 50k instead of 40k'],
+  ])('%s is no other record', (_label, text) => {
+    expect(correctionCarriesAnotherRecord(text, threeCapsAt40k)).toBe(false);
+  });
+
+  it.each([
+    ['a count the draft does not hold', threeCapsAt40k, 'No, sold 5 caps at 50k not 40k'],
+    ['a party between the figures', threeCapsAt40k, 'No, sold 3 caps to Bola at 50k not 40k'],
+    [
+      'another sale before a price correction',
+      threeBagsAt5k,
+      'No, 4 not 3, sold 2 bags at 10k not 5k',
+    ],
+    [
+      'another record before the restated sale',
+      threeCapsAt40k,
+      'Paid 6k for diesel. Sold 3 caps at 50k not 40k',
+    ],
+  ])('%s is another record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
+  });
+});
