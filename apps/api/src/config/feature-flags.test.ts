@@ -56,3 +56,23 @@ describe('REKODA_CUSTOMER_REMINDERS', () => {
     ).toBe(true);
   });
 });
+
+/* OD-71 Option A (OWN-104(2), issue #438): fail-closed, so an invalid value is OFF rather than a
+ * boot refusal; off is already the safe reading, and nothing destructive can run on a typo. */
+describe('WHATSAPP_DATA_ERASURE_ENABLED', () => {
+  it('is off when absent, empty or anything but exactly 1', () => {
+    expect(loadConfig({ ...BASE }).whatsappDataErasureEnabled).toBe(false);
+    for (const value of ['', '0', 'true', 'yes', ' 1', '1 ', 'on', 'TRUE']) {
+      expect(
+        loadConfig({ ...BASE, WHATSAPP_DATA_ERASURE_ENABLED: value }).whatsappDataErasureEnabled,
+        JSON.stringify(value),
+      ).toBe(false);
+    }
+  });
+
+  it('is on only for exactly 1', () => {
+    expect(
+      loadConfig({ ...BASE, WHATSAPP_DATA_ERASURE_ENABLED: '1' }).whatsappDataErasureEnabled,
+    ).toBe(true);
+  });
+});

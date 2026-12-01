@@ -8,6 +8,7 @@ import { DB, WORKER_DB } from '../db/db.module.js';
 import { JobKind } from '../jobs/queue.service.js';
 import { sealPayload } from '../privacy/payload-vault.js';
 import { IngressRefused, IngressSequencer, IngressStoreFailed } from './ingress-sequencer.js';
+import { storeTenantStatus, storeUnattributedStatus } from './status-receipt.js';
 
 /**
  * Turns an inbound Meta event into a durable, de-duplicated row.
@@ -17,8 +18,6 @@ import { IngressRefused, IngressSequencer, IngressStoreFailed } from './ingress-
  * stops — the actual understanding of the message belongs to a worker reading
  * the same table.
  */
-const DELIVERY_STATUS_MAX_ATTEMPTS = 12;
-
 @Injectable()
 export class MetaIngressService {
   private readonly log = new Logger(MetaIngressService.name);
@@ -181,36 +180,27 @@ export class MetaIngressService {
      * neither, and the job marks it processed. Everything else (sent,
      * delivered, read, and any receipt with no tenant) is born processed. */
     const outboundMessageId = event.status === 'failed' ? event.outboundMessageId : null;
-    const record = (q: Parameters<typeof events.recordEvent>[0], processed: boolean) =>
-      events.recordEvent(q, {
-        provider: 'meta',
-        eventType: `status.${event.status}`,
-        externalId: event.externalId,
-        payload: sealPayload(payload, this.config.vaultKey, 'meta', event.externalId),
-        businessId,
-        processed,
-      });
+    const eventType = `status.${event.status}`;
+    const sealedPayload = sealPayload(payload, this.config.vaultKey, 'meta', event.externalId);
     const tenant = businessId;
     const recorded = tenant
-      ? await withBusiness(this.db, tenant, async (tx) => {
-          const stored = await record(tx, outboundMessageId === null);
-          if (stored.isNew && outboundMessageId !== null) {
-            await jobsRepo.enqueue(tx, {
-              businessId: tenant,
-              kind: JobKind.DeliveryStatus,
-              payload: { eventId: stored.id, outboundMessageId },
-              singletonKey: stored.id,
-              /* The job waits on the business's conversation lock, which an
-               * inbound job holds across model calls, so a lock timeout is
-               * expected now and then. Dying on the fifth (about 15 s of
-               * backoff) would leave an unseen preview confirmable; this
-               * spans several minutes. */
-              maxAttempts: DELIVERY_STATUS_MAX_ATTEMPTS,
-            });
-          }
-          return stored;
-        })
-      : await record(this.db, true);
+      ? await withBusiness(this.db, tenant, (tx) =>
+          storeTenantStatus(tx, {
+            businessId: tenant,
+            eventType,
+            externalId: event.externalId,
+            sealedPayload,
+            failedOutboundMessageId: outboundMessageId,
+          }),
+        )
+      : await this.db.transaction((tx) =>
+          storeUnattributedStatus(tx, {
+            eventType,
+            externalId: event.externalId,
+            sealedPayload,
+            failedOutboundMessageId: outboundMessageId,
+          }),
+        );
     if (!recorded.isNew) {
       this.log.debug(`ignored a duplicate Meta event ${redactForLog(event.externalId)}`);
     }

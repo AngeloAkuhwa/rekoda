@@ -2098,6 +2098,12 @@ async function deterministicReply(
        * whole business in one irreversible statement, which is not a thing an
        * accountant or a delegate should be able to do from a phone. */
       if (!(await isOwner(tx, businessId, ctx.from))) return replies.erasureNotYours();
+      /* OD-71 Option A (OWN-104(2)): WhatsApp erasure is off unless the deployment switched it
+       * on. Checked here, on the command path, before either ask opens a prompt, claims one or
+       * erases: nothing below runs, and the merchant is pointed at the email route. */
+      if (!deps.config.whatsappDataErasureEnabled) {
+        return replies.erasureUnavailable(deps.config.webUrl);
+      }
 
       /* Two-message erasure (CG-style): the first ask parks an EraseData
        * draft, the second ask claims it and deletes. Anything else in
@@ -2153,6 +2159,11 @@ async function deterministicReply(
        * narrower one (before the erasure reached stored chat copies) is no agreement to this: this
        * ask becomes a new first ask below, shown and recorded under the current consequence, and
        * nothing is erased (CodeRabbit on #437 at 3d66867). */
+      /* OD-68 (#438): the first prompt's delivery lock, taken under the business lock already
+       * held and before the delivery evidence is read below, in the transaction that claims the
+       * draft and erases. A failed receipt whose ingress is in flight is waited for and seen; one
+       * arriving later waits for this commit. */
+      if (paired) await conversationsRepo.lockDraftReplyDelivery(tx, businessId, pending.id);
       const askedBefore = paired
         ? (await riskRepo.openConfirmationsFor(tx, businessId, ctx.receivedAt)).filter(
             (c) => c.command === 'EraseData' && c.subject === `draft:${pending.id}`,
@@ -2201,6 +2212,11 @@ async function deterministicReply(
             c.consequence === ERASURE_CONSEQUENCE,
         );
         if (!confirmation) return replies.erasureKept();
+        /* The flag is read again at the destructive step itself, so no later path into this
+         * block can erase while WhatsApp erasure is off (OD-71). */
+        if (!deps.config.whatsappDataErasureEnabled) {
+          return replies.erasureUnavailable(deps.config.webUrl);
+        }
         const run = await deps.commandBus.run(
           tx,
           {
@@ -2222,11 +2238,16 @@ async function deterministicReply(
       /* A first ask asked again under the current consequence is not a preview the merchant
        * loses: it is not counted as discarded. Another member's refusal is left theirs to answer,
        * as a bare "no" and a correction leave it (CodeRabbit on #437 at aff3f63). */
-      const discarded =
-        (await conversationsRepo.supersedePendingDrafts(tx, businessId, {
-          asOf: ctx.receivedAt,
-          skipRefusalsNotBy: await actorOf(tx, businessId, ctx.from),
-        })) - (paired && !shownBefore ? 1 : 0);
+      const superseded = await conversationsRepo.supersedePendingDraftIds(tx, businessId, {
+        asOf: ctx.receivedAt,
+        skipRefusalsNotBy: await actorOf(tx, businessId, ctx.from),
+      });
+      /* What this ask closed comes back if its prompt never reaches WhatsApp: the sender's own
+       * refusal and the questions it retired are put back (`reopenClosedDrafts`; issue #438). A
+       * financial preview it superseded is not: it stays closed, as before, and the merchant sends
+       * it again (fails safe; independent review of #438). */
+      if (ctx.outcome) (ctx.outcome.closedByAnswer ??= []).push(...superseded);
+      const discarded = superseded.length - (paired && !shownBefore ? 1 : 0);
       const parked = await conversationsRepo.recordDraft(tx, {
         businessId,
         conversationMessageId: ctx.messageId,

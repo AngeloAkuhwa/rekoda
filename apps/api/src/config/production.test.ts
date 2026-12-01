@@ -455,3 +455,20 @@ describe('PAYSTACK_SECRET_KEY in production', () => {
     expect(loadConfig(dev).paystackSecretKey).toBe('');
   });
 });
+
+/* OD-71 Option A (OWN-104(2)): a production deployment carries WhatsApp erasure off unless the
+ * owner sets the flag to exactly 1. */
+describe('WHATSAPP_DATA_ERASURE_ENABLED', () => {
+  it('production boots with WhatsApp erasure off when the flag is unset or blank', () => {
+    expect(loadConfig(PROD).whatsappDataErasureEnabled).toBe(false);
+    expect(
+      loadConfig({ ...PROD, WHATSAPP_DATA_ERASURE_ENABLED: '' }).whatsappDataErasureEnabled,
+    ).toBe(false);
+  });
+
+  it('production turns it on only for exactly 1', () => {
+    expect(
+      loadConfig({ ...PROD, WHATSAPP_DATA_ERASURE_ENABLED: '1' }).whatsappDataErasureEnabled,
+    ).toBe(true);
+  });
+});

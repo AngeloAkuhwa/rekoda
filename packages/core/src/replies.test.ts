@@ -87,6 +87,10 @@ const ALL: Record<string, readonly replies.Reply[]> = {
     replies.erasureDone(12, null),
   ],
   erasureKept: [replies.erasureKept()],
+  erasureUnavailable: [
+    replies.erasureUnavailable('https://rekoda.test'),
+    replies.erasureUnavailable(null),
+  ],
   viewOnlyRole: [replies.viewOnlyRole()],
   customerNotRecognised: [replies.customerNotRecognised()],
   correctionFigureNotInDraft: [replies.correctionFigureNotInDraft()],
