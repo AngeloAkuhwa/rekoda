@@ -256,4 +256,20 @@ describe('CG5: a correction that also states another record (OD-79)', () => {
     ]);
     expect(rows[1]!.command).toMatchObject({ amount: 50_000, reportedPayment: 50_000 });
   });
+
+  /* A return whose figures happen to be the purchase's, before a payment correction (independent
+   * review of #449 at 07bc563): asked about, never replacing the purchase and dropping the return. */
+  it('"Sorry, returned 10 ankara for 50k, paid 50k not 40k" leaves the purchase as it was', async () => {
+    const business = await seed();
+    const paid40k = { ...TEN_ANKARA, reportedPayment: 40_000 };
+    await send('bought 10 ankara for 50k, paid 40k cash', 'wamid.OR-RET', paid40k);
+    const before = await drafts(business.id);
+    expect(before.map((r) => r.state)).toEqual(['pending']);
+    await send('Sorry, returned 10 ankara for 50k, paid 50k not 40k', 'wamid.OR-RET-FIX', {
+      ...paid40k,
+      reportedPayment: 50_000,
+    });
+    expect(stubSender.lastText).toBe(replies.correctionNotClear().text);
+    expect(await drafts(business.id)).toEqual(before);
+  });
 });

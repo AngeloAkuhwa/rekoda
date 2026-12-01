@@ -388,3 +388,67 @@ describe('a restated record whose payment is corrected (OD-79)', () => {
     expect(correctionCarriesAnotherRecord(text, tenAnkaraPaid40k)).toBe(true);
   });
 });
+
+/* Independent review of #449 at 07bc563: a restatement or a head must use the draft's own verb. */
+describe("a correction's verb belongs to the waiting record (OD-79)", () => {
+  const tenAnkaraPaid40k = {
+    intent: 'RecordPurchase',
+    amount: 50_000,
+    reportedPayment: 40_000,
+    quantity: 10,
+    productMention: 'ankara',
+  };
+  const threeCapsPaid40k = {
+    intent: 'RecordSale',
+    items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
+    reportedPayment: 40_000,
+  };
+  const fuel5k = { intent: 'RecordExpense', description: 'fuel for generator', amount: 5_000 };
+  it.each([
+    ['a return restated', tenAnkaraPaid40k, 'Sorry, returned 10 ankara for 50k, paid 50k not 40k'],
+    ['a loan', tenAnkaraPaid40k, 'Sorry, borrowed 50k, paid 50k not 40k'],
+    ['money lent', tenAnkaraPaid40k, 'Sorry, lent 50k, paid 50k not 40k'],
+    ['a refund', tenAnkaraPaid40k, 'Sorry, refunded 40k, paid 50k not 40k'],
+    ['money received', tenAnkaraPaid40k, 'Sorry, received 40k, paid 50k not 40k'],
+    ['money given', tenAnkaraPaid40k, 'Sorry, gave 40k, paid 50k not 40k'],
+    [
+      'a sale beside a purchase',
+      tenAnkaraPaid40k,
+      'Sorry, sold 10 ankara for 50k, paid 50k not 40k',
+    ],
+    [
+      'an order beside a purchase',
+      tenAnkaraPaid40k,
+      'Sorry, ordered 10 ankara for 50k, paid 50k not 40k',
+    ],
+    ['a duplicate payment', tenAnkaraPaid40k, 'Sorry, paid 40k, paid 50k not 40k'],
+    ['a purchase beside a sale', threeCapsPaid40k, 'No, bought 3 caps at 40k, paid 50k not 40k'],
+    ['a sale beside an expense', fuel5k, 'Sorry, sold 5k fuel, paid 6k not 5k'],
+    ['money received beside an expense', fuel5k, 'Sorry, received 5k, paid 6k not 5k'],
+    ['a return as the head', tenAnkaraPaid40k, 'No, returned 10 ankara for 60k not 50k'],
+    ['a return as a one-figure head', fuel5k, 'No, 6k not 5k, returned 6k, not 5k'],
+    ['money paid to the merchant', fuel5k, 'No, 6k not 5k. Paid me 6k, not 5k'],
+    [
+      'the same figures twice',
+      tenAnkaraPaid40k,
+      'Sorry, bought 10 ankara for 50k 10 ankara for 50k, paid 50k not 40k',
+    ],
+  ])('%s is another record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
+  });
+  it.each([
+    [
+      'the purchase restated, its payment corrected',
+      tenAnkaraPaid40k,
+      'Sorry, bought 10 ankara for 50k, paid 50k not 40k',
+    ],
+    ['the purchase head', tenAnkaraPaid40k, 'No, bought 10 ankara for 60k not 50k'],
+    ['the sale head', threeCapsPaid40k, 'No, sold 3 caps at 50k not 40k'],
+    ['the sale payment head', threeCapsPaid40k, 'No, she paid 50k not 40k'],
+    ['money received for the sale', threeCapsPaid40k, 'No, received 50k not 40k'],
+    ['the expense head', fuel5k, 'No, spent 6k not 5k'],
+    ['the expense payment head', fuel5k, 'No, paid them 6k not 5k'],
+  ])('%s is no other record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
+  });
+});
