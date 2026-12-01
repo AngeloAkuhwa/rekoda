@@ -174,4 +174,49 @@ describe('CG5: a correction that also states another record (OD-79)', () => {
       reportedPayment: 50_000,
     });
   });
+
+  /* A record restated with the draft's own count and an inline price correction (Codex on #449 at
+   * 48af8d5): one correction, not another record. A purchase, whose correction this gate decides (an
+   * anonymous sale is also held to the words its draft explains, #437, which "bought" is not). */
+  it('"No, bought 10 ankara for 60k not 50k" replaces the waiting purchase', async () => {
+    const business = await seed();
+    const purchase = {
+      intent: 'RecordPurchase',
+      supplierMention: null,
+      description: 'ankara',
+      amount: 50_000,
+      reportedPayment: 50_000,
+      paymentMethod: 'cash',
+      productMention: 'ankara',
+      quantity: 10,
+    };
+    await send('bought 10 ankara for 50k cash', 'wamid.OR-INLINE', purchase);
+    expect((await drafts(business.id)).map((r) => r.state)).toEqual(['pending']);
+    await send('No, bought 10 ankara for 60k not 50k', 'wamid.OR-INLINE-FIX', {
+      ...purchase,
+      amount: 60_000,
+      reportedPayment: 60_000,
+    });
+    expect(stubSender.lastText).not.toBe(replies.correctionNotClear().text);
+    const rows = await drafts(business.id);
+    expect(rows.map((r) => `${r.intent}:${r.state}`)).toEqual([
+      'RecordPurchase:superseded',
+      'RecordPurchase:pending',
+    ]);
+    expect(rows[1]!.command).toMatchObject({ amount: 60_000, quantity: 10 });
+  });
+
+  /* The same shape with another sale's count changes nothing (fail closed). */
+  it('"No, 4 not 3, sold 2 caps at 60k not 50k" leaves the anonymous sale as it was', async () => {
+    const business = await seed();
+    await send('Sold 3 caps for 150k', 'wamid.OR-INLINE2', ANON_SALE);
+    const before = await drafts(business.id);
+    await send('No, 4 not 3, sold 2 caps at 60k not 50k', 'wamid.OR-INLINE2-FIX', {
+      ...ANON_SALE,
+      items: [{ name: 'cap', quantity: 4, unitPrice: 60_000 }],
+      statedTotal: 240_000,
+    });
+    expect(await drafts(business.id)).toEqual(before);
+    expect(await booked(business.id)).toEqual({ invoices: 0, expenses: [] });
+  });
 });

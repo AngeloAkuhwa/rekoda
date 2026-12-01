@@ -242,6 +242,7 @@ describe("a restated sale that keeps the draft's own figures (OD-79)", () => {
     ['the price corrected inline', 'No, sold 3 caps at 50k not 40k'],
     ['the price corrected inline, with a comma', 'No, sold 3 caps at 50k, not 40k'],
     ['the price corrected with "instead of"', 'Sorry, sold 3 caps at 50k instead of 40k'],
+    ['a total corrected inline', 'No, sold 3 caps for 150k not 120k'],
   ])('%s is no other record', (_label, text) => {
     expect(correctionCarriesAnotherRecord(text, threeCapsAt40k)).toBe(false);
   });
