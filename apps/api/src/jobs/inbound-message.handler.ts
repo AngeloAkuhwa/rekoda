@@ -6130,7 +6130,7 @@ async function correctionInheritance(
    * Sold 4 caps at 50k to Bola" beside an anonymous sale. The replacement would show only the
    * corrected record, so it is asked about and nothing is replaced. Checked before a named customer
    * is taken as the correction's own, whatever kind the draft is. */
-  if (correctionCarriesAnotherRecord(input.rawText)) {
+  if (correctionCarriesAnotherRecord(input.rawText, stored)) {
     return { kind: 'unclear', ask: draftNamesSomeone(stored, target) ? 'customer' : 'correction' };
   }
 

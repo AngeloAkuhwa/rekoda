@@ -1556,17 +1556,42 @@ function recordsStated(text: string, afterRecord = false): number {
   return records;
 }
 
+/* Between two figures of one restated record: at most an item word, then "at", "for" or "@". */
+const HELD_FIGURE_GAP = /^\s*(?:\p{L}+\s+)?(?:(?:at|for|@)\s*)?(?:₦|NGN|N)?\s*$/iu;
+
+/** Whether the draft holds this figure, as a count or as money in kobo. */
+function figureHeld(figure: string, held: DraftFigures): boolean {
+  const plain = Number(figure.replace(/,/gu, ''));
+  const k = figureKobo(figure);
+  return (
+    (Number.isFinite(plain) && held.quantities.includes(plain)) ||
+    (k !== null && held.moneyKobo.includes(k))
+  );
+}
+
 /** Whether the text from a record verb up to the next correcting phrase is that correction's own
  * head ("she paid 50k" before "not 40k", "sold 4 wigs" before ", not 3"): one replacement figure, in
- * the same sentence, with at most one word after it (the item it counts). A purpose or a party after
+ * the same sentence, with at most one word after it (the item it counts); any figure before it must be
+ * the waiting draft's own, unchanged. A purpose or a party after
  * the figure ("Paid 6k for diesel, not 5k", "Paid 6k on diesel, not 5k", "Sold 4 caps to Bola, not
  * 3"), or a second figure, makes it a record of its own (independent review of #449 at f7445d1). */
-function opensNextCorrection(segment: string): boolean {
+function opensNextCorrection(segment: string, held: DraftFigures | null): boolean {
   const head = segment.replace(/(?:[\s,;:&-]|(?<![\p{L}\p{N}])and(?![\p{L}\p{N}]))+$/iu, '');
   if (RECORD_SENTENCE_BREAK.test(head)) return false;
   const figures = [...head.matchAll(ANY_FIGURE)];
-  if (figures.length !== 1) return false;
-  const figure = figures[0]!;
+  if (figures.length === 0) return false;
+  /* Figures before the replacement are the corrected record's own only when the waiting draft holds
+   * each of them unchanged and nothing but an item word and "at" or "for" stands between them ("No,
+   * sold 3 caps at 50k not 40k" beside 3 caps at 40k; Codex on #449 at 48af8d5). A figure the draft
+   * does not hold ("No, 4 not 3, sold 2 bags at 10k not 5k" beside 3 bags) or a party between them
+   * is another record. */
+  for (let i = 0; i + 1 < figures.length; i += 1) {
+    const figure = figures[i]!;
+    if (!held || !figureHeld(figure[1]!.trim(), held)) return false;
+    const gap = head.slice(figure.index + figure[1]!.length, figures[i + 1]!.index);
+    if (!HELD_FIGURE_GAP.test(gap)) return false;
+  }
+  const figure = figures.at(-1)!;
   const after = head.slice(figure.index + figure[1]!.length).trim();
   return after === '' || /^\p{L}+$/u.test(after) || PAYMENT_METHOD_TAIL.test(after);
 }
@@ -1587,7 +1612,12 @@ function opensNextCorrection(segment: string): boolean {
  * verb with no figure after it states no record ("it was 60k not 50k, paid by transfer"). A bare
  * payment after the correction is the corrected record's own ("No, 4 not 3. I paid 50k").
  */
-export function correctionCarriesAnotherRecord(text: string): boolean {
+export function correctionCarriesAnotherRecord(
+  text: string,
+  /* The waiting draft's command, whose unchanged figures a restated record may repeat. */
+  stored?: Record<string, unknown>,
+): boolean {
+  const held = stored ? draftFigures(stored) : null;
   const phrases = [...text.matchAll(CORRECTING_PHRASE)];
   if (phrases.length === 0) return recordsStated(text) > 1;
   /* After each correcting phrase, up to the next one or the end. Before a next one, the last verb
@@ -1598,7 +1628,7 @@ export function correctionCarriesAnotherRecord(text: string): boolean {
     let slice = text.slice(from, to);
     if (i + 1 < phrases.length) {
       const last = recordSegments(slice).at(-1);
-      if (last && opensNextCorrection(last.text))
+      if (last && opensNextCorrection(last.text, held))
         slice = slice.slice(0, slice.length - last.text.length);
     }
     if (recordsStated(slice, true) > 0) return true;
@@ -1609,7 +1639,7 @@ export function correctionCarriesAnotherRecord(text: string): boolean {
   const sentences = text.slice(0, phrases[0]!.index).split(RECORD_SENTENCE_BREAK);
   let opening = sentences.pop() ?? '';
   const last = recordSegments(opening).at(-1);
-  if (last && opensNextCorrection(last.text))
+  if (last && opensNextCorrection(last.text, held))
     opening = opening.slice(0, opening.length - last.text.length);
   return recordsStated(opening) > 0 || sentences.some((sentence) => recordsStated(sentence) > 0);
 }
