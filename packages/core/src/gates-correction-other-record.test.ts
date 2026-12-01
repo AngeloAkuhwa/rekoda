@@ -355,3 +355,36 @@ it('"also" with a purpose after a one-figure head is another record (OD-79)', ()
     true,
   );
 });
+
+/* Codex on #449 at 4185f07: the waiting purchase restated whole, with its payment corrected. */
+describe('a restated record whose payment is corrected (OD-79)', () => {
+  const tenAnkaraPaid40k = {
+    intent: 'RecordPurchase',
+    amount: 50_000,
+    reportedPayment: 40_000,
+    quantity: 10,
+    productMention: 'ankara',
+  };
+  it.each([
+    [
+      'the purchase restated, its payment corrected',
+      'Sorry, bought 10 ankara for 50k, paid 50k not 40k',
+    ],
+    ['without the comma', 'No, bought 10 ankara for 50k paid 50k not 40k'],
+  ])('%s is no other record', (_label, text) => {
+    expect(correctionCarriesAnotherRecord(text, tenAnkaraPaid40k)).toBe(false);
+  });
+  it.each([
+    ['another product restated', 'Sorry, bought 10 lace for 50k, paid 50k not 40k'],
+    ['another count restated', 'Sorry, bought 12 ankara for 50k, paid 50k not 40k'],
+    ['another payer', 'Sorry, bought 10 ankara for 50k, Musa paid 50k not 40k'],
+    ['"also"', 'Sorry, also bought 10 ankara for 50k, paid 50k not 40k'],
+    ['in an earlier sentence', 'Bought 10 ankara for 50k. No, paid 50k not 40k'],
+    [
+      'a supplier in the restatement',
+      'Sorry, bought 10 ankara from Musa for 50k, paid 50k not 40k',
+    ],
+  ])('%s is another record', (_label, text) => {
+    expect(correctionCarriesAnotherRecord(text, tenAnkaraPaid40k)).toBe(true);
+  });
+});

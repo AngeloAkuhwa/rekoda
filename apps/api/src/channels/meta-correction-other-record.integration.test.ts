@@ -236,4 +236,24 @@ describe('CG5: a correction that also states another record (OD-79)', () => {
     expect(await drafts(business.id)).toEqual(before);
     expect(await booked(business.id)).toEqual({ invoices: 0, expenses: [] });
   });
+
+  /* The waiting purchase restated whole with its payment corrected (Codex on #449 at 4185f07): one
+   * correction, replaced. */
+  it('"Sorry, bought 10 ankara for 50k, paid 50k not 40k" replaces the waiting purchase', async () => {
+    const business = await seed();
+    const paid40k = { ...TEN_ANKARA, reportedPayment: 40_000 };
+    await send('bought 10 ankara for 50k, paid 40k cash', 'wamid.OR-PAY', paid40k);
+    expect((await drafts(business.id)).map((r) => r.state)).toEqual(['pending']);
+    await send('Sorry, bought 10 ankara for 50k, paid 50k not 40k', 'wamid.OR-PAY-FIX', {
+      ...paid40k,
+      reportedPayment: 50_000,
+    });
+    expect(stubSender.lastText).not.toBe(replies.correctionNotClear().text);
+    const rows = await drafts(business.id);
+    expect(rows.map((r) => `${r.intent}:${r.state}`)).toEqual([
+      'RecordPurchase:superseded',
+      'RecordPurchase:pending',
+    ]);
+    expect(rows[1]!.command).toMatchObject({ amount: 50_000, reportedPayment: 50_000 });
+  });
 });
