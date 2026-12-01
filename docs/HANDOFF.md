@@ -6,7 +6,11 @@
 > where it names a document, that document may since have been archived
 > (see `REKODA_REFERENCE_MANIFEST.md`).
 
-## OD-79 PR, 29 Nov 2026 (read first)
+## OD-79 PR, 1 Dec 2026 update (read first)
+
+- **main:** `3bb138f`. **Active PR:** #449 (OD-79), branch `angelo/magical-bell-lo667y`. On the owner's instruction (1 Dec 2026: fix the open comment and make the PR merge-ready), the thread held for the owner is fixed: a correction's head may repeat the waiting draft's own unchanged figures. RED `ba49015` (core) and `c2a8b21` (a purchase end to end), fix `ed5dd65`. "No, 4 not 3, sold 2 bags at 10k not 5k" is still another record. An anonymous sale's "sold ..." restatement is still asked about by #437's older word check, which fails closed. Details: the OD-79 row of `REKODA_LAUNCH_READINESS.md`. #448 (OD-81 fixed the same day) is also open. The owner merges.
+
+## OD-79 PR, 29 Nov 2026 (history)
 
 - **main:** `3bb138f` (#447, issue #439, merged by the owner 28 Nov 2026 23:19 UTC; not deployed, OWN-104(2) hold; STAGING ACCEPTANCE PENDING).
 - **Active PR:** OD-79 (a correction that also states another record is asked about, OWN-102(2)), branch `angelo/magical-bell-lo667y`, base `3bb138f`. CODE COMPLETE, PR OPEN, not merged, not deployed. No migration. Details and evidence: the OD-79 row of `REKODA_LAUNCH_READINESS.md`.
