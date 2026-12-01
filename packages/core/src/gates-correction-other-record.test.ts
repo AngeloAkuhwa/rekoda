@@ -237,14 +237,22 @@ describe('a correction that also states another record (OD-79)', () => {
 describe("a restated sale that keeps the draft's own figures (OD-79)", () => {
   const threeCapsAt40k = { items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }] };
   const threeBagsAt5k = { items: [{ name: 'bags', quantity: 3, unitPrice: 5_000 }] };
+  const tenAnkara = { amount: 50_000, quantity: 10, productMention: 'ankara' };
 
   it.each([
     ['the price corrected inline', 'No, sold 3 caps at 50k not 40k'],
     ['the price corrected inline, with a comma', 'No, sold 3 caps at 50k, not 40k'],
     ['the price corrected with "instead of"', 'Sorry, sold 3 caps at 50k instead of 40k'],
     ['a total corrected inline', 'No, sold 3 caps for 150k not 120k'],
+    ['the singular item word', 'No, sold 3 cap at 50k not 40k'],
   ])('%s is no other record', (_label, text) => {
     expect(correctionCarriesAnotherRecord(text, threeCapsAt40k)).toBe(false);
+  });
+
+  it('a purchase restated with its own count is no other record', () => {
+    expect(correctionCarriesAnotherRecord('No, bought 10 ankara for 60k not 50k', tenAnkara)).toBe(
+      false,
+    );
   });
 
   it.each([
@@ -254,6 +262,46 @@ describe("a restated sale that keeps the draft's own figures (OD-79)", () => {
       'another sale before a price correction',
       threeBagsAt5k,
       'No, 4 not 3, sold 2 bags at 10k not 5k',
+    ],
+    /* Independent review of #449 at af6baf7: another record whose figures happen to be the draft's. */
+    [
+      'a different item after the first correction',
+      threeBagsAt5k,
+      'No, 4 not 3, sold 3 shoes at 10k not 5k',
+    ],
+    [
+      '"another" after the first correction',
+      threeCapsAt40k,
+      'No, 4 not 3, sold another 3 caps at 50k not 40k',
+    ],
+    [
+      '"also" after the first correction',
+      threeCapsAt40k,
+      'No, 4 not 3. Also sold 3 caps at 50k not 40k',
+    ],
+    [
+      'a party after the first correction',
+      threeCapsAt40k,
+      'No, 4 not 3, sold Ada 3 caps at 50k not 40k',
+    ],
+    [
+      'the same sale stated twice',
+      threeCapsAt40k,
+      'Sold 3 caps at 50k not 40k and sold 3 caps at 50k not 40k',
+    ],
+    ['a different item restated', threeCapsAt40k, 'No, sold 3 shoes at 50k not 40k'],
+    ['"also" before the restated sale', threeCapsAt40k, 'No, also sold 3 caps at 50k not 40k'],
+    ['a party before the restated figures', threeCapsAt40k, 'No, sold Ada 3 caps at 50k not 40k'],
+    [
+      'another purchase of another product',
+      tenAnkara,
+      'No, 12 not 10. Also bought 10 lace for 60k not 50k',
+    ],
+    ['"another" purchase', tenAnkara, 'No, 12 not 10, bought another 10 for 60k not 50k'],
+    [
+      'a supplier before the purchase figures',
+      tenAnkara,
+      'No, 12 not 10, bought from Musa 10 ankara for 60k not 50k',
     ],
     [
       'another record before the restated sale',
