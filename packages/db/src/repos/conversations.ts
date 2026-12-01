@@ -16,7 +16,7 @@ import {
   sanitizeCommandForPersistence,
   type ConfirmationContext,
 } from '@rekoda/core';
-import type { TenantDb } from '../client.js';
+import type { Db, TenantDb } from '../client.js';
 import { commandDrafts, conversationMessages, conversations } from '../schema/ops.js';
 import { markTrialNoticeUndelivered } from './subscriptions.js';
 import { markReminderReplyNoticeUndelivered } from './reminders.js';
@@ -753,6 +753,21 @@ export async function lockOutboundDelivery(
 }
 
 /**
+ * OD-81 (CodeRabbit on #448): the same serialisation for a `failed` receipt stored with NO business
+ * (on Rekoda's own number, when the owner's number names no one business). It is keyed by the wamid
+ * alone, because that receipt has no business to key by; Meta's wamid is unique, so the only
+ * waiter is something deciding on that very message. Held to commit.
+ */
+export async function lockUnattributedDelivery(
+  tx: Db | TenantDb,
+  providerMessageId: string,
+): Promise<void> {
+  await tx.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtextextended(${`delivery:unattributed:${providerMessageId}`}, 0))`,
+  );
+}
+
+/**
  * Take `lockOutboundDelivery` for every reply WhatsApp accepted for a draft's message, in one
  * fixed order (by wamid), before reading `draftReplyWasSent`. A receipt whose ingress holds the
  * lock is waited for and then seen; one that arrives after this commits waits for it, and changes
@@ -775,7 +790,10 @@ export async function lockDraftReplyDelivery(
        AND m.provider_message_id IS NOT NULL
      ORDER BY m.provider_message_id`);
   for (const row of rows) {
+    /* Both keys, business first. Each receipt ingress takes only one of them, so no order between
+     * a receipt and this can deadlock. */
     await lockOutboundDelivery(tx, businessId, row.provider_message_id);
+    await lockUnattributedDelivery(tx, row.provider_message_id);
   }
 }
 
@@ -796,7 +814,8 @@ export async function draftReplyWasSent(
    * `delivery.status` job has run yet. A receipt queued before the answer already holds the answer
    * back (`hasEarlierLiveJob`); one that arrives after it but before it runs is not waited for, so
    * the stored failure (its job is queued with it) counts here at once, pending, done or dead
-   * (CodeRabbit on #437 at b2703e7). */
+   * (CodeRabbit on #437 at b2703e7). A failed receipt stored with no business (OD-81) counts
+   * the same way. */
   options: { before?: Date } = {},
 ): Promise<boolean> {
   const rows = await tx.execute<{ sent: boolean }>(sql`
@@ -814,6 +833,16 @@ export async function draftReplyWasSent(
             WHERE j.business_id = m.business_id
               AND j.kind = 'delivery.status'
               AND j.payload->>'outboundMessageId' = m.provider_message_id
+         )
+         /* OD-81: a failed receipt for this reply stored with no business queues no job; it is
+          * read here instead. Rows with no business belong to no tenant, and the app role already
+          * reads exactly those (0130, app_records_unattributed_ingress), so this is not a
+          * cross-tenant read. The key is the receipt's dedupe id, <wamid>:failed. */
+         AND NOT EXISTS (
+           SELECT 1 FROM external_events e
+            WHERE e.provider = 'meta'
+              AND e.business_id IS NULL
+              AND e.external_id = m.provider_message_id || ':failed'
          )
          ${
            options.before

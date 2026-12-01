@@ -64,11 +64,20 @@ export async function storeTenantStatus(
 /** A receipt with no tenant (an unclaimed number, or an owner's number that names no one business). */
 export type UnattributedStatus = Omit<TenantStatus, 'businessId'>;
 
-/** Storing a receipt with no tenant: born processed, queues nothing. */
+/**
+ * Storing a receipt with no tenant: born processed, queues nothing. Call it inside a transaction.
+ *
+ * OD-81 (CodeRabbit on #448): a `failed` one takes the wamid's unattributed delivery lock first, the
+ * lock the second DELETE MY DATA takes for its prompt before reading the delivery evidence, which
+ * reads this row. So the receipt either commits first and stops the erasure, or waits for it.
+ */
 export async function storeUnattributedStatus(
   tx: TenantDb,
   status: UnattributedStatus,
 ): ReturnType<typeof events.recordEvent> {
+  if (status.failedOutboundMessageId !== null) {
+    await conversationsRepo.lockUnattributedDelivery(tx, status.failedOutboundMessageId);
+  }
   return events.recordEvent(tx, {
     provider: 'meta',
     eventType: status.eventType,
