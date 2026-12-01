@@ -1446,8 +1446,18 @@ const PAYMENT_AUXILIARY = /^(?:has|have|had|already|just|did)$/iu;
 
 /** Whether a payment segment is the record already stated, paid ("sold 3 wigs for 90k, she paid
  * 50k"), given the text just before its verb. */
-function paysForStatedRecord(before: string, segment: { verb: string; text: string }): boolean {
+function paysForStatedRecord(
+  before: string,
+  segment: { verb: string; text: string },
+  /* The payment verbs the waiting record's own payment may use, when a draft is known: money coming
+   * in beside a purchase or an expense ("received 50k", "she paid me 6k") is another record
+   * (independent review of #449 at a430bed). */
+  ownPayment: RegExp | null = null,
+): boolean {
   if (!PAYMENT_VERB.test(segment.verb) || !PAYMENT_ONLY.test(segment.text.trim())) return false;
+  if (ownPayment && !ownPayment.test(segment.verb)) return false;
+  if (ownPayment === MONEY_OUT && /^\p{L}+\s+(?:me|us)(?![\p{L}\p{N}])/iu.test(segment.text.trim()))
+    return false;
   /* A payment after the balance an earlier payment left is a payment of its own ("paid 50k, balance
    * 40k, paid 40k"; independent review of #449 at d1734bc). */
   if (BALANCE_BEFORE.test(before)) return false;
@@ -1543,14 +1553,18 @@ function recordSegments(text: string): { verb: string; text: string; index: numb
 /** How many records the text states: a verb with a figure after it, a payment for a record already
  * stated set aside (`paysForStatedRecord`). `afterRecord`: the text follows a correction, whose record
  * its payment may be ("No, price 50k not 40k, she paid 50k", OD-76). */
-function recordsStated(text: string, afterRecord = false): number {
+function recordsStated(
+  text: string,
+  afterRecord = false,
+  ownPayment: RegExp | null = null,
+): number {
   let records = 0;
   for (const segment of recordSegments(text)) {
     if (!/\d/u.test(segment.text)) continue;
     /* After a record (one stated here, or the correction this text follows), its own payment is
      * not another record. */
     const stated = records > 0 || afterRecord;
-    if (stated && paysForStatedRecord(text.slice(0, segment.index), segment)) continue;
+    if (stated && paysForStatedRecord(text.slice(0, segment.index), segment, ownPayment)) continue;
     records += 1;
   }
   return records;
@@ -1670,8 +1684,11 @@ function opensNextCorrection(segment: string, held: HeldRecord | null): boolean 
   /* Beside a draft, the head's verb is the draft's own kind or its own payment. */
   if (held && !held.ownVerb?.test(verb) && !held.paymentVerb?.test(verb)) return false;
   const lead = head.slice(verb.length, figures[0]!.index).trim();
-  /* "Paid me", "paid us" is money coming in: another record. */
-  if (lead !== '' && !/^(?:her|him|them)$/iu.test(lead)) return false;
+  /* "Paid me", "paid us" is money coming in: a sale's or an order's own payment, another record
+   * beside a purchase or an expense. */
+  const pronoun =
+    held?.paymentVerb === PAYMENT_VERB ? /^(?:her|him|them|me|us)$/iu : /^(?:her|him|them)$/iu;
+  if (lead !== '' && !pronoun.test(lead)) return false;
   const heldFigures = held?.figures ?? null;
   if (figures.length > 1 && !heldFigures) return false;
   for (let i = 0; i + 1 < figures.length; i += 1) {
@@ -1767,7 +1784,8 @@ export function correctionCarriesAnotherRecord(
   const wordsOnly = record && { ...record, figures: null };
   const held = record && !ADDS_ANOTHER_RECORD.test(text) ? record : wordsOnly;
   const phrases = [...text.matchAll(CORRECTING_PHRASE)];
-  if (phrases.length === 0) return recordsStated(text) > 1;
+  const ownPayment = record?.paymentVerb ?? null;
+  if (phrases.length === 0) return recordsStated(text, false, ownPayment) > 1;
   /* After each correcting phrase, up to the next one or the end. Before a next one, the last verb
    * may open that correction ("price 60k not 50k, she paid 50k not 40k", Codex on #449 at a90eef3). */
   for (let i = 0; i < phrases.length; i += 1) {
@@ -1782,7 +1800,7 @@ export function correctionCarriesAnotherRecord(
       if (last && opensNextCorrection(last.text, wordsOnly))
         slice = slice.slice(0, slice.length - last.text.length);
     }
-    if (recordsStated(slice, true) > 0) return true;
+    if (recordsStated(slice, true, ownPayment) > 0) return true;
   }
   /* Before the first one, a whole sentence that states a record. The sentence the correction itself
    * opens in may carry its own verb ("No, she paid 60k not 50k"), but no record before that one
@@ -1799,8 +1817,8 @@ export function correctionCarriesAnotherRecord(
    * 10 ankara for 50k, paid 50k not 40k"; Codex on #449 at 4185f07) is that record, not another. */
   const restated = paymentHead && held?.figures ? restatesDraft(opening, held) : false;
   return (
-    (!restated && recordsStated(opening) > 0) ||
-    sentences.some((sentence) => recordsStated(sentence) > 0)
+    (!restated && recordsStated(opening, false, ownPayment) > 0) ||
+    sentences.some((sentence) => recordsStated(sentence, false, ownPayment) > 0)
   );
 }
 
