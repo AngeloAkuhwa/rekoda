@@ -1658,6 +1658,43 @@ function opensNextCorrection(segment: string, held: HeldRecord | null): boolean 
   return /^\p{L}+$/u.test(after) && (!held || itemWordHeld(after.toLowerCase(), held.words));
 }
 
+/* What may open a message before a restated record: an apology or a "no", nothing else. */
+const RESTATEMENT_OPENER =
+  /^[\s,.;:!-]*(?:(?:no+|nope|nah|sorry|correction|oh|ok|okay)[\s,.;:!-]*)?$/iu;
+
+/** Whether the text is the waiting draft restated whole: one record, opened by at most an apology,
+ * every figure the draft's own, nothing between its verb and its first figure, and no word but the
+ * draft's own item word and "at" or "for" around its figures. */
+function restatesDraft(text: string, held: HeldRecord): boolean {
+  const segments = recordSegments(text);
+  if (segments.length !== 1 || !held.figures) return false;
+  const segment = segments[0]!;
+  if (!RESTATEMENT_OPENER.test(text.slice(0, segment.index))) return false;
+  const body = segment.text.replace(/[\s,;:&-]+$/u, '');
+  if (RECORD_SENTENCE_BREAK.test(body)) return false;
+  const figures = [...body.matchAll(ANY_FIGURE)];
+  if (figures.length === 0) return false;
+  if (body.slice(segment.verb.length, figures[0]!.index).trim() !== '') return false;
+  for (let i = 0; i < figures.length; i += 1) {
+    const figure = figures[i]!;
+    if (!figureHeld(figure[1]!.trim(), held.figures)) return false;
+    const end = figure.index + figure[1]!.length;
+    if (i + 1 < figures.length) {
+      const gap = HELD_FIGURE_GAP.exec(body.slice(end, figures[i + 1]!.index));
+      const item = gap?.[1]?.toLowerCase();
+      if (!gap || (item && !itemWordHeld(item, held.words))) return false;
+    } else {
+      const after = body.slice(end).trim();
+      if (
+        after !== '' &&
+        !(/^\p{L}+$/u.test(after) && itemWordHeld(after.toLowerCase(), held.words))
+      )
+        return false;
+    }
+  }
+  return true;
+}
+
 /**
  * Whether a correction also states another record (OD-79; owner ruling OWN-102(2): a correction
  * mixed with another instruction is asked about). The replacement would show only the corrected
@@ -1708,9 +1745,18 @@ export function correctionCarriesAnotherRecord(
   const sentences = text.slice(0, phrases[0]!.index).split(RECORD_SENTENCE_BREAK);
   let opening = sentences.pop() ?? '';
   const last = recordSegments(opening).at(-1);
-  if (last && opensNextCorrection(last.text, held))
+  let paymentHead = false;
+  if (last && opensNextCorrection(last.text, held)) {
     opening = opening.slice(0, opening.length - last.text.length);
-  return recordsStated(opening) > 0 || sentences.some((sentence) => recordsStated(sentence) > 0);
+    paymentHead = PAYMENT_VERB.test(last.verb);
+  }
+  /* The waiting record restated whole in the sentence its payment is corrected in ("Sorry, bought
+   * 10 ankara for 50k, paid 50k not 40k"; Codex on #449 at 4185f07) is that record, not another. */
+  const restated = paymentHead && held?.figures ? restatesDraft(opening, held) : false;
+  return (
+    (!restated && recordsStated(opening) > 0) ||
+    sentences.some((sentence) => recordsStated(sentence) > 0)
+  );
 }
 
 /** The field a correction's clause names for its figure, if it names one. */
