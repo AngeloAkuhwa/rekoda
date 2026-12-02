@@ -87,3 +87,46 @@ describe('a second payment head, stock verbs, transfers and the held payer (OD-7
     expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
   });
 });
+
+/* Codex on #449 at feaae82: a first payment stated as a record has no payment of its own to take a
+ * second one, and the held customer must be named whole to be the payer. */
+describe('a standalone payment and the whole customer name (OD-79)', () => {
+  const bolaPaid50k = {
+    intent: 'RecordPayment',
+    customer: { kind: 'mention', mention: 'Bola' },
+    amount: 50_000,
+  };
+  const capsBolaIge = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Bola Ige' },
+    items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
+    amountPaid: 40_000,
+  };
+  it.each([
+    ['a second standalone payment', bolaPaid50k, 'Sorry, Bola paid 60k cash. She paid 50k cash'],
+    [
+      'a payer sharing the surname',
+      capsBolaIge,
+      'No, sold 3 caps at 50k not 40k, Ada Ige paid 40k',
+    ],
+    ['a head payer sharing the surname', capsBolaIge, 'No, Ada Ige paid 50k not 40k'],
+    [
+      'a restated sale to a partial name',
+      capsBolaIge,
+      'Sorry, sold 3 caps at 40k to Ige, she paid 50k not 40k',
+    ],
+  ])('%s is another record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
+  });
+  it.each([
+    [
+      'the whole held name paying',
+      capsBolaIge,
+      'No, sold 3 caps at 50k not 40k, Bola Ige paid 40k',
+    ],
+    ['the whole held name at a head', capsBolaIge, 'No, Bola Ige paid 50k not 40k'],
+    ['one standalone payment', bolaPaid50k, 'Sorry, Bola paid 60k cash'],
+  ])('%s is no other record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
+  });
+});
