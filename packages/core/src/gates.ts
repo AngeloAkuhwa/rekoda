@@ -1608,7 +1608,13 @@ function recordSegments(text: string): { verb: string; text: string; index: numb
       /* A participle right after a bare count describes the item ("3 used phones", "4 returned
        * bags"), never another record (Codex on #449 at e307508). On the same line only: a verb that
        * opens a new line after a figure is a record (CodeRabbit on #449 at dcaab48). */
-      !(/ed$/iu.test(m[0]) && /(?<![\d.,])\d+[^\S\n]+$/u.test(text.slice(0, m.index))) &&
+      !(
+        /ed$/iu.test(m[0]) &&
+        /(?<![\d.,])\d+[^\S\n]+$/u.test(text.slice(0, m.index)) &&
+        /* With its own amount or recipient ("for 6000 refunded 6000 to Ada") it is a record (Codex
+         * on #449 at 46023f2). */
+        !/^\s*(?:(?:₦|NGN|N)?\s*\d|to\s+\p{L})/iu.test(text.slice(m.index + m[0].length))
+      ) &&
       /* "Not fully paid", "not paid in full", "not paid yet" say how much of the record is paid,
        * never another payment (Codex on #449 at 6724386). */
       !(
@@ -2033,7 +2039,18 @@ export function correctionCarriesAnotherRecord(
     const leadClause = first && /\d/u.test(lead.replace(PASSIVE_FIGURE, '')) ? 1 : 0;
     /* Its own payment may follow it ("No, price was 50k, Bola paid 40k cash"; Codex on #449 at
      * 77c1e6d). */
-    return leadClause + recordsStated(text, leadClause === 1, ownPayment, held) > 1;
+    /* A waiting payment corrected by that clause is itself the record's one payment: another
+     * payment after it is another record ("Sorry, amount was 60k. Bola paid 50k cash"; Codex on
+     * #449 at 46023f2). */
+    const leadPaid = leadClause === 1 && !!stored && draftKind(stored) === 'RecordPayment';
+    return (
+      leadClause +
+        recordsStated(text, leadClause === 1, ownPayment, held, {
+          paid: leadPaid,
+          party: record?.party ?? null,
+        }) >
+      1
+    );
   }
   /* A corrected payment head ("Bola paid 60k not 50k") is the record's one payment: a payment after
    * it is another (Codex on #449 at f61e3b6). The allowance is shared by every part of the message. */
