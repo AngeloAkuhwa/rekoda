@@ -1905,7 +1905,8 @@ function recordsStated(
      * paying the rest is left to the record's own payment. */
     if (
       !/\d/u.test(segment.text) &&
-      PAYMENT_VERB.test(segment.verb) &&
+      /* Settling a share is paying it ("Ada cleared the balance"; Codex on #449 at 43365f6). */
+      (PAYMENT_VERB.test(segment.verb) || SETTLES.test(segment.verb)) &&
       RELATIVE_AMOUNT.test(segment.text) &&
       (otherNamedPayer(text.slice(0, segment.index), denied?.party ?? payment.party ?? null) ||
         relativeWrongWay(text.slice(0, segment.index), segment, ownPayment) ||
@@ -2445,7 +2446,10 @@ export function correctionCarriesAnotherRecord(
   /* After a correction, a clause opened by "separately", "also", "in addition" with an amount of its
    * own, a figure or a share ("Separately, fuel 6k cash", "Separately, Bola paid the rest"), is
    * another record, verb or none (Codex on #449 at 74f4334). */
-  if (phrases.length > 0 && SEPARATE_CLAUSE.test(text.slice(phrases[0]!.index))) return true;
+  /* With no correcting phrase, after the correction's first record or from the start ("Sorry, bought
+   * fuel for 6k. Separately, fuel 6k cash"; Codex on #449 at 43365f6). */
+  const separateFrom = phrases[0]?.index ?? recordSegments(text)[0]?.index ?? 0;
+  if (SEPARATE_CLAUSE.test(text.slice(separateFrom))) return true;
   /* A known kind with no payment of its own (a stock adjustment) takes none: a payment beside it is
    * another record ("No, quantity was 4000. Paid 3000 cash"; CodeRabbit on #449 at 46023f2). */
   const ownPayment = record ? (record.paymentVerb ?? (record.ownVerb ? NO_PAYMENT : null)) : null;
