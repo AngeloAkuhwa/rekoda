@@ -1547,6 +1547,8 @@ function paysForStatedRecord(
    * paying is money coming in, another record ("No, 6k not 5k. Customer paid 6k"; independent
    * review of #449 at 5f51a5f). */
   if (ownPayment === MONEY_OUT && /^(?:she|he|they|customer|you)$/iu.test(token)) return false;
+  /* "A different customer" is not the held one (Codex on #449 at 7440a8c). */
+  if (otherCustomer(words)) return false;
   if (figureBeforeVerb(words) || SAME_PAYER.test(token)) return true;
   /* The held customer, or the record's own party named again as the payer ("sold 3 caps to Bola,
    * Bola paid 50k"; Codex on #449 at e307508), each by the whole name ("to Bola Ige, Ada Ige paid"
@@ -1560,6 +1562,26 @@ function paysForStatedRecord(
   );
   return named.test(before.slice(0, payerSpan(before).index));
 }
+/* A word that makes a generic payer someone other than the held customer ("a different customer"). */
+const OTHER_QUALIFIER =
+  /^(?:different|other|another|new|second|separate|third|next|walk-?in|some)$/iu;
+/** Whether the payer is a generic customer qualified as someone else ("A different customer paid
+ * 40k", "the other buyer paid the rest"; Codex on #449 at 7440a8c). */
+function otherCustomer(words: readonly string[]): boolean {
+  const token = (words.at(-1) ?? '').replace(/[^\p{L}]/gu, '');
+  if (
+    !/^(?:customers?|clients?|buyers?|payers?|persons?|people|guys?|man|woman|lady)$/iu.test(token)
+  )
+    return false;
+  /* Within the payer's own clause: at most three words back, none ending a clause. */
+  for (let i = words.length - 2; i >= Math.max(0, words.length - 4); i -= 1) {
+    const word = words[i]!;
+    if (/[.,;:!?]$/u.test(word)) return false;
+    if (OTHER_QUALIFIER.test(word.replace(/[^\p{L}-]/gu, ''))) return true;
+  }
+  return false;
+}
+
 /** Whether a payment beside a record that receives money is paid to someone else ("Bola paid him
  * 40k"; CodeRabbit on #449 at 77c1e6d): only "me", "us" or no payee is the merchant. */
 function payeeElsewhere(segment: string, ownPayment: RegExp | null): boolean {
@@ -1624,6 +1646,11 @@ function isParty(
  * them" points back at the record before it. */
 const OWN_PURPOSE =
   /(?<![\p{L}\p{N}])for\s+(?!(?:it|them|that|this|those|these|the\s+(?:goods|items|orders?|sale))(?![\p{L}\p{N}]))\p{L}/iu;
+/* A share paid "on" something ("I paid the rest on diesel") is for a purpose of its own, as "paid 6k on
+ * diesel" is; "on" a time ("on time", "on Monday") or on the record itself is not (Codex on #449 at
+ * 7440a8c). */
+const ON_PURPOSE =
+  /(?<![\p{L}\p{N}])on\s+(?!(?:it|them|that|this|those|these|the\s+(?:goods|items|orders?|sale)|time|credit|delivery|arrival|collection|monday|tuesday|wednesday|thursday|friday|saturday|sunday|today|tomorrow|yesterday|the\s+(?:same\s+)?day|\d)(?![\p{L}\p{N}]))\p{L}/iu;
 /* A correcting phrase with the figure it names: "not 5k", "instead of the 3", "should be 60k",
  * "make it 5", "change the price to 60k". A "not" with no figure ("not paid yet", "not Ada") is no
  * correcting phrase. */
@@ -1827,6 +1854,7 @@ function otherNamedPayer(before: string, party: readonly (readonly string[])[] |
   const last = words.at(-1) ?? '';
   const token = last.replace(/[^\p{L}\p{N}]/gu, '');
   if (token === '' || (/[^\p{L}\p{N}]$/u.test(last) && !/:$/u.test(last))) return false;
+  if (otherCustomer(words)) return true;
   if (SAME_PAYER.test(token) || HEAD_SUBJECT.test(token) || HEAD_CONNECTOR.test(token))
     return false;
   if (figureBeforeVerb(words)) return false;
@@ -1936,6 +1964,7 @@ function recordsStated(
         /* Or paid for a purpose of its own, or marked as another ("I paid the rest for diesel as
          * well"; Codex on #449 at 8510f8e), as a payment with a figure is. */
         OWN_PURPOSE.test(segment.text) ||
+        ON_PURPOSE.test(segment.text) ||
         ADDS_ANOTHER_RECORD.test(segment.text) ||
         ADDS_ANOTHER_RECORD.test(markerSpan(text.slice(0, segment.index))) ||
         /* A record with no payment of its own takes no share either ("No, remove 4 caps from stock
@@ -2198,8 +2227,10 @@ const NAME_CORRECTION =
  * own ("Sorry, spent 40k on diesel. Change customer to Ada"; Codex on #449 at 8510f8e): that is the
  * correction, so the record before it is another. */
 function trailingNameCorrection(text: string): boolean {
+  /* Joined by "and" or "then" as well as by punctuation ("spent 40k on diesel and change customer to
+   * Ada"; Codex on #449 at 7440a8c). */
   return text
-    .split(/[.;,!?\n]/u)
+    .split(/[.;,!?\n]|(?<![\p{L}\p{N}])(?:and|then)(?![\p{L}\p{N}])/iu)
     .some((clause) => NAME_CORRECTION.test(clause) && recordSegments(clause).length === 0);
 }
 
@@ -2464,6 +2495,9 @@ function writtenAmountsAsFigures(
     );
     for (const m of text.matchAll(at)) names.push([m.index, m.index + m[0].length]);
   }
+  /* "One" right after a record verb counts that record's goods ("Bola ordered one cap"; Codex on #449
+   * at 7440a8c); elsewhere ("the one I sold") it is no figure. */
+  text = text.replace(ONE_AFTER_VERB, (_one, verb: string, gap: string) => `${verb}${gap}1`);
   return text.replace(WRITTEN_AMOUNT, (words, at: number) =>
     NOT_AN_AMOUNT.test(text.slice(at + words.length)) ||
     /^half$/iu.test(words) ||
@@ -2472,6 +2506,10 @@ function writtenAmountsAsFigures(
       : '1',
   );
 }
+const ONE_AFTER_VERB = new RegExp(
+  String.raw`(?<![\p{L}\p{N}])(${RECORD_VERBS})((?:[^\S\n]+(?:just|only))?[^\S\n]+)one(?=[^\S\n]+\p{L})(?![^\S\n]+(?:of|more|another|other|each)(?![\p{L}\p{N}]))`,
+  'giu',
+);
 /* A time, a count of parts or "ago" after number words: no amount ("paid two days ago", "in two
  * parts", "with two transfers"; independent review of #449 at a5eaadb). */
 const NOT_AN_AMOUNT =
