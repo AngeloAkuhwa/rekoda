@@ -173,3 +173,35 @@ describe("a waiting payment's allowance and the payment direction (OD-79)", () =
     expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
   });
 });
+
+/* Codex on #449 at a5a2c98: money the merchant pays out is never a sale's payment, at a correction
+ * head too. */
+describe('the payment direction at a correction head (OD-79)', () => {
+  const capsPaid40k = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Bola' },
+    items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
+    amountPaid: 40_000,
+  };
+  it.each([
+    [
+      '"I paid her" at a later head',
+      capsPaid40k,
+      'No, sold 3 caps at 50k not 40k, I paid her 50k not 40k',
+    ],
+    ['"I paid" at the first head', capsPaid40k, 'No, I paid 50k not 40k'],
+    ['"we sent" at the first head', capsPaid40k, 'No, we sent 50k not 40k'],
+  ])('%s is another record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
+  });
+  it.each([
+    [
+      '"she paid" at a later head',
+      capsPaid40k,
+      'No, sold 3 caps at 50k not 40k, she paid 50k not 40k',
+    ],
+    ['"I received" at the first head', capsPaid40k, 'No, I received 50k not 40k'],
+  ])('%s is no other record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
+  });
+});
