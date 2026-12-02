@@ -418,7 +418,7 @@ describe('what may be paid', () => {
         plan: 'chat',
         cycleStartedAt: new Date(Date.now() - 10 * 86_400_000),
         renewsAt: new Date(Date.now() + 20 * 86_400_000),
-        anchorDay: new Date(Date.now() + 20 * 86_400_000).getUTCDate(),
+        anchorDay: new Date(Date.now() + 20 * 86_400_000 + 3_600_000).getUTCDate(),
       }),
     );
     const upgrade = await plans().changePlan(businessId, 'complete');
@@ -449,7 +449,7 @@ describe('what may be paid', () => {
         plan: 'chat',
         cycleStartedAt: new Date(Date.now() - 10 * 86_400_000),
         renewsAt: new Date(Date.now() + 20 * 86_400_000),
-        anchorDay: new Date(Date.now() + 20 * 86_400_000).getUTCDate(),
+        anchorDay: new Date(Date.now() + 20 * 86_400_000 + 3_600_000).getUTCDate(),
       }),
     );
     const upgrade = await plans().changePlan(businessId, 'complete');
