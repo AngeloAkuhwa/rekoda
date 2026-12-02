@@ -1616,16 +1616,13 @@ function orderNounHasFigures(text: string, end: number): boolean {
 const ORDER_BALANCE_ONLY =
   /^[\s,;-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$/iu;
 
-/* After "transfer" (leading space removed first): its own amount, or a recipient of at most eight
- * words (names with an apostrophe, hyphen or bracketed note, "Ada's account", "Chukwuemeka-Obi",
- * "Ada (supplier)"; never "not", which starts a correcting phrase), with a comma, colon or dash
- * before the amount allowed (independent review of #449 at 02656c3; CodeRabbit at 25009bf). Space
- * comes only after a word or a currency mark, so a long run of spaces is read in linear time (Codex
- * on #449 at 25009bf). */
-const TRANSFER_OWN_AMOUNT = new RegExp(
-  String.raw`^(?:(?!not(?![\p{L}'’()-]))[\p{L}'’()-]+[,:;]?\s+){0,8}(?:(?:₦|NGN|N)\s*)?\d`,
-  'iu',
-);
+/** Whether a figure follows "transfer", other than a correcting phrase's ("6k transfer not 5k"):
+ * then it is a transfer of its own ("6k transfer 6k to Ada", "6k transfer to Musa & Sons 6000"),
+ * whatever its recipient's name looks like (Codex on #449 at 3cbdce6 and 806223a; independent
+ * review at 02656c3 and 1228206). Linear in the text. */
+function transferHasOwnAmount(rest: string): boolean {
+  return /\d/u.test(rest.replace(CORRECTING_PHRASE, ' '));
+}
 
 /** The text from each record verb to the next one, with the verb. */
 function recordSegments(text: string): { verb: string; text: string; index: number }[] {
@@ -1637,10 +1634,9 @@ function recordSegments(text: string): { verb: string; text: string; index: numb
       !(
         /^transfers?$/iu.test(m[0]) &&
         paymentMethodTransfer(text.slice(0, m.index)) &&
-        /* With its own amount ("6k transfer 6k to Ada") it is a transfer of its own (Codex on #449
-         * at 3cbdce6), and so with its own recipient before its amount ("6k transfer to Ada 6k",
-         * "6k transfer Ada 6k"; Codex on #449 at 806223a). */
-        !TRANSFER_OWN_AMOUNT.test(text.slice(m.index + m[0].length).trimStart())
+        /* With any figure of its own after it ("6k transfer 6k to Ada", "6k transfer to Ada 6k") it
+         * is a transfer of its own. */
+        !transferHasOwnAmount(text.slice(m.index + m[0].length))
       ) &&
       /* A participle right after a bare count describes the item ("3 used phones", "4 returned
        * bags"), never another record (Codex on #449 at e307508). On the same line only: a verb that
@@ -1872,13 +1868,6 @@ function heldRecord(
   const kindOf = draftKind(command);
   /* An expense names what it was for only in its description ("fuel for generator"). */
   if (command['intent'] === 'RecordExpense' && typeof command['description'] === 'string')
-    names.push(command['description']);
-  /* So does a purchase with no product ("diesel"; Codex on #449 at 25009bf). */
-  if (
-    command['intent'] === 'RecordPurchase' &&
-    typeof command['productMention'] !== 'string' &&
-    typeof command['description'] === 'string'
-  )
     names.push(command['description']);
   const words = new Set<string>();
   for (const name of names) {
