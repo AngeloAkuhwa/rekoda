@@ -1412,7 +1412,7 @@ export function correctionHoldsOtherFigures(
 }
 
 /* A verb that states a record of its own: a sale, a payment, a purchase, an expense or an order. */
-const RECORD_VERBS = String.raw`(?:sold|sell|sells|selling|paid|pay|pays|bought|buy|buys|purchased|purchase|spent|spend|spends|ordered|order|orders|received|receive|collected|collect|charged|charge|invoiced|invoice|transferred|transfer|transfers|sent|send|sends|took|take|takes|gave|give|gives|got|get|gets|used|use|uses|refunded|refund|refunds|lent|lend|lends|borrowed|borrow|borrows|returned|return|returns)`;
+const RECORD_VERBS = String.raw`(?:sold|sell|sells|selling|paid|pay|pays|bought|buy|buys|purchased|purchase|spent|spend|spends|ordered|order|orders|received|receive|collected|collect|charged|charge|invoiced|invoice|transferred|transfer|transfers|sent|send|sends|took|take|takes|gave|give|gives|got|get|gets|used|use|uses|refunded|refund|refunds|lent|lend|lends|borrowed|borrow|borrows|returned|return|returns|added|add|adds|removed|remove|removes)`;
 const RECORD_VERB_AT = new RegExp(
   String.raw`(?<![\p{L}\p{N}])${RECORD_VERBS}(?![\p{L}\p{N}])`,
   'giu',
@@ -1453,6 +1453,9 @@ function paysForStatedRecord(
    * in beside a purchase or an expense ("received 50k", "she paid me 6k") is another record
    * (independent review of #449 at a430bed). */
   ownPayment: RegExp | null = null,
+  /* The waiting draft's customer, who may be named as the payer ("Bola paid 40k"; Codex on #449 at
+   * 3cbdce6). */
+  party: ReadonlySet<string> | null = null,
 ): boolean {
   if (!PAYMENT_VERB.test(segment.verb) || !PAYMENT_ONLY.test(segment.text.trim())) return false;
   if (ownPayment && !ownPayment.test(segment.verb)) return false;
@@ -1479,6 +1482,7 @@ function paysForStatedRecord(
     );
   }
   if (/\d/u.test(token) || SAME_PAYER.test(token)) return true;
+  if (party?.has(token.toLowerCase())) return true;
   /* The record's own party named again as the payer ("sold 3 caps to Bola, Bola paid 50k"; Codex
    * on #449 at e307508). */
   const fold = (w: string) => w.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
@@ -1503,7 +1507,9 @@ const RECORD_SENTENCE_BREAK = /[.!?](?!\d)|\n/u;
  * record verb in the same sentence stated ("she paid 50k by transfer"). With no such verb before it,
  * "by transfer 20k to Ada" states a record (independent review of #449 at d1734bc). */
 function paymentMethodTransfer(before: string): boolean {
-  if (/\d(?:\s*[km])?\s*$/iu.test(before)) return true;
+  /* On the same line: "Transfer" opening a new line is an instruction of its own (Codex on #449 at
+   * 3cbdce6). */
+  if (/\d(?:\s*[km])?[^\S\n]*$/iu.test(before)) return true;
   if (!/\d(?:\s*[km])?\s+(?:in|by|via|through|with)(?:\s+(?:a|bank))?\s*$/iu.test(before))
     return false;
   const sentence = before.split(RECORD_SENTENCE_BREAK).at(-1) ?? '';
@@ -1531,7 +1537,13 @@ function recordSegments(text: string): { verb: string; text: string; index: numb
    * and a4fe7a4). */
   const at = [...text.matchAll(RECORD_VERB_AT)].filter(
     (m) =>
-      !(/^transfers?$/iu.test(m[0]) && paymentMethodTransfer(text.slice(0, m.index))) &&
+      !(
+        /^transfers?$/iu.test(m[0]) &&
+        paymentMethodTransfer(text.slice(0, m.index)) &&
+        /* With its own amount ("6k transfer 6k to Ada") it is a transfer of its own (Codex on #449
+         * at 3cbdce6). */
+        !/^\s*(?:of\s+)?(?:₦|NGN|N)?\s*\d/iu.test(text.slice(m.index + m[0].length))
+      ) &&
       /* A participle right after a bare count describes the item ("3 used phones", "4 returned
        * bags"), never another record (Codex on #449 at e307508). On the same line only: a verb that
        * opens a new line after a figure is a record (CodeRabbit on #449 at dcaab48). */
@@ -1553,6 +1565,12 @@ function recordSegments(text: string): { verb: string; text: string; index: numb
           text.slice(0, m.index),
         )
       ) &&
+      /* "Add" and "remove" state a record only for stock ("add 3 caps to stock"; Codex on #449 at
+       * 3cbdce6); "remove the 2k discount" is a correction's own wording. */
+      !(
+        /^(?:add|adds|added|remove|removes|removed)$/iu.test(m[0]) &&
+        !STOCK_WORD.test(text.slice(m.index).split(RECORD_SENTENCE_BREAK)[0] ?? '')
+      ) &&
       /* "For the order" is what a payment was for, the noun, never an order verb (Codex on #449 at
        * 3b30f3a), unless figures follow it before the next verb ("waiting for the order 5 caps at
        * 50k"; independent review of #449 at a8932dc). */
@@ -1573,6 +1591,9 @@ function recordSegments(text: string): { verb: string; text: string; index: numb
 const PASSIVE_FIGURE =
   /\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?\s+(?:was|were|is|are|been|has\s+been|have\s+been|had\s+been|got)\s+$/iu;
 
+/* Where an addition or removal of stock goes. */
+const STOCK_WORD = /(?<![\p{L}\p{N}])(?:stock|inventory|store|shelf|warehouse)(?![\p{L}\p{N}])/iu;
+
 /** How many records the text states: a verb with a figure after it, a payment for a record already
  * stated set aside (`paysForStatedRecord`). `afterRecord`: the text follows a correction, whose record
  * its payment may be ("No, price 50k not 40k, she paid 50k", OD-76). */
@@ -1583,7 +1604,7 @@ function recordsStated(
   denied: HeldRecord | null = null,
   /* Whether the record's one payment is already spoken for, by a corrected payment head or an earlier
    * part of the message (Codex on #449 at f61e3b6). */
-  payment: { paid: boolean } = { paid: false },
+  payment: { paid: boolean; party?: ReadonlySet<string> | null } = { paid: false },
 ): number {
   let records = 0;
   for (const segment of recordSegments(text)) {
@@ -1601,7 +1622,12 @@ function recordsStated(
     if (
       stated &&
       !payment.paid &&
-      paysForStatedRecord(text.slice(0, segment.index), segment, ownPayment)
+      paysForStatedRecord(
+        text.slice(0, segment.index),
+        segment,
+        ownPayment,
+        denied?.party ?? payment.party ?? null,
+      )
     ) {
       payment.paid = true;
       continue;
@@ -1655,7 +1681,7 @@ const OWN_VERBS: Readonly<Record<string, RegExp>> = {
   RecordPurchase: /^(?:bought|buy|buys|purchased|purchase)$/iu,
   RecordExpense: /^(?:spent|spend|spends|bought|buy|buys)$/iu,
   /* Stock used or taken out (Codex on #449 at b01e9ee). */
-  AdjustInventory: /^(?:used|use|uses|took|take|takes)$/iu,
+  AdjustInventory: /^(?:used|use|uses|took|take|takes|added|add|adds|removed|remove|removes)$/iu,
 };
 const MONEY_OUT = /^(?:paid|pay|pays|transferred|transfer|transfers|sent|send|sends)$/iu;
 const OWN_PAYMENT_VERBS: Readonly<Record<string, RegExp>> = {
@@ -1919,11 +1945,15 @@ export function correctionCarriesAnotherRecord(
   if (phrases.length === 0) return recordsStated(text, false, ownPayment, held) > 1;
   /* A corrected payment head ("Bola paid 60k not 50k") is the record's one payment: a payment after
    * it is another (Codex on #449 at f61e3b6). The allowance is shared by every part of the message. */
-  const payment = { paid: false };
+  const payment = { paid: false, party: record?.party ?? null };
   for (let i = 0; i < phrases.length; i += 1) {
     const start = i === 0 ? 0 : phrases[i - 1]!.index + phrases[i - 1]![0].length;
     const head = recordSegments(text.slice(start, phrases[i]!.index)).at(-1);
-    if (head && PAYMENT_VERB.test(head.verb)) payment.paid = true;
+    if (!head || !PAYMENT_VERB.test(head.verb)) continue;
+    /* A second corrected payment head is a second payment ("No, Bola paid 60k not 50k. Then paid
+     * 50k not 40k"; Codex on #449 at 3cbdce6). */
+    if (payment.paid) return true;
+    payment.paid = true;
   }
   /* After each correcting phrase, up to the next one or the end. Before a next one, the last verb
    * may open that correction ("price 60k not 50k, she paid 50k not 40k", Codex on #449 at a90eef3). */
