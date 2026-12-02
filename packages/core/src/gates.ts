@@ -1481,6 +1481,9 @@ function paysForStatedRecord(
       /^(?:i|we|and|then|so|ok|okay)$/iu.test(token)
     );
   }
+  /* Money the merchant pays out ("I paid her 40k", "we sent 40k") is never the payment a sale or an
+   * order receives (Codex on #449 at aeea6c2). */
+  if (ownPayment && ownPayment !== MONEY_OUT && /^(?:i|we)$/iu.test(token)) return false;
   if (/\d/u.test(token) || SAME_PAYER.test(token)) return true;
   /* The held customer, or the record's own party named again as the payer ("sold 3 caps to Bola,
    * Bola paid 50k"; Codex on #449 at e307508), each by the whole name ("to Bola Ige, Ada Ige paid"
@@ -1993,6 +1996,9 @@ export function correctionCarriesAnotherRecord(
     if (payment.paid) return true;
     payment.paid = true;
   }
+  /* A waiting payment is itself the payment: one after its correction is another ("No, 60k not 50k.
+   * Then she paid 50k cash"; Codex on #449 at aeea6c2). */
+  if (stored && draftKind(stored) === 'RecordPayment') payment.paid = true;
   /* After each correcting phrase, up to the next one or the end. Before a next one, the last verb
    * may open that correction ("price 60k not 50k, she paid 50k not 40k", Codex on #449 at a90eef3). */
   for (let i = 0; i < phrases.length; i += 1) {
