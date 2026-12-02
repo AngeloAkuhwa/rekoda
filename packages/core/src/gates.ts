@@ -1533,8 +1533,9 @@ function recordSegments(text: string): { verb: string; text: string; index: numb
     (m) =>
       !(/^transfers?$/iu.test(m[0]) && paymentMethodTransfer(text.slice(0, m.index))) &&
       /* A participle right after a bare count describes the item ("3 used phones", "4 returned
-       * bags"), never another record (Codex on #449 at e307508). */
-      !(/ed$/iu.test(m[0]) && /(?<![\d.,])\d+\s+$/u.test(text.slice(0, m.index))) &&
+       * bags"), never another record (Codex on #449 at e307508). On the same line only: a verb that
+       * opens a new line after a figure is a record (CodeRabbit on #449 at dcaab48). */
+      !(/ed$/iu.test(m[0]) && /(?<![\d.,])\d+[^\S\n]+$/u.test(text.slice(0, m.index))) &&
       /* "Not fully paid", "not paid in full", "not paid yet" say how much of the record is paid,
        * never another payment (Codex on #449 at 6724386). */
       !(
@@ -1578,6 +1579,7 @@ function recordsStated(
   denied: HeldRecord | null = null,
 ): number {
   let records = 0;
+  let paid = false;
   for (const segment of recordSegments(text)) {
     if (!/\d/u.test(segment.text)) continue;
     /* "I didn't buy 10 ankara" denies the waiting record rather than stating one: its own verb,
@@ -1586,7 +1588,12 @@ function recordsStated(
     /* After a record (one stated here, or the correction this text follows), its own payment is
      * not another record. */
     const stated = records > 0 || afterRecord;
-    if (stated && paysForStatedRecord(text.slice(0, segment.index), segment, ownPayment)) continue;
+    /* One payment for the record; a second one ("paid 6k cash, then paid 6k cash") is a record of its
+     * own (CodeRabbit on #449 at dcaab48). */
+    if (stated && !paid && paysForStatedRecord(text.slice(0, segment.index), segment, ownPayment)) {
+      paid = true;
+      continue;
+    }
     records += 1;
   }
   return records;
@@ -1849,6 +1856,22 @@ function restatesDraft(text: string, held: HeldRecord): boolean {
   return true;
 }
 
+/** Whether the words before a correction head leave it the correction's own: no subject of its own
+ * ("No, bought 12 ankara not 10"), the merchant, a pronoun or the draft's own customer. Any other name
+ * ("No, 12 not 10. Ada bought 12 ankara, not 10") makes it another party's record (CodeRabbit on #449
+ * at dcaab48). */
+function headSubject(before: string, held: HeldRecord | null): boolean {
+  const words = before.trim().split(/\s+/u);
+  while (words.length > 1 && PAYMENT_AUXILIARY.test(words.at(-1) ?? '')) words.pop();
+  const last = words.at(-1) ?? '';
+  const token = last.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
+  if (token === '' || /[^\p{L}\p{N}]$/u.test(last) || /\d/u.test(token)) return true;
+  if (HEAD_SUBJECT.test(token)) return true;
+  return held?.party.has(token) ?? false;
+}
+const HEAD_SUBJECT =
+  /^(?:i|we|she|he|they|customer|and|then|so|ok|okay|no+|nope|nah|sorry|correction|oh|actually|it|was)$/iu;
+
 /**
  * Whether a correction also states another record (OD-79; owner ruling OWN-102(2): a correction
  * mixed with another instruction is asked about). The replacement would show only the corrected
@@ -1889,7 +1912,11 @@ export function correctionCarriesAnotherRecord(
       /* Only a record restated before the first correcting phrase may repeat the draft's figures;
        * after one, a second record whose figures match the draft's would be waved through
        * (independent review of #449 at af6baf7). */
-      if (last && opensNextCorrection(last.text, wordsOnly))
+      if (
+        last &&
+        headSubject(slice.slice(0, slice.length - last.text.length), record) &&
+        opensNextCorrection(last.text, wordsOnly)
+      )
         slice = slice.slice(0, slice.length - last.text.length);
     }
     if (recordsStated(slice, true, ownPayment) > 0) return true;
@@ -1901,7 +1928,11 @@ export function correctionCarriesAnotherRecord(
   let opening = sentences.pop() ?? '';
   const last = recordSegments(opening).at(-1);
   let paymentHead = false;
-  if (last && opensNextCorrection(last.text, held)) {
+  if (
+    last &&
+    headSubject(opening.slice(0, opening.length - last.text.length), record) &&
+    opensNextCorrection(last.text, held)
+  ) {
     opening = opening.slice(0, opening.length - last.text.length);
     paymentHead = PAYMENT_VERB.test(last.verb);
   }
