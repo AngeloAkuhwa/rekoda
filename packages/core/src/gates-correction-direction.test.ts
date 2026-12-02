@@ -338,3 +338,39 @@ describe('a figure beside a correction, more shapes (OD-79)', () => {
     expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
   });
 });
+
+/* Codex on #449 at 919da72. */
+describe('review of #449 at 919da72 (OD-79)', () => {
+  const fuel5k = { intent: 'RecordExpense', description: 'fuel for generator', amount: 5_000 };
+  const bola40k = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Bola' },
+    items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
+    amountPaid: 40_000,
+  };
+  const bola50kPaid = { ...bola40k, amountPaid: 50_000 };
+  it.each([
+    ['a separate amount opening its clause', fuel5k, 'No, 6k not 5k. Separately 6k sent to Musa'],
+    [
+      'a labelled payer correcting a payment',
+      bola40k,
+      'No, sold 3 caps at 50k not 40k. Ada: paid 50k not 40k',
+    ],
+  ])('%s is another record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
+  });
+  it.each([
+    [
+      'a balance after a payment by transfer',
+      bola50kPaid,
+      'No, sold 3 caps at 50k not 40k. Bola paid 50k by transfer, balance 100k',
+    ],
+    [
+      'the held customer labelled',
+      bola40k,
+      'No, sold 3 caps at 50k not 40k. Bola: paid 50k not 40k',
+    ],
+  ])('%s is no other record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
+  });
+});
