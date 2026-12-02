@@ -169,3 +169,35 @@ describe('dash-labelled payers, a numbered customer, settlement verbs and long w
     expect(performance.now() - start).toBeLessThan(200);
   });
 });
+
+describe('a dash-labelled head, a relative payment and repeated commas (OD-79, Codex on #449 at 6cd8353)', () => {
+  const capsToBola = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Bola' },
+    items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
+    reportedPayment: 40_000,
+  };
+  it.each([
+    ['a dash-labelled payer at a head', 'No, sold 3 caps at 50k not 40k. Ada - paid 50k not 40k'],
+    ['another payer paying the rest', 'No, sold 3 caps at 50k not 40k. Ada paid the rest'],
+    ['another payer paying in full', 'No, sold 3 caps at 50k not 40k. Ada paid the balance'],
+  ])('%s is another record', (_label, text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBola)).toBe(true);
+  });
+  it.each([
+    [
+      'the held customer at a dash-labelled head',
+      'No, sold 3 caps at 50k not 40k. Bola - paid 50k not 40k',
+    ],
+    ['the held customer paying the rest', 'No, sold 3 caps at 50k not 40k. Bola paid the rest'],
+    ['paid in full', 'No, 50k not 40k, paid in full'],
+  ])('%s is one correction', (_label, text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBola)).toBe(false);
+  });
+  it('a payer after many commas is found in linear time', () => {
+    const text = `No, sold 3 caps at 50k not 40k. ${', '.repeat(32_000)}Ada paid 40k cash`;
+    const start = performance.now();
+    correctionCarriesAnotherRecord(text, capsToBola);
+    expect(performance.now() - start).toBeLessThan(300);
+  });
+});
