@@ -71,3 +71,19 @@ describe('a participle after a bare count (OD-79)', () => {
     expect(correctionCarriesAnotherRecord(text, fuel5k)).toBe(false);
   });
 });
+
+/* Independent review of #449 at c21c913: an item participle with a payee and its own amount after it
+ * is a record. */
+describe('an item participle with a payee and an amount (OD-79)', () => {
+  const fuel5k = { intent: 'RecordExpense', description: 'fuel for generator', amount: 5_000 };
+  it('money returned to a named payee after a figure is another record', () => {
+    expect(
+      correctionCarriesAnotherRecord('Sorry, bought fuel for 6000 returned Ada 5000', fuel5k),
+    ).toBe(true);
+  });
+  it('a returned item described is no other record', () => {
+    expect(correctionCarriesAnotherRecord('Sorry, bought 3 returned drums for 6k', fuel5k)).toBe(
+      false,
+    );
+  });
+});
