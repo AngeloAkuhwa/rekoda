@@ -43,3 +43,47 @@ describe('a correction head, its payment and a passive record (OD-79)', () => {
     expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
   });
 });
+
+/* Codex on #449 at 3cbdce6: a second corrected payment head, a stock addition or removal, and a
+ * transfer opening a new line or carrying its own amount are each another record; the sale's own
+ * customer paying after a correction is its payment. */
+describe('a second payment head, stock verbs, transfers and the held payer (OD-79)', () => {
+  const capsPaid50k = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Bola' },
+    items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
+    amountPaid: 50_000,
+  };
+  const capsPaid40k = { ...capsPaid50k, amountPaid: 40_000 };
+  const usedThreeCaps = {
+    intent: 'AdjustInventory',
+    productMention: 'caps',
+    quantityDelta: -3,
+    reason: 'used',
+  };
+  const fuel5k = { intent: 'RecordExpense', description: 'fuel for generator', amount: 5_000 };
+  it.each([
+    [
+      'a second corrected payment head',
+      capsPaid50k,
+      'No, Bola paid 60k not 50k. Then paid 50k not 40k',
+    ],
+    ['a stock addition', usedThreeCaps, 'No, used 4 caps not 3. Then add 3 caps to stock'],
+    ['a stock removal', usedThreeCaps, 'No, used 4 caps not 3. Then remove 3 caps from stock'],
+    ['a transfer on a new line', fuel5k, 'Sorry, bought fuel for 6k\nTransfer 6k to Ada'],
+    ['a transfer with its own amount', fuel5k, 'Sorry, bought fuel for 6k transfer 6k to Ada'],
+  ])('%s is another record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
+  });
+  it.each([
+    [
+      'the held customer paying after a correction',
+      capsPaid40k,
+      'No, sold 3 caps at 50k not 40k, Bola paid 40k',
+    ],
+    ['a transfer as the method', fuel5k, 'Sorry, bought fuel for 6k transfer'],
+    ['removing the discount', capsPaid40k, 'No, remove the 2k discount'],
+  ])('%s is no other record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
+  });
+});
