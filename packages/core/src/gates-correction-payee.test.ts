@@ -142,3 +142,38 @@ describe('a payment called separate (OD-79)', () => {
     expect(correctionCarriesAnotherRecord('No, 6k not 5k. I paid 6k cash', fuel5k)).toBe(false);
   });
 });
+
+/* Codex on #449 at 24c82a1: a stock adjustment's own verbs follow its direction, and the held
+ * customer's whole name may be any length in a restatement. */
+describe("a stock adjustment's direction and a long customer name (OD-79)", () => {
+  const removedThreeCaps = {
+    intent: 'AdjustInventory',
+    productMention: 'caps',
+    quantityDelta: -3,
+    reason: 'used',
+  };
+  const wigsBolaAhmedIge = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Bola Ahmed Ige' },
+    items: [{ name: 'wigs', quantity: 3, unitPrice: 30_000 }],
+    reportedPayment: 40_000,
+  };
+  it('an addition after a removal correction is another record', () => {
+    expect(
+      correctionCarriesAnotherRecord(
+        'No, remove 4 caps from stock not 3 pcs. Add 4 caps to stock not 3 pcs',
+        removedThreeCaps,
+      ),
+    ).toBe(true);
+  });
+  it.each([
+    ['a removal corrected', removedThreeCaps, 'No, remove 4 caps from stock not 3'],
+    [
+      'a three-word held customer restated',
+      wigsBolaAhmedIge,
+      'Sorry, sold 3 wigs at 30k to Bola Ahmed Ige, she paid 50k not 40k',
+    ],
+  ])('%s is no other record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
+  });
+});
