@@ -1574,6 +1574,7 @@ const SUBJECT_FILLER = /^(?:has|have|had|already|just|did|then|so)$/iu;
 
 /** The payer named just before a payment verb, after any auxiliary: the words since the last
  * punctuation or "and"/"then"/"so", folded, and where they start. */
+const PAYER_BOUND = /(?:[,.;:!?\n]|(?<![\p{L}\p{N}])(?:and|then|so|to)(?![\p{L}\p{N}]))/giu;
 function payerSpan(before: string): { words: string[]; index: number } {
   const trimmed = before.replace(/\s+$/u, '');
   let end = trimmed.length;
@@ -1591,10 +1592,10 @@ function payerSpan(before: string): { words: string[]; index: number } {
     );
   if (label)
     return { words: label[1]!.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? [], index: label.index };
-  const bound =
-    /(?:[,.;:!?\n]|(?<![\p{L}\p{N}])(?:and|then|so|to)(?![\p{L}\p{N}]))(?![^]*(?:[,.;:!?\n]|(?<![\p{L}\p{N}])(?:and|then|so|to)(?![\p{L}\p{N}])))/iu.exec(
-      head,
-    );
+  /* The last boundary, found in one forward scan (Codex on #449 at 6cd8353: testing each one for
+   * another after it was quadratic over repeated commas). */
+  let bound: RegExpExecArray | null = null;
+  for (const m of head.matchAll(PAYER_BOUND)) bound = m;
   const index = bound ? bound.index + bound[0].length : 0;
   const words =
     head
@@ -1814,6 +1815,25 @@ const STOCK_WORD = new RegExp(
   'iu',
 );
 
+/* A share of an amount with no figure ("the rest", "the balance", "in full", "half"). */
+const RELATIVE_AMOUNT =
+  /(?<![\p{L}\p{N}])(?:the\s+(?:rest|balance|remainder|remaining|outstanding|difference)|in\s+full|everything|half)(?![\p{L}\p{N}])/iu;
+/** Whether the subject before a payment verb is a named payer other than the held customer, the
+ * merchant or a pronoun. */
+function otherNamedPayer(before: string, party: readonly (readonly string[])[] | null): boolean {
+  const words = before.trim().split(/\s+/u);
+  while (words.length > 1 && SUBJECT_FILLER.test(words.at(-1) ?? '')) words.pop();
+  if (words.length > 1 && /^[-\u2013\u2014]+$/u.test(words.at(-1) ?? '')) words.pop();
+  const last = words.at(-1) ?? '';
+  const token = last.replace(/[^\p{L}\p{N}]/gu, '');
+  if (token === '' || (/[^\p{L}\p{N}]$/u.test(last) && !/:$/u.test(last))) return false;
+  if (SAME_PAYER.test(token) || HEAD_SUBJECT.test(token) || HEAD_CONNECTOR.test(token))
+    return false;
+  if (figureBeforeVerb(words)) return false;
+  const payer = payerSpan(before).words;
+  return payer.length > 0 && !isParty(payer, party);
+}
+
 /** How many records the text states: a verb with a figure after it, a payment for a record already
  * stated set aside (`paysForStatedRecord`). `afterRecord`: the text follows a correction, whose record
  * its payment may be ("No, price 50k not 40k, she paid 50k", OD-76). */
@@ -1830,6 +1850,18 @@ function recordsStated(
 ): number {
   let records = 0;
   for (const segment of recordSegments(text, tail)) {
+    /* Someone else paying a share with no figure ("Ada paid the rest") is a payment of its own
+     * (Codex on #449 at 6cd8353; `RecordPayment.relativeAmount`). The held customer or a pronoun
+     * paying the rest is left to the record's own payment. */
+    if (
+      !/\d/u.test(segment.text) &&
+      PAYMENT_VERB.test(segment.verb) &&
+      RELATIVE_AMOUNT.test(segment.text) &&
+      otherNamedPayer(text.slice(0, segment.index), denied?.party ?? payment.party ?? null)
+    ) {
+      records += 1;
+      continue;
+    }
     /* A figure before a passive verb is that clause's own ("6k was spent on diesel"; Codex on #449
      * at f61e3b6). */
     /* So is a figure that alone opens the verb's clause ("3k paid to Musa", "and 3k transfer to
@@ -2226,6 +2258,13 @@ function headSubject(before: string, held: HeldRecord | null, verb: string): boo
   const words = before.trim().split(/\s+/u);
   /* "Then" is no subject: the one before it is ("Ada then bought"; CodeRabbit on #449 at 77c1e6d). */
   while (words.length > 1 && SUBJECT_FILLER.test(words.at(-1) ?? '')) words.pop();
+  /* A subject labelled with a dash ("Ada - paid 50k not 40k") is checked like a colon label (Codex
+   * on #449 at 6cd8353). */
+  if (words.length > 1 && /^[-\u2013\u2014]+$/u.test(words.at(-1) ?? '')) {
+    words.pop();
+    if (figureBeforeVerb(words)) return true;
+    return !MERCHANT_RECEIVES.test(verb) && isParty(payerSpan(before).words, held?.party);
+  }
   const last = words.at(-1) ?? '';
   const token = last.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
   /* A payer given as a label ("Ada: paid 50k not 40k") is checked like any named payer (Codex on
