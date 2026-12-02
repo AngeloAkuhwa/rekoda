@@ -1694,7 +1694,12 @@ function opensNextCorrection(segment: string, held: HeldRecord | null): boolean 
    * beside a purchase or an expense. */
   const pronoun =
     held?.paymentVerb === PAYMENT_VERB ? /^(?:her|him|them|me|us)$/iu : /^(?:her|him|them)$/iu;
-  if (lead !== '' && !pronoun.test(lead)) return false;
+  /* Or the draft's own item words, then "for", "at" or "@": "bought fuel for 6k" beside "fuel for
+   * generator" (Codex on #449 at 69d4cec). A word the draft does not hold ("diesel", "Musa") is
+   * something else. */
+  const ownWords = /^(\p{L}+(?:\s+\p{L}+)*?)(?:\s+(?:for|at)|\s*@)?$/iu.exec(lead);
+  const leadIsOwnItem = !!held && !!ownWords && itemWordsHeld(ownWords[1], held.words);
+  if (lead !== '' && !pronoun.test(lead) && !leadIsOwnItem) return false;
   const heldFigures = held?.figures ?? null;
   if (figures.length > 1 && !heldFigures) return false;
   for (let i = 0; i + 1 < figures.length; i += 1) {
