@@ -374,3 +374,51 @@ describe('review of #449 at 919da72 (OD-79)', () => {
     expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
   });
 });
+
+/* Codex on #449 at e6eb961. */
+describe('review of #449 at e6eb961 (OD-79)', () => {
+  const fuel5k = { intent: 'RecordExpense', description: 'fuel for generator', amount: 5_000 };
+  const bola40k = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Bola' },
+    items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
+    amountPaid: 40_000,
+  };
+  const removeCaps = { intent: 'AdjustInventory', productMention: 'caps', quantityDelta: -3 };
+  it.each([
+    [
+      'a numbered payer correcting a payment',
+      bola40k,
+      'No, sold 3 caps at 50k not 40k. Customer 3 paid 50k not 40k',
+    ],
+    ['a labelled receiver', bola40k, 'No, sold 3 caps at 50k not 40k. Ada: received 40k cash'],
+    [
+      'a name corrected without the old one, then an expense',
+      bola40k,
+      'No, it was Ada. Spent 40k on diesel',
+    ],
+    [
+      'a balance sent by transfer',
+      fuel5k,
+      'Sorry, bought fuel for 6000 transfer the balance of 6000 to Ada',
+    ],
+    [
+      'stock added without a place',
+      removeCaps,
+      'No, remove 4 caps from stock not 3. Then add 3 caps',
+    ],
+  ])('%s is another record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
+  });
+  it.each([
+    [
+      'the held customer correcting a payment',
+      bola40k,
+      'No, sold 3 caps at 50k not 40k. Bola paid 50k not 40k',
+    ],
+    ['a name corrected alone', bola40k, 'No, it was Ada'],
+    ['a discount removed', bola40k, 'No, sold 3 caps at 50k not 40k, remove the 2k discount'],
+  ])('%s is no other record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
+  });
+});
