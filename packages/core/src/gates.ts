@@ -771,7 +771,9 @@ export function draftFigures(command: Record<string, unknown>): DraftFigures {
  * "no, 60k not 50k", "Not paid 5k, it was 4k"), with at most one word after it. */
 /* A figure never ends on a comma: "3, amount 60" is the figure 3, then another clause. */
 /* A figure keeps its thousands or millions suffix ("5k", "1.5m"; CodeRabbit on #437 at d80426e). */
-const FIGURE_TEXT = String.raw`(?:₦|ngn|n)?\s*\d(?:[\d,]*\d)?(?:\.\d+)?(?:\s*[km](?![\p{L}\p{N}]))?`;
+/* Space comes only after a currency mark, so a long run of spaces is never rescanned from each
+ * position (Codex on #449 at 3444bd9); every reader trims the figure. */
+const FIGURE_TEXT = String.raw`(?:(?:₦|ngn|n)\s*)?\d(?:[\d,]*\d)?(?:\.\d+)?(?:\s*[km](?![\p{L}\p{N}]))?`;
 /* A figure a correction says was wrong: after "not", "instead of" or "rather than", past a word or
  * two that only points at it ("not the 5k", "not paid 5k", "it was 60k not that 50k"), with at most
  * one word after it. */
@@ -1483,14 +1485,16 @@ function paysForStatedRecord(
    * at 6724386). */
   const words = before.trim().split(/\s+/u);
   while (words.length > 1 && SUBJECT_FILLER.test(words.at(-1) ?? '')) words.pop();
-  let token = (words.at(-1) ?? '').replace(/[^\p{L}\p{N}]/gu, '');
+  const token = (words.at(-1) ?? '').replace(/[^\p{L}\p{N}]/gu, '');
   /* A numbered payer ("Customer 10 paid 40k") is that payer, never a figure that ends the record
-   * (CodeRabbit on #449 at 25009bf). */
+   * (CodeRabbit on #449 at 25009bf)… */
   if (
     /^\d+$/u.test(token) &&
     /^(?:customer|client|buyer)$/iu.test((words.at(-2) ?? '').replace(/[^\p{L}]/gu, ''))
   )
-    token = 'customer';
+    /* …and a payer of their own, never the held customer ("Customer 3 paid 40k" beside Bola's
+     * sale; Codex on #449 at 3444bd9). */
+    return false;
   /* The merchant receives or collects: with no subject of its own ("to Bola, received 50k") or as
    * "I" or "we". Anyone else receiving ("to Bola, Ada received 50k") is another record (Codex on #449
    * at 9100718). */
@@ -1546,6 +1550,12 @@ function payerSpan(before: string): { words: string[]; index: number } {
     end = trimmed.slice(0, aux.index).replace(/\s+$/u, '').length;
   }
   const head = trimmed.slice(0, end);
+  /* A payer given as a label ("Ada: paid 40k"; Codex on #449 at 3444bd9). */
+  const label = /(?<![\p{L}\p{N}_])([\p{L}\p{N}_]+(?:[^\S\n]+[\p{L}\p{N}_]+){0,2})[^\S\n]*:$/u.exec(
+    head,
+  );
+  if (label)
+    return { words: label[1]!.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? [], index: label.index };
   const bound =
     /(?:[,.;:!?\n]|(?<![\p{L}\p{N}])(?:and|then|so|to)(?![\p{L}\p{N}]))(?![^]*(?:[,.;:!?\n]|(?<![\p{L}\p{N}])(?:and|then|so|to)(?![\p{L}\p{N}])))/iu.exec(
       head,
@@ -1707,11 +1717,11 @@ const PASSIVE_FIGURE =
 const FRONT_FIGURE = /^\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?\s*$/iu;
 
 /** The last clause of this text: after its last sentence break, comma (never a thousands separator,
- * "6,000"), "and" or "then". */
+ * "6,000"), semicolon, colon (never a time, "10:30"; Codex on #449 at 3444bd9), "and" or "then". */
 function lastClause(text: string): string {
   return (
     (text.split(RECORD_SENTENCE_BREAK).at(-1) ?? '')
-      .split(/(?<!\d),|,(?!\d{3}(?!\d))|(?<![\p{L}])(?:and|then)(?![\p{L}])/iu)
+      .split(/(?<!\d),|,(?!\d{3}(?!\d))|;|:(?!\d)|(?<![\p{L}])(?:and|then)(?![\p{L}])/iu)
       .at(-1) ?? ''
   );
 }
@@ -1801,6 +1811,12 @@ function recordsStated(
  * b01e9ee); every figure is still checked against the draft. A word may carry a hyphen ("t-shirts"). */
 const HELD_FIGURE_GAP =
   /^(?=[^]*[\p{L}@,])\s*(?:(?:,\s*)?and(?![\p{L}\p{N}])\s*|,\s*)?((?:\p{L}+(?:[-'’]\p{L}+)*\s+)*?)(?:(?:at|for|@)\s*)?(?:₦|NGN|N)?\s*$/iu;
+
+/** `HELD_FIGURE_GAP` on the text with each run of space read as one, so its spaces are scanned once
+ * (Codex on #449 at 3444bd9). */
+function heldFigureGap(text: string): RegExpExecArray | null {
+  return HELD_FIGURE_GAP.exec(text.replace(/\s+/gu, ' '));
+}
 
 /* Words, perhaps hyphenated ("t-shirts"), and nothing else. */
 const HELD_WORDS = /^\p{L}+(?:[-'’]\p{L}+)*(?:\s+\p{L}+(?:[-'’]\p{L}+)*)*$/u;
@@ -1954,6 +1970,29 @@ function figureHeld(figure: string, held: DraftFigures): boolean {
   );
 }
 
+/* A name corrected for another: "Ada not Bola", "it was Ada, not Bola". */
+const NAME_CORRECTION =
+  /(?<![\p{L}\p{N}])\p{L}+[\s,]+not[^\S\n]+(?!(?:yet|fully|completely|paid|sure)(?![\p{L}\p{N}]))\p{L}+/iu;
+
+/** The text without the joiners that end it (spaces, ",", ";", ":", "&", "-", "and"), scanned from
+ * the end so a long run of spaces is read once (Codex on #449 at 3444bd9). */
+function withoutTrailingJoiners(text: string): string {
+  let end = text.length;
+  for (;;) {
+    if (end > 0 && /[\s,;:&-]/u.test(text[end - 1]!)) {
+      end -= 1;
+    } else if (
+      end >= 3 &&
+      /^and$/iu.test(text.slice(end - 3, end)) &&
+      !/[\p{L}\p{N}]/u.test(text[end - 4] ?? '')
+    ) {
+      end -= 3;
+    } else {
+      return text.slice(0, end);
+    }
+  }
+}
+
 /** Whether the text from a record verb up to the next correcting phrase is that correction's own
  * head ("she paid 50k" before "not 40k", "sold 4 wigs" before ", not 3"): one replacement figure, in
  * the same sentence, with at most one word after it (the item it counts); any figure before it must be
@@ -1961,7 +2000,7 @@ function figureHeld(figure: string, held: DraftFigures): boolean {
  * the figure ("Paid 6k for diesel, not 5k", "Paid 6k on diesel, not 5k", "Sold 4 caps to Bola, not
  * 3"), or a second figure, makes it a record of its own (independent review of #449 at f7445d1). */
 function opensNextCorrection(segment: string, held: HeldRecord | null): boolean {
-  const head = segment.replace(/(?:[\s,;:&-]|(?<![\p{L}\p{N}])and(?![\p{L}\p{N}]))+$/iu, '');
+  const head = withoutTrailingJoiners(segment);
   if (RECORD_SENTENCE_BREAK.test(head)) return false;
   const figures = [...head.matchAll(ANY_FIGURE)];
   if (figures.length === 0) return false;
@@ -1993,9 +2032,7 @@ function opensNextCorrection(segment: string, held: HeldRecord | null): boolean 
   for (let i = 0; i + 1 < figures.length; i += 1) {
     const figure = figures[i]!;
     if (!figureHeld(figure[1]!.trim(), heldFigures!)) return false;
-    const gap = HELD_FIGURE_GAP.exec(
-      head.slice(figure.index + figure[1]!.length, figures[i + 1]!.index),
-    );
+    const gap = heldFigureGap(head.slice(figure.index + figure[1]!.length, figures[i + 1]!.index));
     if (!gap) return false;
     /* The item words, when there are any, are the draft's own ("3 caps" beside caps, never "3
      * shoes" beside bags). */
@@ -2048,7 +2085,7 @@ function restatesDraft(text: string, held: HeldRecord): boolean {
     if (!figureHeld(figure[1]!.trim(), held.figures)) return false;
     const end = figure.index + figure[1]!.length;
     if (i + 1 < figures.length) {
-      const gap = HELD_FIGURE_GAP.exec(body.slice(end, figures[i + 1]!.index));
+      const gap = heldFigureGap(body.slice(end, figures[i + 1]!.index));
       if (!gap || !itemWordsHeld(gap[1], held.words)) return false;
     } else {
       let after = body.slice(end).trim();
@@ -2143,7 +2180,10 @@ export function correctionCarriesAnotherRecord(
     /* Only the figure of a passive clause right before the verb is that verb's own; a figure in an
      * earlier clause is still the correction's ("No, fuel was 6k. 6k was spent on diesel";
      * CodeRabbit on #449 at 77c1e6d). */
-    const leadClause = first && /\d/u.test(lead.replace(PASSIVE_FIGURE, '')) ? 1 : 0;
+    /* So is a correction of a name alone ("No, it was Ada not Bola. Spent 50k on diesel"; Codex on
+     * #449 at 3444bd9). */
+    const leadClause =
+      first && (/\d/u.test(lead.replace(PASSIVE_FIGURE, '')) || NAME_CORRECTION.test(lead)) ? 1 : 0;
     /* Its own payment may follow it ("No, price was 50k, Bola paid 40k cash"; Codex on #449 at
      * 77c1e6d). */
     /* A waiting payment corrected by that clause is itself the record's one payment: another
