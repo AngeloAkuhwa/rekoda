@@ -1777,12 +1777,19 @@ function heldRecord(command: Record<string, unknown>): HeldRecord {
     if (typeof name === 'string') names.push(name);
   }
   if (typeof command['productMention'] === 'string') names.push(command['productMention']);
+  /* A stock adjustment may say where the stock goes ("remove 4 caps from stock"; Codex on #449 at
+   * a903344). */
+  const kindOf = draftKind(command);
   /* An expense names what it was for only in its description ("fuel for generator"). */
   if (command['intent'] === 'RecordExpense' && typeof command['description'] === 'string')
     names.push(command['description']);
   const words = new Set<string>();
   for (const name of names) {
     for (const w of name.toLowerCase().match(/\p{L}+/gu) ?? []) words.add(w);
+  }
+  if (kindOf === 'AdjustInventory') {
+    for (const w of ['from', 'to', 'into', 'in', 'the', 'our', 'my', 'stock', 'inventory', 'store'])
+      words.add(w);
   }
   const party: string[] = [];
   const customer = command['customer'];
@@ -1988,7 +1995,14 @@ export function correctionCarriesAnotherRecord(
   const held = record && !ADDS_ANOTHER_RECORD.test(text) ? record : wordsOnly;
   const phrases = [...text.matchAll(CORRECTING_PHRASE)];
   const ownPayment = record?.paymentVerb ?? null;
-  if (phrases.length === 0) return recordsStated(text, false, ownPayment, held) > 1;
+  if (phrases.length === 0) {
+    /* A figure before the first record verb, not that verb's own passive figure, is the correction's
+     * own clause ("No, fuel was 6k. Paid 6k for diesel as well"; Codex on #449 at a903344). */
+    const first = recordSegments(text)[0];
+    const lead = first ? text.slice(0, first.index) : '';
+    const leadClause = first && /\d/u.test(lead) && !PASSIVE_FIGURE.test(lead) ? 1 : 0;
+    return leadClause + recordsStated(text, false, ownPayment, held) > 1;
+  }
   /* A corrected payment head ("Bola paid 60k not 50k") is the record's one payment: a payment after
    * it is another (Codex on #449 at f61e3b6). The allowance is shared by every part of the message. */
   const payment = { paid: false, party: record?.party ?? null };
@@ -2003,7 +2017,14 @@ export function correctionCarriesAnotherRecord(
   }
   /* A waiting payment is itself the payment: one after its correction is another ("No, 60k not 50k.
    * Then she paid 50k cash"; Codex on #449 at aeea6c2). */
-  if (stored && draftKind(stored) === 'RecordPayment') payment.paid = true;
+  /* After a leading negation ("No, not 50k, Bola paid 60k"; Codex on #449 at a903344) the payment
+   * that follows is the replacement itself. */
+  if (
+    stored &&
+    draftKind(stored) === 'RecordPayment' &&
+    /\d/u.test(text.slice(0, phrases[0]!.index))
+  )
+    payment.paid = true;
   /* After each correcting phrase, up to the next one or the end. Before a next one, the last verb
    * may open that correction ("price 60k not 50k, she paid 50k not 40k", Codex on #449 at a90eef3). */
   for (let i = 0; i < phrases.length; i += 1) {
@@ -2057,6 +2078,19 @@ export function correctionCarriesAnotherRecord(
       opening = before.slice(0, named.index);
   }
   const restated = paymentHead && held?.figures ? restatesDraft(opening, held) : false;
+  /* The waiting record restated in the sentence just before its corrected payment ("Sorry, bought 10
+   * phones for 50k. Paid 50k not 40k"; Codex on #449 at a903344). */
+  if (
+    paymentHead &&
+    held?.figures &&
+    !restated &&
+    /* Nothing of its own before the payment: "Bought 10 ankara for 50k. No, paid 50k not 40k"
+     * corrects a record stated before it, so that one stays another record. */
+    /^[\s,.;:!-]*$/u.test(opening) &&
+    sentences.length > 0 &&
+    restatesDraft(sentences.at(-1)!, held)
+  )
+    sentences.pop();
   return (
     /* A denial of the waiting record ("I didn't buy 10 ankara.") states none (Codex on #449 at
      * dc533e9). */
