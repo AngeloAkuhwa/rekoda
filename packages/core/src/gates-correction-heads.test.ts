@@ -130,3 +130,46 @@ describe('a standalone payment and the whole customer name (OD-79)', () => {
     expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
   });
 });
+
+/* Codex on #449 at aeea6c2: a waiting payment has no payment of its own to take another, and money
+ * the merchant pays out is never a sale's payment. */
+describe("a waiting payment's allowance and the payment direction (OD-79)", () => {
+  const bolaPaid50k = {
+    intent: 'RecordPayment',
+    customer: { kind: 'mention', mention: 'Bola' },
+    amount: 50_000,
+  };
+  const capsPaid40k = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Bola' },
+    items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
+    amountPaid: 40_000,
+  };
+  it.each([
+    [
+      'a payment after a bare payment correction',
+      bolaPaid50k,
+      'No, 60k not 50k. Then she paid 50k cash',
+    ],
+    [
+      'the merchant paying out after a sale correction',
+      capsPaid40k,
+      'No, sold 3 caps at 50k not 40k, I paid her 40k cash',
+    ],
+    ['"we sent" after a sale correction', capsPaid40k, 'No, 4 not 3, we sent 40k'],
+  ])('%s is another record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
+  });
+  it.each([
+    ['a bare payment correction', bolaPaid50k, 'No, 60k not 50k'],
+    ['a corrected payment head', bolaPaid50k, 'No, Bola paid 60k not 50k'],
+    [
+      'the customer paying after a sale correction',
+      capsPaid40k,
+      'No, sold 3 caps at 50k not 40k, she paid 40k cash',
+    ],
+    ['the merchant receiving after a sale correction', capsPaid40k, 'No, 4 not 3, I received 40k'],
+  ])('%s is no other record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
+  });
+});
