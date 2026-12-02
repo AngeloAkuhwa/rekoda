@@ -300,3 +300,41 @@ describe('review of #449 at 3444bd9 (OD-79)', () => {
     expect(performance.now() - start).toBeLessThan(100);
   });
 });
+
+/* Independent review of #449 at 3444bd9: the correction's own opening figure is only the message's
+ * first figure, at its start, with no other figure after it; and the opener is read in linear time. */
+describe("the correction's own opening figure (OD-79)", () => {
+  const fuel5k = { intent: 'RecordExpense', description: 'fuel for generator', amount: 5_000 };
+  it.each([
+    ['on a new line after the correction', 'No, 6k not 5k\n3k paid to Musa'],
+    ['after the correction, no punctuation', 'No, 6k not 5k 3k transfer to Musa'],
+    ['before the correction, a sentence', '3k paid to Musa. No, 6k not 5k'],
+    ['before the correction, a line', '3k paid to Musa\nNo, 6k not 5k'],
+    ['with a thousands comma after "also"', 'No, 6k not 5k. Also 3,000 paid to Musa'],
+    ["before another record's figure", '3k paid, and No, paid 6k'],
+  ])('a figure %s is another record', (_label, text) => {
+    expect(correctionCarriesAnotherRecord(text, fuel5k)).toBe(true);
+  });
+  it('a long run of openers is read in linear time', () => {
+    const text = `${'no  '.repeat(16)}x, 3k paid`;
+    const start = performance.now();
+    correctionCarriesAnotherRecord(text, fuel5k);
+    correctionCarriesAnotherRecord(`${'no, '.repeat(500)}x, 3k paid`, fuel5k);
+    expect(performance.now() - start).toBeLessThan(100);
+  });
+});
+
+/* Differential against 68fc3de at the fix for the review of 3444bd9. */
+describe('a figure beside a correction, more shapes (OD-79)', () => {
+  const fuel5k = { intent: 'RecordExpense', description: 'fuel for generator', amount: 5_000 };
+  const caps = { intent: 'RecordSale', items: [{ name: 'caps', quantity: 3, unitPrice: 5000 }] };
+  it.each([
+    ['after a dash', fuel5k, 'No, 60k not 50k - 3,000 paid to Musa'],
+    ['after "&"', fuel5k, 'No, 60k not 50k & 3,000 transfer to Musa'],
+    ['after "plus"', fuel5k, 'No, 6k not 5k plus 3k paid to Musa'],
+    ['before a correction head', caps, '3k transfer to Musa, No, paid 6k not 5k'],
+    ['before a correction head, then', caps, '3k transfer to Musa, then No, paid 6k not 5k'],
+  ])('a figure %s is another record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
+  });
+});
