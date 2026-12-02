@@ -1431,7 +1431,7 @@ const SAME_PAYER =
  * 100k"; Codex on #449 at a4fe7a4). A purpose, a party or anything else after it ("paid 6k for diesel",
  * "paid 6k on diesel", "paid the mechanic 6k", "paid 6k as well") is a record of its own. */
 const PAYMENT_ONLY = new RegExp(
-  String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:cash|transfer|pos|already|in\s+full|(?:in|by|via|through|with)\s+(?:cash|transfer|bank\s+transfer|pos|bank|card)|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|orders?|sale))))*(?:[\s,;-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?)?[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
+  String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?(?:\s+(?:cash|transfer|pos|already|in\s+full|(?:in|by|via|through|with)\s+(?:cash|transfer|bank\s+transfer|pos|bank|card)|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|orders?|sale))))*(?:[\s,;-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?)?[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
   'iu',
 );
 /* How a payment was made, after its figure ("in cash", "by transfer"): no purpose or party. */
@@ -1576,8 +1576,13 @@ function recordsStated(
 
 /* Between two figures of one restated record: at most an item word, then "at", "for" or "@". */
 /* Something must stand between them ("10 ankara for 50k 10 ankara" is the figures twice). */
+/* "and" or a comma may part the draft's own lines ("3 caps at 50k and 2 bags"; Codex on #449 at
+ * b01e9ee); every figure is still checked against the draft. A word may carry a hyphen ("t-shirts"). */
 const HELD_FIGURE_GAP =
-  /^(?=[^]*[\p{L}@])\s*((?:\p{L}+\s+)*?)(?:(?:at|for|@)\s*)?(?:₦|NGN|N)?\s*$/iu;
+  /^(?=[^]*[\p{L}@,])\s*(?:(?:,\s*)?and(?![\p{L}\p{N}])\s*|,\s*)?((?:\p{L}+(?:[-'’]\p{L}+)*\s+)*?)(?:(?:at|for|@)\s*)?(?:₦|NGN|N)?\s*$/iu;
+
+/* Words, perhaps hyphenated ("t-shirts"), and nothing else. */
+const HELD_WORDS = /^\p{L}+(?:[-'’]\p{L}+)*(?:\s+\p{L}+(?:[-'’]\p{L}+)*)*$/u;
 
 /** Whether every word is one of the draft's item words ("red caps" beside red caps; Codex on #449
  * at a430bed) or a measuring unit ("12 kg", "12 pcs"; Codex on #449 at e08ad4a). No words is true. */
@@ -1612,6 +1617,8 @@ const OWN_VERBS: Readonly<Record<string, RegExp>> = {
   RecordOrder: /^(?:ordered|order|orders)$/iu,
   RecordPurchase: /^(?:bought|buy|buys|purchased|purchase)$/iu,
   RecordExpense: /^(?:spent|spend|spends|bought|buy|buys)$/iu,
+  /* Stock used or taken out (Codex on #449 at b01e9ee). */
+  AdjustInventory: /^(?:used|use|uses|took|take|takes)$/iu,
 };
 const MONEY_OUT = /^(?:paid|pay|pays|transferred|transfer|transfers|sent|send|sends)$/iu;
 const OWN_PAYMENT_VERBS: Readonly<Record<string, RegExp>> = {
@@ -1719,7 +1726,8 @@ function opensNextCorrection(segment: string, held: HeldRecord | null): boolean 
   /* Or the draft's own item words, then "for", "at" or "@": "bought fuel for 6k" beside "fuel for
    * generator" (Codex on #449 at 69d4cec). A word the draft does not hold ("diesel", "Musa") is
    * something else. */
-  const ownWords = /^(\p{L}+(?:\s+\p{L}+)*?)(?:\s+(?:for|at)|\s*@)?$/iu.exec(lead);
+  const ownWords =
+    /^(\p{L}+(?:[-'’]\p{L}+)*(?:\s+\p{L}+(?:[-'’]\p{L}+)*)*?)(?:\s+(?:for|at)|\s*@)?$/iu.exec(lead);
   const leadIsOwnItem = !!held && !!ownWords && itemWordsHeld(ownWords[1], held.words);
   if (lead !== '' && !pronoun.test(lead) && !leadIsOwnItem) return false;
   const heldFigures = held?.figures ?? null;
@@ -1747,12 +1755,12 @@ function opensNextCorrection(segment: string, held: HeldRecord | null): boolean 
    * diesel" beside fuel, or "at 50k Ada", names something else). With no draft to read, any one
    * word, as before. */
   if (!held) return /^\p{L}+$/u.test(after);
-  return /^\p{L}+(?:\s+\p{L}+)*$/u.test(after) && itemWordsHeld(after, held.words);
+  return HELD_WORDS.test(after) && itemWordsHeld(after, held.words);
 }
 
 /* What may open a message before a restated record: an apology or a "no", nothing else. */
 const RESTATEMENT_OPENER =
-  /^[\s,.;:!-]*(?:(?:no+|nope|nah|sorry|correction|oh|ok|okay)[\s,.;:!-]*)?$/iu;
+  /^[\s,.;:!-]*(?:(?:no+|nope|nah|sorry|correction|oh|ok|okay)[\s,.;:!-]*)?(?:(?:i|we)\s+)?$/iu;
 
 /** Whether the text is the waiting draft restated whole: one record, opened by at most an apology,
  * its verb the draft's own kind, every figure the draft's own, nothing between its verb and its first
@@ -1782,7 +1790,7 @@ function restatesDraft(text: string, held: HeldRecord): boolean {
       if (
         after !== '' &&
         after.toLowerCase() !== 'naira' &&
-        !(/^\p{L}+(?:\s+\p{L}+)*$/u.test(after) && itemWordsHeld(after, held.words))
+        !(HELD_WORDS.test(after) && itemWordsHeld(after, held.words))
       )
         return false;
     }
