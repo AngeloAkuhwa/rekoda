@@ -1602,7 +1602,7 @@ const RECORD_SENTENCE_BREAK = /[.!?](?!\d)|\n/u;
  * a figure ("6k transfer"), or after "by", "in", "via", "through" or "with" that follows a figure a
  * record verb in the same sentence stated ("she paid 50k by transfer"). With no such verb before it,
  * "by transfer 20k to Ada" states a record (independent review of #449 at d1734bc). */
-function paymentMethodTransfer(before: string): boolean {
+function paymentMethodTransfer(before: string, after: string, tail: string | null): boolean {
   /* On the same line: "Transfer" opening a new line is an instruction of its own (Codex on #449 at
    * 3cbdce6). */
   if (/\d(?:\s*[km])?[^\S\n]*$/iu.test(before)) {
@@ -1610,7 +1610,8 @@ function paymentMethodTransfer(before: string): boolean {
      * ("…, 3k transfer to Musa", "and 3k transfer", "then 20k transfer") it is a transfer of its own
      * (independent review of #449 at ad95bbc). */
     return (
-      new RegExp(RECORD_VERB_AT.source, 'iu').test(lastClause(before)) || !clauseAfterStated(before)
+      new RegExp(RECORD_VERB_AT.source, 'iu').test(lastClause(before)) ||
+      ownOpeningFigure(before, after, tail)
     );
   }
   if (!/\d(?:\s*[km])?\s+(?:in|by|via|through|with)(?:\s+(?:a|bank))?\s*$/iu.test(before))
@@ -1642,7 +1643,12 @@ function transferHasOwnAmount(rest: string): boolean {
 }
 
 /** The text from each record verb to the next one, with the verb. */
-function recordSegments(text: string): { verb: string; text: string; index: number }[] {
+function recordSegments(
+  text: string,
+  /* When the text starts the message, the rest of the message after it: then its opening figure may
+   * be the correction's own. */
+  tail: string | null = '',
+): { verb: string; text: string; index: number }[] {
   /* "Transfer" right after a figure, or after "by", "in", "via", "through" or "with", is how it was
    * paid ("6k transfer", "paid 50k by transfer"), never another record (Codex on #449 at ac271a9
    * and a4fe7a4). */
@@ -1650,7 +1656,7 @@ function recordSegments(text: string): { verb: string; text: string; index: numb
     (m) =>
       !(
         /^transfers?$/iu.test(m[0]) &&
-        paymentMethodTransfer(text.slice(0, m.index)) &&
+        paymentMethodTransfer(text.slice(0, m.index), text.slice(m.index + m[0].length), tail) &&
         /* With any figure of its own after it ("6k transfer 6k to Ada", "6k transfer to Ada 6k") it
          * is a transfer of its own. */
         !transferHasOwnAmount(text.slice(m.index + m[0].length))
@@ -1713,29 +1719,41 @@ function recordSegments(text: string): { verb: string; text: string; index: numb
 const PASSIVE_FIGURE =
   /\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?\s+(?:was|were|is|are|been|has\s+been|have\s+been|had\s+been|got)(?:\s+\p{L}+){0,2}\s+$/iu;
 
-/* A figure alone, the whole of a clause, before a verb ("3k paid", "and 3k transfer"). */
-const FRONT_FIGURE = /^\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?\s*$/iu;
+/* A figure alone, the whole of a clause, before a verb ("3k paid", "and 3k transfer"), perhaps after
+ * a word that adds it ("Also 3,000 paid"; independent review of #449 at 3444bd9). */
+const FRONT_FIGURE =
+  /^\s*(?:(?:also|plus|another|extra|additional|separately)\s+)?(?:(?:₦|NGN|N)\s*)?\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?\s*$/iu;
 
 /** The last clause of this text: after its last sentence break, comma (never a thousands separator,
- * "6,000"), semicolon, colon (never a time, "10:30"; Codex on #449 at 3444bd9), "and" or "then". */
+ * "6,000"), semicolon, colon (never a time, "10:30"; Codex on #449 at 3444bd9), "&", a spaced dash,
+ * "and", "then" or "plus". */
 function lastClause(text: string): string {
   return (
     (text.split(RECORD_SENTENCE_BREAK).at(-1) ?? '')
-      .split(/(?<!\d),|,(?!\d{3}(?!\d))|;|:(?!\d)|(?<![\p{L}])(?:and|then)(?![\p{L}])/iu)
+      .split(
+        /(?<!\d),|,(?!\d{3}(?!\d))|;|:(?!\d)|&|\s-\s|(?<![\p{L}])(?:and|then|plus)(?![\p{L}])/iu,
+      )
       .at(-1) ?? ''
   );
 }
 
-/* What may open the correction before its own figure: nothing, or "No,", "Sorry," and the like. */
+/* What may open the correction before its own figure: nothing, or "No,", "Sorry," and the like.
+ * Separators stand only between words, which they can never be part of, so it is read in linear time
+ * (independent review of #449 at 3444bd9). */
 const OWN_OPENING =
-  /^(?:\s*(?:no|nope|sorry|oh|ok|okay|actually|wait|oops|abeg|please|pls)(?![\p{L}\p{N}])[\s,.!:;-]*)*\s*$/iu;
+  /^[\s,.!:;-]*(?:(?:no|nope|sorry|oh|ok|okay|actually|wait|oops|abeg|biko|please|pls|sir|ma|o|ah|ahh|eh)(?![\p{L}\p{N}])[\s,.!:;-]*)*$/iu;
 
-/** Whether this text's last clause follows something already stated (a record or a correction
- * before it, in this text or the text it was sliced after), not the correction's own opening figure
- * ("No, 6k transfer not 5k"; independent review of #449 at 68fc3de). */
-function clauseAfterStated(text: string): boolean {
-  const clause = lastClause(text);
-  return !OWN_OPENING.test(text.slice(0, text.length - clause.length));
+/** Whether the figure that alone makes up the last clause of `before` is the correction's own
+ * opening figure ("No, 6k transfer not 5k"; independent review of #449 at 68fc3de): the text starts
+ * the message (`tail`, the rest of the message after this text, is given), only an opener stands
+ * before that clause, and no other figure follows in the whole message (outside a correcting
+ * phrase). Otherwise it is a record's own ("No, 6k not 5k\n3k paid to Musa",
+ * "3k paid to Musa. No, 6k not 5k"; independent review at 3444bd9). */
+function ownOpeningFigure(before: string, after: string, tail: string | null): boolean {
+  if (tail === null) return false;
+  const clause = lastClause(before);
+  if (!OWN_OPENING.test(before.slice(0, before.length - clause.length))) return false;
+  return !/\d/u.test(`${after}${tail}`.replace(CORRECTING_PHRASE, ' '));
 }
 
 /* Participles that describe an item after a bare count ("3 used phones", "4 returned bags"). */
@@ -1760,9 +1778,11 @@ function recordsStated(
   /* Whether the record's one payment is already spoken for, by a corrected payment head or an earlier
    * part of the message (Codex on #449 at f61e3b6). */
   payment: { paid: boolean; party?: readonly (readonly string[])[] | null } = { paid: false },
+  /* When the text starts the message, the rest of the message after it (see `recordSegments`). */
+  tail: string | null = null,
 ): number {
   let records = 0;
-  for (const segment of recordSegments(text)) {
+  for (const segment of recordSegments(text, tail)) {
     /* A figure before a passive verb is that clause's own ("6k was spent on diesel"; Codex on #449
      * at f61e3b6). */
     /* So is a figure that alone opens the verb's clause ("3k paid to Musa", "and 3k transfer to
@@ -1772,7 +1792,11 @@ function recordsStated(
       !PASSIVE_FIGURE.test(text.slice(0, segment.index)) &&
       !(
         FRONT_FIGURE.test(lastClause(text.slice(0, segment.index))) &&
-        clauseAfterStated(text.slice(0, segment.index))
+        !ownOpeningFigure(
+          text.slice(0, segment.index),
+          text.slice(segment.index + segment.verb.length),
+          tail,
+        )
       )
     )
       continue;
@@ -2192,10 +2216,14 @@ export function correctionCarriesAnotherRecord(
     const leadPaid = leadClause === 1 && !!stored && draftKind(stored) === 'RecordPayment';
     return (
       leadClause +
-        recordsStated(text, leadClause === 1, ownPayment, held, {
-          paid: leadPaid,
-          party: record?.party ?? null,
-        }) >
+        recordsStated(
+          text,
+          leadClause === 1,
+          ownPayment,
+          held,
+          { paid: leadPaid, party: record?.party ?? null },
+          '',
+        ) >
       1
     );
   }
@@ -2250,6 +2278,7 @@ export function correctionCarriesAnotherRecord(
    * ("Sorry, paid 6k for diesel, the fuel was 6k not 5k", independent review of #449 at f7445d1). */
   const sentences = text.slice(0, phrases[0]!.index).split(RECORD_SENTENCE_BREAK);
   let opening = sentences.pop() ?? '';
+  const openingStarts = sentences.length === 0;
   const last = recordSegments(opening).at(-1);
   let paymentHead = false;
   if (
@@ -2297,7 +2326,15 @@ export function correctionCarriesAnotherRecord(
   return (
     /* A denial of the waiting record ("I didn't buy 10 ankara.") states none (Codex on #449 at
      * dc533e9). */
-    (!restated && recordsStated(opening, false, ownPayment, held, payment) > 0) ||
+    (!restated &&
+      recordsStated(
+        opening,
+        false,
+        ownPayment,
+        held,
+        payment,
+        openingStarts ? text.slice(opening.length) : null,
+      ) > 0) ||
     sentences.some((sentence) => recordsStated(sentence, false, ownPayment, held, payment) > 0)
   );
 }
