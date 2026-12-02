@@ -230,3 +230,10 @@ describe('an explicitly separate record after a correction (OD-79, Codex on #449
     expect(correctionCarriesAnotherRecord(text, transport5k)).toBe(false);
   });
 });
+
+it('repeated separating words are read in linear time (OD-79)', () => {
+  const fuel5k = { intent: 'RecordExpense', description: 'fuel', amount: 5_000 };
+  const start = performance.now();
+  correctionCarriesAnotherRecord(`No, 6k not 5k${', also'.repeat(30_000)} x`, fuel5k);
+  expect(performance.now() - start).toBeLessThan(300);
+});

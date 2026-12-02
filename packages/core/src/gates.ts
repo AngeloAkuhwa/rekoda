@@ -1994,6 +1994,9 @@ function draftKind(command: Record<string, unknown>): string | null {
 }
 
 /* Words that add a record rather than restate one. */
+/* A clause opened by a word that sets it apart, with an amount of its own. */
+const SEPARATE_CLAUSE =
+  /(?:^|[.;,!?\n])\s*(?:separately|also|additionally|in\s+addition|plus)(?![\p{L}\p{N}]),?[^.;,!?\n]*?(?:\d|(?<![\p{L}\p{N}])(?:the\s+(?:rest|balance|remainder)|half)(?![\p{L}\p{N}]))/iu;
 const ADDS_ANOTHER_RECORD =
   /(?<![\p{L}\p{N}])(?:also|another|again|too|plus|extra|additional|more|separately|as\s+well)(?![\p{L}\p{N}])/iu;
 
@@ -2363,6 +2366,10 @@ export function correctionCarriesAnotherRecord(
   const wordsOnly = record && { ...record, figures: null };
   const held = record && !ADDS_ANOTHER_RECORD.test(text) ? record : wordsOnly;
   const phrases = [...text.matchAll(CORRECTING_PHRASE)];
+  /* After a correction, a clause opened by "separately", "also", "in addition" with an amount of its
+   * own, a figure or a share ("Separately, fuel 6k cash", "Separately, Bola paid the rest"), is
+   * another record, verb or none (Codex on #449 at 74f4334). */
+  if (phrases.length > 0 && SEPARATE_CLAUSE.test(text.slice(phrases[0]!.index))) return true;
   /* A known kind with no payment of its own (a stock adjustment) takes none: a payment beside it is
    * another record ("No, quantity was 4000. Paid 3000 cash"; CodeRabbit on #449 at 46023f2). */
   const ownPayment = record ? (record.paymentVerb ?? (record.ownVerb ? NO_PAYMENT : null)) : null;
