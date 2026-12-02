@@ -2001,7 +2001,9 @@ export function correctionCarriesAnotherRecord(
     const first = recordSegments(text)[0];
     const lead = first ? text.slice(0, first.index) : '';
     const leadClause = first && /\d/u.test(lead) && !PASSIVE_FIGURE.test(lead) ? 1 : 0;
-    return leadClause + recordsStated(text, false, ownPayment, held) > 1;
+    /* Its own payment may follow it ("No, price was 50k, Bola paid 40k cash"; Codex on #449 at
+     * 77c1e6d). */
+    return leadClause + recordsStated(text, leadClause === 1, ownPayment, held) > 1;
   }
   /* A corrected payment head ("Bola paid 60k not 50k") is the record's one payment: a payment after
    * it is another (Codex on #449 at f61e3b6). The allowance is shared by every part of the message. */
