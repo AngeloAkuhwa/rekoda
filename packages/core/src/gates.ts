@@ -1609,6 +1609,13 @@ function orderNounHasFigures(text: string, end: number): boolean {
 const ORDER_BALANCE_ONLY =
   /^[\s,;-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$/iu;
 
+/* After "transfer": its own amount, or a recipient of at most three words (never "not", which starts
+ * a correcting phrase) and then an amount, on the same line and in the same sentence. */
+const TRANSFER_OWN_AMOUNT = new RegExp(
+  String.raw`^\s*(?:of\s+)?(?:to[^\S\n]+)?(?:(?!not\b)\p{L}+[^\S\n]+){0,3}(?:of[^\S\n]+)?(?:₦|NGN|N)?[^\S\n]*\d`,
+  'iu',
+);
+
 /** The text from each record verb to the next one, with the verb. */
 function recordSegments(text: string): { verb: string; text: string; index: number }[] {
   /* "Transfer" right after a figure, or after "by", "in", "via", "through" or "with", is how it was
@@ -1620,8 +1627,9 @@ function recordSegments(text: string): { verb: string; text: string; index: numb
         /^transfers?$/iu.test(m[0]) &&
         paymentMethodTransfer(text.slice(0, m.index)) &&
         /* With its own amount ("6k transfer 6k to Ada") it is a transfer of its own (Codex on #449
-         * at 3cbdce6). */
-        !/^\s*(?:of\s+)?(?:₦|NGN|N)?\s*\d/iu.test(text.slice(m.index + m[0].length))
+         * at 3cbdce6), and so with its own recipient before its amount ("6k transfer to Ada 6k",
+         * "6k transfer Ada 6k"; Codex on #449 at 806223a). */
+        !TRANSFER_OWN_AMOUNT.test(text.slice(m.index + m[0].length))
       ) &&
       /* A participle right after a bare count describes the item ("3 used phones", "4 returned
        * bags"), never another record (Codex on #449 at e307508). On the same line only: a verb that
