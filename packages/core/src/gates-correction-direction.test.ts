@@ -233,6 +233,15 @@ describe('a transfer opening a clause of its own (OD-79)', () => {
   it.each([
     ['in the record clause', fuel5k, 'Sorry, bought fuel for 6k transfer'],
     ['corrected in the record clause', fuel5k, 'No, paid 6k transfer not 5k'],
+    /* Independent review of #449 at 68fc3de: the correction's own leading figure. */
+    ["the correction's own figure, transfer", fuel5k, 'No, 6k transfer not 5k'],
+    ["the correction's own figure, transfer, no phrase", fuel5k, 'No, 6k transfer'],
+    ["the correction's own figure, paid", fuel5k, 'No, 6k paid not 5k'],
+    ["the correction's own figure, paid by transfer", fuel5k, 'Sorry, 6k paid by transfer'],
+    ["the correction's own figure, sent", fuel5k, 'Sorry, 6k sent'],
+    ["a payment's own figure, sent by transfer", bola50k, 'No, 60k sent by transfer'],
+    ['a figure with thousands, transfer', fuel5k, 'No, 6,000 transfer'],
+    ['a whole message, transfer', fuel5k, '6k transfer'],
   ])('%s is no other record', (_label, stored, text) => {
     expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
   });
