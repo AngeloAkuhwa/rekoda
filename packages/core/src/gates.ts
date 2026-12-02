@@ -1444,6 +1444,17 @@ const MERCHANT_RECEIVES = /^(?:received|receive|collected|collect)$/iu;
 /* Words between a payer and the payment verb ("she has paid", "he had already paid"). */
 const PAYMENT_AUXILIARY = /^(?:has|have|had|already|just|did)$/iu;
 
+/** The text before a payment verb that may mark it separate: its own sentence, and any sentences
+ * with no figure just before it ("No, 6k not 5k. Separately. I paid 6k cash"; independent review of
+ * #449 at 5f51a5f). A sentence with a figure belongs to the record it states. */
+function markerSpan(before: string): string {
+  const sentences = before.split(RECORD_SENTENCE_BREAK);
+  const span = [sentences.pop() ?? ''];
+  while (sentences.length > 0 && !/\d/u.test(sentences.at(-1) ?? ''))
+    span.unshift(sentences.pop() ?? '');
+  return span.join(' ');
+}
+
 /** Whether a payment segment is the record already stated, paid ("sold 3 wigs for 90k, she paid
  * 50k"), given the text just before its verb. */
 function paysForStatedRecord(
@@ -1462,7 +1473,7 @@ function paysForStatedRecord(
   if (payeeElsewhere(segment.text, ownPayment)) return false;
   /* A payment its own sentence calls separate or additional ("Separately, I paid 6k cash") is never
    * the record's own (Codex on #449 at 86ebafa). */
-  if (ADDS_ANOTHER_RECORD.test(before.split(RECORD_SENTENCE_BREAK).at(-1) ?? '')) return false;
+  if (ADDS_ANOTHER_RECORD.test(markerSpan(before))) return false;
   if (ownPayment === MONEY_OUT && /^\p{L}+\s+(?:me|us)(?![\p{L}\p{N}])/iu.test(segment.text.trim()))
     return false;
   /* A payment after the balance an earlier payment left is a payment of its own ("paid 50k, balance
