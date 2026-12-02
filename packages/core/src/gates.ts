@@ -2732,7 +2732,8 @@ export function correctionCarriesAnotherRecord(
   for (let i = 0; i < phrases.length; i += 1) {
     const start = i === 0 ? 0 : phrases[i - 1]!.index + phrases[i - 1]![0].length;
     const head = recordSegments(text.slice(start, phrases[i]!.index)).at(-1);
-    if (!head || !PAYMENT_VERB.test(head.verb)) continue;
+    /* A settled head is that payment too ("Bola settled 50k not 40k"; Codex on #449 at 637ad46). */
+    if (!head || !(PAYMENT_VERB.test(head.verb) || SETTLES.test(head.verb))) continue;
     /* A second corrected payment head is a second payment ("No, Bola paid 60k not 50k. Then paid
      * 50k not 40k"; Codex on #449 at 3cbdce6). */
     if (payment.paid) return true;
@@ -2797,7 +2798,7 @@ export function correctionCarriesAnotherRecord(
     )
   ) {
     opening = opening.slice(0, opening.length - last.text.length);
-    paymentHead = PAYMENT_VERB.test(last.verb);
+    paymentHead = PAYMENT_VERB.test(last.verb) || SETTLES.test(last.verb);
   }
   /* The waiting record restated whole in the sentence its payment is corrected in ("Sorry, bought
    * 10 ankara for 50k, paid 50k not 40k"; Codex on #449 at 4185f07) is that record, not another. */
