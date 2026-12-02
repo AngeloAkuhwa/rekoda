@@ -43,4 +43,38 @@ describe('possessive shares and a restated record total (OD-79, Codex on #449 at
   ])('%s is one correction', (_label, text) => {
     expect(correctionCarriesAnotherRecord(text, capsToBola, ['Bola'])).toBe(false);
   });
+
+  const fuelForGenerator = {
+    intent: 'RecordExpense',
+    description: 'fuel for generator',
+    amount: 5_000,
+  };
+  it('a total after another record sharing only a joining word is the correction (Codex on #449 at 717f688)', () => {
+    expect(
+      correctionCarriesAnotherRecord('Sorry, bought diesel for 5k. Amount is 6k', fuelForGenerator),
+    ).toBe(true);
+  });
+  it('the expense restated with its own word keeps its own amount', () => {
+    expect(
+      correctionCarriesAnotherRecord('Sorry, spent 5k on fuel. Amount is 6k', fuelForGenerator),
+    ).toBe(false);
+  });
+  it.each([
+    [
+      'the held customer has not paid the balance',
+      'No, sold 3 caps at 50k not 40k. Bola has not paid the balance',
+    ],
+    ["she hasn't paid the rest", "No, sold 3 caps at 50k not 40k. She hasn't paid the rest"],
+  ])('%s is one correction (Codex on #449 at 717f688)', (_label, text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBola, ['Bola'])).toBe(false);
+  });
+  it("a negated share leaves the record's payment to a later payment, which is still checked", () => {
+    expect(
+      correctionCarriesAnotherRecord(
+        'No, sold 3 caps at 50k not 40k. Bola has not paid the balance. Ada paid 40k cash',
+        capsToBola,
+        ['Bola'],
+      ),
+    ).toBe(true);
+  });
 });
