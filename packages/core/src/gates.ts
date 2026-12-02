@@ -1508,7 +1508,7 @@ function paysForStatedRecord(
   while (words.length > 1 && SUBJECT_FILLER.test(words.at(-1) ?? '')) words.pop();
   /* A payer labelled with a dash ("Ada — paid 40k cash") is checked like one labelled with a colon
    * (Codex on #449 at d8295da). */
-  if (words.length > 1 && /^[-–—]+$/u.test(words.at(-1) ?? '')) {
+  if (words.length > 1 && /^[-\u2013\u2014]+$/u.test(words.at(-1) ?? '')) {
     words.pop();
     if (figureBeforeVerb(words)) return true;
     if (MERCHANT_RECEIVES.test(segment.verb))
@@ -1586,7 +1586,7 @@ function payerSpan(before: string): { words: string[]; index: number } {
   /* A payer given as a label ("Ada: paid 40k"; Codex on #449 at 3444bd9). */
   /* Or with a dash ("Ada — paid 40k", "Ada - paid 40k"; Codex on #449 at d8295da). */
   const label =
-    /(?<![\p{L}\p{N}_])([\p{L}\p{N}_]+(?:[^\S\n]+[\p{L}\p{N}_]+){0,2})[^\S\n]*(?::|[^\S\n][-–—]+)$/u.exec(
+    /(?<![\p{L}\p{N}_])([\p{L}\p{N}_]+(?:[^\S\n]+[\p{L}\p{N}_]+){0,2})[^\S\n]*(?::|[^\S\n][-\u2013\u2014]+)$/u.exec(
       head,
     );
   if (label)
