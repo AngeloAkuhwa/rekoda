@@ -1759,6 +1759,8 @@ const OWN_VERBS: Readonly<Record<string, RegExp>> = {
   /* Stock used or taken out (Codex on #449 at b01e9ee). */
   AdjustInventory: /^(?:used|use|uses|took|take|takes|added|add|adds|removed|remove|removes)$/iu,
 };
+/* No payment verb at all: the payment verbs of a kind that has no payment of its own. */
+const NO_PAYMENT = /(?!)/u;
 const MONEY_OUT = /^(?:paid|pay|pays|transferred|transfer|transfers|sent|send|sends)$/iu;
 const OWN_PAYMENT_VERBS: Readonly<Record<string, RegExp>> = {
   RecordSale: PAYMENT_VERB,
@@ -2027,7 +2029,9 @@ export function correctionCarriesAnotherRecord(
   const wordsOnly = record && { ...record, figures: null };
   const held = record && !ADDS_ANOTHER_RECORD.test(text) ? record : wordsOnly;
   const phrases = [...text.matchAll(CORRECTING_PHRASE)];
-  const ownPayment = record?.paymentVerb ?? null;
+  /* A known kind with no payment of its own (a stock adjustment) takes none: a payment beside it is
+   * another record ("No, quantity was 4000. Paid 3000 cash"; CodeRabbit on #449 at 46023f2). */
+  const ownPayment = record ? (record.paymentVerb ?? (record.ownVerb ? NO_PAYMENT : null)) : null;
   if (phrases.length === 0) {
     /* A figure before the first record verb, not that verb's own passive figure, is the correction's
      * own clause ("No, fuel was 6k. Paid 6k for diesel as well"; Codex on #449 at a903344). */
