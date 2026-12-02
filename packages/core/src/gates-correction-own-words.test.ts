@@ -265,3 +265,42 @@ describe("the held customer and a receipt's recipient (OD-79)", () => {
     expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
   });
 });
+
+/* Codex on #449 at 35f24f9: an auxiliary between the payer and the corrected payment ("I have paid
+ * 50k not 40k") belongs to that payment's head too. */
+describe("an auxiliary before the waiting record's corrected payment (OD-79)", () => {
+  const ankaraPaid40k = {
+    intent: 'RecordPurchase',
+    amount: 50_000,
+    quantity: 10,
+    productMention: 'ankara',
+    amountPaid: 40_000,
+  };
+  const wigsPaid40k = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Bola' },
+    items: [{ name: 'wigs', quantity: 3, unitPrice: 30_000 }],
+    amountPaid: 40_000,
+  };
+  it.each([
+    ['"I have"', ankaraPaid40k, 'Sorry, bought 10 ankara for 50k, I have paid 50k not 40k'],
+    ['"we already"', ankaraPaid40k, 'Sorry, bought 10 ankara for 50k, we already paid 50k not 40k'],
+    ['"she has"', wigsPaid40k, 'Sorry, sold 3 wigs at 30k, she has paid 50k not 40k'],
+  ])('%s is no other record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
+  });
+  it.each([
+    [
+      '"Musa has" beside a purchase',
+      ankaraPaid40k,
+      'Sorry, bought 10 ankara for 50k, Musa has paid 50k not 40k',
+    ],
+    [
+      '"she has" beside a purchase',
+      ankaraPaid40k,
+      'Sorry, bought 10 ankara for 50k, she has paid 50k not 40k',
+    ],
+  ])('%s is another record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
+  });
+});
