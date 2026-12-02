@@ -1459,6 +1459,7 @@ function paysForStatedRecord(
 ): boolean {
   if (!PAYMENT_VERB.test(segment.verb) || !PAYMENT_ONLY.test(segment.text.trim())) return false;
   if (ownPayment && !ownPayment.test(segment.verb)) return false;
+  if (payeeElsewhere(segment.text, ownPayment)) return false;
   if (ownPayment === MONEY_OUT && /^\p{L}+\s+(?:me|us)(?![\p{L}\p{N}])/iu.test(segment.text.trim()))
     return false;
   /* A payment after the balance an earlier payment left is a payment of its own ("paid 50k, balance
@@ -1467,7 +1468,7 @@ function paysForStatedRecord(
   /* An auxiliary or "already" before the verb is not the payer ("she has paid 50k"; Codex on #449
    * at 6724386). */
   const words = before.trim().split(/\s+/u);
-  while (words.length > 1 && PAYMENT_AUXILIARY.test(words.at(-1) ?? '')) words.pop();
+  while (words.length > 1 && SUBJECT_FILLER.test(words.at(-1) ?? '')) words.pop();
   const token = (words.at(-1) ?? '').replace(/[^\p{L}\p{N}]/gu, '');
   /* The merchant receives or collects: with no subject of its own ("to Bola, received 50k") or as
    * "I" or "we". Anyone else receiving ("to Bola, Ada received 50k") is another record (Codex on #449
@@ -1497,6 +1498,18 @@ function paysForStatedRecord(
   );
   return named.test(before.slice(0, payerSpan(before).index));
 }
+/** Whether a payment beside a record that receives money is paid to someone else ("Bola paid him
+ * 40k"; CodeRabbit on #449 at 77c1e6d): only "me", "us" or no payee is the merchant. */
+function payeeElsewhere(segment: string, ownPayment: RegExp | null): boolean {
+  return (
+    ownPayment === PAYMENT_VERB &&
+    /^\p{L}+\s+(?:him|her|them)(?![\p{L}\p{N}])/iu.test(segment.trim())
+  );
+}
+
+/* Words that may stand between a payer and the verb without being the payer ("Ada then paid"). */
+const SUBJECT_FILLER = /^(?:has|have|had|already|just|did|then|so)$/iu;
+
 /** The payer named just before a payment verb, after any auxiliary: the words since the last
  * punctuation or "and"/"then"/"so", folded, and where they start. */
 function payerSpan(before: string): { words: string[]; index: number } {
@@ -1504,7 +1517,7 @@ function payerSpan(before: string): { words: string[]; index: number } {
   let end = trimmed.length;
   for (;;) {
     const aux = /(?<![\p{L}\p{N}])(\p{L}+)$/u.exec(trimmed.slice(0, end));
-    if (!aux || !PAYMENT_AUXILIARY.test(aux[1]!)) break;
+    if (!aux || !SUBJECT_FILLER.test(aux[1]!)) break;
     end = trimmed.slice(0, aux.index).replace(/\s+$/u, '').length;
   }
   const head = trimmed.slice(0, end);
@@ -1641,7 +1654,12 @@ const PASSIVE_FIGURE =
   /\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?\s+(?:was|were|is|are|been|has\s+been|have\s+been|had\s+been|got)(?:\s+\p{L}+){0,2}\s+$/iu;
 
 /* Where an addition or removal of stock goes. */
-const STOCK_WORD = /(?<![\p{L}\p{N}])(?:stock|inventory|store|shelf|warehouse)(?![\p{L}\p{N}])/iu;
+const STOCK_PLACES = ['stock', 'inventory', 'store', 'shelf', 'warehouse'] as const;
+/* The same places a stock head may name (CodeRabbit on #449 at 77c1e6d). */
+const STOCK_WORD = new RegExp(
+  String.raw`(?<![\p{L}\p{N}])(?:${STOCK_PLACES.join('|')})(?![\p{L}\p{N}])`,
+  'iu',
+);
 
 /** How many records the text states: a verb with a figure after it, a payment for a record already
  * stated set aside (`paysForStatedRecord`). `afterRecord`: the text follows a correction, whose record
@@ -1794,7 +1812,7 @@ function heldRecord(
     for (const w of name.toLowerCase().match(/\p{L}+/gu) ?? []) words.add(w);
   }
   if (kindOf === 'AdjustInventory') {
-    for (const w of ['from', 'to', 'into', 'in', 'the', 'our', 'my', 'stock', 'inventory', 'store'])
+    for (const w of ['from', 'to', 'into', 'in', 'on', 'off', 'the', 'our', 'my', ...STOCK_PLACES])
       words.add(w);
   }
   const customer = command['customer'];
@@ -1954,7 +1972,8 @@ function restatesDraft(text: string, held: HeldRecord): boolean {
  * at dcaab48). */
 function headSubject(before: string, held: HeldRecord | null, verb: string): boolean {
   const words = before.trim().split(/\s+/u);
-  while (words.length > 1 && PAYMENT_AUXILIARY.test(words.at(-1) ?? '')) words.pop();
+  /* "Then" is no subject: the one before it is ("Ada then bought"; CodeRabbit on #449 at 77c1e6d). */
+  while (words.length > 1 && SUBJECT_FILLER.test(words.at(-1) ?? '')) words.pop();
   const last = words.at(-1) ?? '';
   const token = last.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
   if (token === '' || /[^\p{L}\p{N}]$/u.test(last) || /\d/u.test(token)) return true;
@@ -2008,7 +2027,10 @@ export function correctionCarriesAnotherRecord(
      * own clause ("No, fuel was 6k. Paid 6k for diesel as well"; Codex on #449 at a903344). */
     const first = recordSegments(text)[0];
     const lead = first ? text.slice(0, first.index) : '';
-    const leadClause = first && /\d/u.test(lead) && !PASSIVE_FIGURE.test(lead) ? 1 : 0;
+    /* Only the figure of a passive clause right before the verb is that verb's own; a figure in an
+     * earlier clause is still the correction's ("No, fuel was 6k. 6k was spent on diesel";
+     * CodeRabbit on #449 at 77c1e6d). */
+    const leadClause = first && /\d/u.test(lead.replace(PASSIVE_FIGURE, '')) ? 1 : 0;
     /* Its own payment may follow it ("No, price was 50k, Bola paid 40k cash"; Codex on #449 at
      * 77c1e6d). */
     return leadClause + recordsStated(text, leadClause === 1, ownPayment, held) > 1;
@@ -2049,6 +2071,10 @@ export function correctionCarriesAnotherRecord(
       if (
         last &&
         headSubject(slice.slice(0, slice.length - last.text.length), record, last.verb) &&
+        /* "Also, I bought 12 ankara, not 10" adds a record (CodeRabbit on #449 at 77c1e6d). */
+        !ADDS_ANOTHER_RECORD.test(slice.slice(0, slice.length - last.text.length)) &&
+        /* A payment to someone else is not the record's own ("Bola paid him 50k not 40k"). */
+        !payeeElsewhere(last.text, ownPayment) &&
         opensNextCorrection(last.text, wordsOnly)
       )
         slice = slice.slice(0, slice.length - last.text.length);
@@ -2065,6 +2091,7 @@ export function correctionCarriesAnotherRecord(
   if (
     last &&
     headSubject(opening.slice(0, opening.length - last.text.length), record, last.verb) &&
+    !payeeElsewhere(last.text, ownPayment) &&
     opensNextCorrection(last.text, held)
   ) {
     opening = opening.slice(0, opening.length - last.text.length);
