@@ -1506,6 +1506,15 @@ function paysForStatedRecord(
    * at 6724386). */
   const words = before.trim().split(/\s+/u);
   while (words.length > 1 && SUBJECT_FILLER.test(words.at(-1) ?? '')) words.pop();
+  /* A payer labelled with a dash ("Ada — paid 40k cash") is checked like one labelled with a colon
+   * (Codex on #449 at d8295da). */
+  if (words.length > 1 && /^[-–—]+$/u.test(words.at(-1) ?? '')) {
+    words.pop();
+    if (figureBeforeVerb(words)) return true;
+    if (MERCHANT_RECEIVES.test(segment.verb))
+      return /^(?:i|we)$/iu.test((words.at(-1) ?? '').replace(/[^\p{L}]/gu, ''));
+    return isParty(payerSpan(before).words, party);
+  }
   const token = (words.at(-1) ?? '').replace(/[^\p{L}\p{N}]/gu, '');
   /* A numbered payer ("Customer 10 paid 40k") is that payer, never a figure that ends the record
    * (CodeRabbit on #449 at 25009bf)… */
@@ -1575,9 +1584,11 @@ function payerSpan(before: string): { words: string[]; index: number } {
   }
   const head = trimmed.slice(0, end);
   /* A payer given as a label ("Ada: paid 40k"; Codex on #449 at 3444bd9). */
-  const label = /(?<![\p{L}\p{N}_])([\p{L}\p{N}_]+(?:[^\S\n]+[\p{L}\p{N}_]+){0,2})[^\S\n]*:$/u.exec(
-    head,
-  );
+  /* Or with a dash ("Ada — paid 40k", "Ada - paid 40k"; Codex on #449 at d8295da). */
+  const label =
+    /(?<![\p{L}\p{N}_])([\p{L}\p{N}_]+(?:[^\S\n]+[\p{L}\p{N}_]+){0,2})[^\S\n]*(?::|[^\S\n][-–—]+)$/u.exec(
+      head,
+    );
   if (label)
     return { words: label[1]!.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? [], index: label.index };
   const bound =
@@ -2085,7 +2096,10 @@ function opensNextCorrection(
     held &&
     !held.ownVerb?.test(verb) &&
     !held.paymentVerb?.test(verb) &&
-    !(customerBuys && held.ownVerb === OWN_VERBS['RecordSale'] && CUSTOMER_BUYS.test(verb))
+    !(customerBuys && held.ownVerb === OWN_VERBS['RecordSale'] && CUSTOMER_BUYS.test(verb)) &&
+    /* A waiting payment's own settlement wording ("Bola cleared 50k not 40k"; Codex on #449 at
+     * d8295da, `credit-3` in the AI eval set). */
+    !(!held.ownVerb && held.paymentVerb === PAYMENT_VERB && SETTLES.test(verb))
   )
     return false;
   const lead = head.slice(verb.length, figures[0]!.index).trim();
@@ -2183,6 +2197,23 @@ function restatesDraft(text: string, held: HeldRecord): boolean {
  * ("No, bought 12 ankara not 10"), the merchant, a pronoun or the draft's own customer. Any other name
  * ("No, 12 not 10. Ada bought 12 ankara, not 10") makes it another party's record (CodeRabbit on #449
  * at dcaab48). */
+/** The text with the held customer's names taken out, so a digit in a name ("Shop 3") is no figure
+ * (Codex on #449 at d8295da). */
+function withoutPartyNames(
+  text: string,
+  parties: readonly (readonly string[])[] | null | undefined,
+): string {
+  let out = text;
+  for (const words of parties ?? []) {
+    if (words.length === 0) continue;
+    const name = words.map((w) => w.replace(/[^\p{L}\p{N}_]/gu, '')).join(String.raw`\s+`);
+    out = out.replace(new RegExp(String.raw`(?<![\p{L}\p{N}])${name}(?![\p{L}\p{N}])`, 'giu'), ' ');
+  }
+  return out;
+}
+
+/* Settling a balance: a waiting payment's own verbs. */
+const SETTLES = /^(?:settled|settle|settles|cleared|clear|clears)$/iu;
 /* A customer's buying verbs, a sale's own only with the held customer as subject. */
 const CUSTOMER_BUYS = /^(?:bought|buy|buys|purchased)$/iu;
 /** Whether the subject before a head is the held customer by name ("Bola bought 3 caps"). */
@@ -2282,7 +2313,11 @@ export function correctionCarriesAnotherRecord(
    * paid 150k not 180k" is that customer's payment (CI on #449 at 77c1e6d). */
   customerNames: readonly string[] = [],
 ): boolean {
-  text = writtenAmountsAsFigures(text);
+  /* Each run of space read as one (a line break kept as one), so no pattern below scans the same
+   * space twice (Codex on #449 at db2bc8a and d8295da). */
+  text = writtenAmountsAsFigures(
+    text.replace(/\s+/gu, (space) => (space.includes('\n') ? '\n' : ' ')),
+  );
   /* A word that adds a record ("also sold 3 caps", "another 10") never restates the draft. */
   /* Its words always; its figures only where nothing says another record is added. */
   const record = stored ? heldRecord(stored, customerNames) : null;
@@ -2303,7 +2338,11 @@ export function correctionCarriesAnotherRecord(
     /* So is a correction of a name alone ("No, it was Ada not Bola. Spent 50k on diesel"; Codex on
      * #449 at 3444bd9). */
     const leadClause =
-      first && (/\d/u.test(lead.replace(PASSIVE_FIGURE, '')) || NAME_CORRECTION.test(lead)) ? 1 : 0;
+      first &&
+      (/\d/u.test(withoutPartyNames(lead, record?.party).replace(PASSIVE_FIGURE, '')) ||
+        NAME_CORRECTION.test(lead))
+        ? 1
+        : 0;
     /* Its own payment may follow it ("No, price was 50k, Bola paid 40k cash"; Codex on #449 at
      * 77c1e6d). */
     /* A waiting payment corrected by that clause is itself the record's one payment: another
