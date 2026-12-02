@@ -389,3 +389,46 @@ describe('the held customer paying and a denial before a correction (OD-79)', ()
     expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
   });
 });
+
+/* CodeRabbit on #449 at dcaab48 (three Majors, each failing open): a record verb at the start of a new
+ * line, a second payment after the corrected record's own, and a head with another subject are each
+ * another record. */
+describe('a new line, a second payment and another subject (OD-79)', () => {
+  const tenAnkara = {
+    intent: 'RecordPurchase',
+    amount: 50_000,
+    quantity: 10,
+    productMention: 'ankara',
+  };
+  const fuel5k = { intent: 'RecordExpense', description: 'fuel for generator', amount: 5_000 };
+  const wigs = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Bola' },
+    items: [{ name: 'wigs', quantity: 3, unitPrice: 30_000 }],
+    amountPaid: 40_000,
+  };
+  it.each([
+    [
+      'a verb at the start of a new line',
+      tenAnkara,
+      'Sorry, bought 10 ankara for 60000\nOrdered 10 ankara',
+    ],
+    ['a second payment', fuel5k, 'No, 6k not 5k. Paid 6k cash, then paid 6k cash'],
+    [
+      'another subject before a later head',
+      tenAnkara,
+      'No, 12 not 10. Ada bought 12 ankara, not 10',
+    ],
+    ['another subject before the first head', tenAnkara, 'No, Ada bought 12 ankara not 10'],
+  ])('%s is another record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
+  });
+  it.each([
+    ['an item description on the same line', tenAnkara, 'Sorry, bought 10 used ankara for 50k'],
+    ['one payment after the correction', fuel5k, 'No, 6k not 5k. Paid 6k cash'],
+    ['"I" before a later head', tenAnkara, 'No, 12 not 10. I bought 12 ankara, not 10'],
+    ['the held customer before a later head', wigs, 'No, 4 not 3. Bola paid 50k not 40k'],
+  ])('%s is no other record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
+  });
+});
