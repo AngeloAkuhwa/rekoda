@@ -1634,9 +1634,10 @@ function recordSegments(text: string): { verb: string; text: string; index: numb
   }));
 }
 
-/* A figure, then a passive auxiliary, right before a record verb ("6k was spent", "3k were paid"). */
+/* A figure, then a passive auxiliary and at most two words, before a record verb ("6k was spent",
+ * "3k were paid", "6k was separately spent"; Codex on #449 at 1acad12). */
 const PASSIVE_FIGURE =
-  /\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?\s+(?:was|were|is|are|been|has\s+been|have\s+been|had\s+been|got)\s+$/iu;
+  /\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?\s+(?:was|were|is|are|been|has\s+been|have\s+been|had\s+been|got)(?:\s+\p{L}+){0,2}\s+$/iu;
 
 /* Where an addition or removal of stock goes. */
 const STOCK_WORD = /(?<![\p{L}\p{N}])(?:stock|inventory|store|shelf|warehouse)(?![\p{L}\p{N}])/iu;
