@@ -2394,7 +2394,10 @@ function headSubject(before: string, held: HeldRecord | null, verb: string): boo
   /* A payer named with a digit ("Shop 3 paid 50k not 40k") is a payer of their own (Codex on #449 at
    * db2bc8a). */
   if (token === '' || /[^\p{L}\p{N}]$/u.test(last) || figureBeforeVerb(words)) return true;
-  if (/\d/u.test(token)) return isParty(payerSpan(before).words, held?.party);
+  /* Only the merchant receives, whatever the held customer's name holds ("Shop 3 received 50k not
+   * 40k"; Codex on #449 at ce02569). */
+  if (/\d/u.test(token))
+    return !MERCHANT_RECEIVES.test(verb) && isParty(payerSpan(before).words, held?.party);
   /* Only the merchant receives or collects ("Bola received 60k not 50k" is not the sale's payment;
    * Codex on #449 at f61e3b6). */
   if (MERCHANT_RECEIVES.test(verb)) return HEAD_CONNECTOR.test(token) || /^(?:i|we)$/iu.test(token);
