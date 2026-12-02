@@ -2193,7 +2193,7 @@ const HEAD_CONNECTOR =
   /^(?:and|then|so|ok|okay|no+|nope|nah|sorry|correction|oh|actually|it|was)$/iu;
 
 /* Number words, "one" and "a" only before a scale ("one thousand", "a hundred"): "the one I sold"
- * and "a bag" state no amount. */
+ * and "a bag" state no amount. "Half" alone is a share, not an amount ("paid half now"). */
 const NUMBER_WORD = String.raw`(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|half)`;
 const WRITTEN_AMOUNT = new RegExp(
   String.raw`(?<![\p{L}\p{N}])(?:(?:one|a)[^\S\n]+(?=(?:hundred|thousand|million)(?![\p{L}\p{N}])))?${NUMBER_WORD}(?:(?:[^\S\n]+|-)(?:and[^\S\n]+)?(?:one|${NUMBER_WORD}))*(?![\p{L}\p{N}])`,
@@ -2205,8 +2205,14 @@ const WRITTEN_AMOUNT = new RegExp(
  * The figure stands for an amount only, never its value, so it is never one of the draft's own
  * figures and a record carrying it is counted (failing closed: asked about once). */
 function writtenAmountsAsFigures(text: string): string {
-  return text.replace(WRITTEN_AMOUNT, '1');
+  return text.replace(WRITTEN_AMOUNT, (words, at: number) =>
+    NOT_AN_AMOUNT.test(text.slice(at + words.length)) || /^half$/iu.test(words) ? words : '1',
+  );
 }
+/* A time, a count of parts or "ago" after number words: no amount ("paid two days ago", "in two
+ * parts", "with two transfers"; independent review of #449 at a5eaadb). */
+const NOT_AN_AMOUNT =
+  /^[^\S\n]+(?:(?:days?|weeks?|months?|years?|hours?|minutes?|mins?|times?|parts?|instal{1,2}ments?|payments?|transfers?|ago)(?![\p{L}\p{N}])|(?:of\s+them))/iu;
 
 /**
  * Whether a correction also states another record (OD-79; owner ruling OWN-102(2): a correction
