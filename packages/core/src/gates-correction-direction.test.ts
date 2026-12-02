@@ -210,3 +210,30 @@ describe('review of #449 at 25009bf (OD-79)', () => {
     expect(performance.now() - start).toBeLessThan(100);
   });
 });
+
+/* Independent review of #449 at ad95bbc: "figure transfer" is how a record was paid only inside that
+ * record's own clause; opening a clause of its own it is a transfer of its own. */
+describe('a transfer opening a clause of its own (OD-79)', () => {
+  const fuel5k = { intent: 'RecordExpense', description: 'fuel for generator', amount: 5_000 };
+  const bola50k = {
+    intent: 'RecordPayment',
+    customer: { kind: 'mention', mention: 'Bola' },
+    amount: 50_000,
+  };
+  it.each([
+    ['a new sentence', fuel5k, 'No, paid 6k not 5k. 3k transfer to Musa'],
+    ['after "and"', fuel5k, 'No, paid 6k not 5k, and 3k transfer to Musa for rent'],
+    ['after a comma', fuel5k, 'No, paid 6k not 5k, 3k transfer to Musa'],
+    ['after "then"', bola50k, 'No, Bola paid 60k not 50k, then 20k transfer to Musa for rent'],
+    ['a figure before "paid"', fuel5k, 'No, paid 6k not 5k. 3k paid to Musa'],
+    ['a figure before "sent"', fuel5k, 'No, paid 6k not 5k, and 3k sent to Musa'],
+  ])('%s is another record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
+  });
+  it.each([
+    ['in the record clause', fuel5k, 'Sorry, bought fuel for 6k transfer'],
+    ['corrected in the record clause', fuel5k, 'No, paid 6k transfer not 5k'],
+  ])('%s is no other record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
+  });
+});
