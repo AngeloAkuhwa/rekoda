@@ -1891,6 +1891,8 @@ function relativeReceivedElsewhere(
   if (!MERCHANT_RECEIVES.test(segment.verb)) return false;
   const words = before.trim().split(/\s+/u);
   while (words.length > 1 && SUBJECT_FILLER.test(words.at(-1) ?? '')) words.pop();
+  /* A receiver labelled with a dash ("Bola \u2014 received the balance"; Codex on #449 at 6761911). */
+  if (words.length > 1 && /^[-\u2013\u2014]+$/u.test(words.at(-1) ?? '')) words.pop();
   const last = words.at(-1) ?? '';
   const token = last.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
   if (token === '' || (/[^\p{L}\p{N}]$/u.test(last) && !/:$/u.test(last))) return false;
@@ -1936,6 +1938,14 @@ function recordsStated(
       records += 1;
       continue;
     }
+    /* A share the record's own payer pays is that record's one payment: another payment after it
+     * is another record ("Bola paid the rest. Bola paid 40k cash"; Codex on #449 at 6761911). */
+    if (
+      !/\d/u.test(segment.text) &&
+      (PAYMENT_VERB.test(segment.verb) || SETTLES.test(segment.verb)) &&
+      RELATIVE_AMOUNT.test(segment.text)
+    )
+      payment.paid = true;
     /* A figure before a passive verb is that clause's own ("6k was spent on diesel"; Codex on #449
      * at f61e3b6). */
     /* So is a figure that alone opens the verb's clause ("3k paid to Musa", "and 3k transfer to
