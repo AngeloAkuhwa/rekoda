@@ -52,6 +52,13 @@ describe('labelled receivers, customer changes and amounts in words (OD-79)', ()
       'No, fuel was six thousand not five thousand',
     ],
     ['a correction in figures', fuel5k, 'No, 6k not 5k'],
+    ['a time in words', capsToBola, 'No, 50k not 40k, paid by transfer two days ago'],
+    ['days in words', capsToBola, 'No, 50k not 40k. She paid ten days ago'],
+    ['minutes in words', fuel5k, 'No, 6k not 5k, paid ten minutes ago'],
+    ['instalments in words', fuel5k, 'No, 6k not 5k, i paid it in two installments'],
+    ['parts in words', fuel5k, 'No, it was 6k, paid in two parts'],
+    ['transfers in words', fuel5k, 'No, 6k not 5k. Paid with two transfers'],
+    ['half now, half later', fuel5k, 'No, 6k not 5k. I paid half now, half later'],
   ])('%s is one correction', (_label, stored, text) => {
     expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
   });
