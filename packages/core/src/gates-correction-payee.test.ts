@@ -63,3 +63,47 @@ describe('the payee, connectors, a later passive record and stock locations (OD-
     expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
   });
 });
+
+/* Codex on #449 at 46023f2: a waiting payment corrected by a leading clause with no correcting
+ * phrase is itself the record's one payment, and a participle after a bare amount keeps its verb
+ * when it carries its own amount or recipient. */
+describe('a leading payment correction and a participle with its own amount (OD-79)', () => {
+  const bolaPaid50k = {
+    intent: 'RecordPayment',
+    customer: { kind: 'mention', mention: 'Bola' },
+    amount: 50_000,
+  };
+  const fuel5k = { intent: 'RecordExpense', description: 'fuel', amount: 5_000 };
+  const usedPhones = {
+    intent: 'RecordPurchase',
+    amount: 50_000,
+    quantity: 3,
+    productMention: 'phones',
+  };
+  it.each([
+    [
+      'a payment after a leading payment correction',
+      bolaPaid50k,
+      'Sorry, amount was 60k. Bola paid 50k cash',
+    ],
+    [
+      'a refund with its own amount after an unpunctuated figure',
+      fuel5k,
+      'Sorry, bought fuel for 6000 refunded 6000 to Ada',
+    ],
+    [
+      'a refund to its own recipient and amount after an unpunctuated figure',
+      fuel5k,
+      'Sorry, bought fuel for 6000 refunded to Ada 6000',
+    ],
+  ])('%s is another record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
+  });
+  it.each([
+    ['a leading payment correction alone', bolaPaid50k, 'Sorry, amount was 60k'],
+    ['a payment restated whole', bolaPaid50k, 'Sorry, Bola paid 60k cash'],
+    ['a participle describing the item', usedPhones, 'Sorry, bought 3 used phones for 50k'],
+  ])('%s is no other record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
+  });
+});
