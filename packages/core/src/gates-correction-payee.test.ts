@@ -107,3 +107,23 @@ describe('a leading payment correction and a participle with its own amount (OD-
     expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
   });
 });
+
+/* CodeRabbit on #449 at 46023f2: a stock adjustment has no payment of its own, so a payment beside
+ * its correction is another record; a kind that owns a payment keeps its allowance. */
+describe('a payment beside a stock adjustment (OD-79)', () => {
+  const usedThreeThousand = {
+    intent: 'AdjustInventory',
+    productMention: 'caps',
+    quantityDelta: -3000,
+    reason: 'used',
+  };
+  const fuel5k = { intent: 'RecordExpense', description: 'fuel for generator', amount: 5_000 };
+  it('a payment beside a stock correction is another record', () => {
+    expect(
+      correctionCarriesAnotherRecord('No, quantity was 4000. Paid 3000 cash', usedThreeThousand),
+    ).toBe(true);
+  });
+  it("an expense's own payment after its correction is no other record", () => {
+    expect(correctionCarriesAnotherRecord('No, fuel was 6k. Paid 6k cash', fuel5k)).toBe(false);
+  });
+});
