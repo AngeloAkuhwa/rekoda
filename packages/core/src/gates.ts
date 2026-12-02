@@ -1834,6 +1834,28 @@ function otherNamedPayer(before: string, party: readonly (readonly string[])[] |
   return payer.length > 0 && !isParty(payer, party);
 }
 
+/** Whether a share paid with no figure goes the other way from the record's own payment ("Customer
+ * paid me the rest", "I received the balance" beside an expense; "I paid her the rest" beside a
+ * sale; Codex on #449 at 8ece022). */
+function relativeWrongWay(
+  before: string,
+  segment: { verb: string; text: string },
+  ownPayment: RegExp | null,
+): boolean {
+  if (ownPayment !== MONEY_OUT && ownPayment !== PAYMENT_VERB) return false;
+  const words = before.trim().split(/\s+/u);
+  while (words.length > 1 && SUBJECT_FILLER.test(words.at(-1) ?? '')) words.pop();
+  const token = (words.at(-1) ?? '').replace(/[^\p{L}]/gu, '').toLowerCase();
+  const merchant = token === '' || token === 'i' || token === 'we' || HEAD_CONNECTOR.test(token);
+  const toMerchant = /^\p{L}+\s+(?:me|us)(?![\p{L}\p{N}])/iu.test(segment.text.trim());
+  const moneyIn = MERCHANT_RECEIVES.test(segment.verb) || !merchant || toMerchant;
+  if (ownPayment === MONEY_OUT) return moneyIn;
+  /* Beside money coming in, only "I" or "we" paying out is the other way. */
+  return /^(?:i|we)$/u.test(token) && !toMerchant && MONEY_OUT.test(segment.verb);
+}
+
+const MAX_OTHER_RECORD_TEXT = 2_000;
+
 /** How many records the text states: a verb with a figure after it, a payment for a record already
  * stated set aside (`paysForStatedRecord`). `afterRecord`: the text follows a correction, whose record
  * its payment may be ("No, price 50k not 40k, she paid 50k", OD-76). */
@@ -1857,7 +1879,8 @@ function recordsStated(
       !/\d/u.test(segment.text) &&
       PAYMENT_VERB.test(segment.verb) &&
       RELATIVE_AMOUNT.test(segment.text) &&
-      otherNamedPayer(text.slice(0, segment.index), denied?.party ?? payment.party ?? null)
+      (otherNamedPayer(text.slice(0, segment.index), denied?.party ?? payment.party ?? null) ||
+        relativeWrongWay(text.slice(0, segment.index), segment, ownPayment))
     ) {
       records += 1;
       continue;
@@ -1902,7 +1925,8 @@ function recordsStated(
     }
     /* A payment stated as a record is its own payment: a second one is another record ("Sorry, Bola
      * paid 60k cash. She paid 50k cash"; Codex on #449 at feaae82). */
-    if (PAYMENT_VERB.test(segment.verb)) payment.paid = true;
+    /* Settling counts as that payment too (Codex on #449 at 8ece022). */
+    if (PAYMENT_VERB.test(segment.verb) || SETTLES.test(segment.verb)) payment.paid = true;
     records += 1;
   }
   return records;
@@ -2357,6 +2381,9 @@ export function correctionCarriesAnotherRecord(
 ): boolean {
   /* Each run of space read as one (a line break kept as one), so no pattern below scans the same
    * space twice (Codex on #449 at db2bc8a and d8295da). */
+  /* A message this long is no plain correction: asked about at once, so no reader below runs on
+   * unbounded text (Codex on #449 at 8ece022; a WhatsApp text is at most 4,096 characters). */
+  if (text.length > MAX_OTHER_RECORD_TEXT) return true;
   text = writtenAmountsAsFigures(
     text.replace(/\s+/gu, (space) => (space.includes('\n') ? '\n' : ' ')),
   );
