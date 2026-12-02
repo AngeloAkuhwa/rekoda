@@ -1790,6 +1790,8 @@ function opensNextCorrection(segment: string, held: HeldRecord | null): boolean 
  * the end of a restated record, before its corrected payment's verb. */
 const PAYER_OUT =
   /(?<![\p{L}\p{N}])(?:(?:i|we)(?:\s+(?:have|had|already|just))*|already|just)\s*$/iu;
+/* A one-word payer by name, with any auxiliary, at the end of a restated record. */
+const HELD_PAYER = /(?<![\p{L}\p{N}])([\p{L}\p{N}_]+)(?:\s+(?:has|have|had|already|just))*\s*$/u;
 const PAYER_IN =
   /(?<![\p{L}\p{N}])(?:(?:she|he|they)(?:\s+(?:has|have|had|already|just))*|already|just)\s*$/iu;
 
@@ -1910,15 +1912,22 @@ export function correctionCarriesAnotherRecord(
    * customer on money coming in. Any other payer is left on the record, which then restates nothing. */
   /* The merchant also receives or collects a sale's payment ("I received 50k not 40k"; Codex on #449
    * at 995b13d). */
-  if (paymentHead && last)
-    opening = opening.replace(
-      held?.paymentVerb === MONEY_OUT || MERCHANT_RECEIVES.test(last.verb) ? PAYER_OUT : PAYER_IN,
-      '',
-    );
+  if (paymentHead && last) {
+    const merchantPays = held?.paymentVerb === MONEY_OUT || MERCHANT_RECEIVES.test(last.verb);
+    const before = opening;
+    opening = opening.replace(merchantPays ? PAYER_OUT : PAYER_IN, '');
+    /* The sale's own customer as the payer ("to Bola, Bola paid 50k not 40k"; Codex on #449 at
+     * dc533e9), with any auxiliary. */
+    const named = HELD_PAYER.exec(before);
+    if (opening === before && !merchantPays && named && held?.party.has(named[1]!.toLowerCase()))
+      opening = before.slice(0, named.index);
+  }
   const restated = paymentHead && held?.figures ? restatesDraft(opening, held) : false;
   return (
-    (!restated && recordsStated(opening, false, ownPayment) > 0) ||
-    sentences.some((sentence) => recordsStated(sentence, false, ownPayment) > 0)
+    /* A denial of the waiting record ("I didn't buy 10 ankara.") states none (Codex on #449 at
+     * dc533e9). */
+    (!restated && recordsStated(opening, false, ownPayment, held) > 0) ||
+    sentences.some((sentence) => recordsStated(sentence, false, ownPayment, held) > 0)
   );
 }
 
