@@ -1854,6 +1854,34 @@ function relativeWrongWay(
   return /^(?:i|we)$/u.test(token) && !toMerchant && MONEY_OUT.test(segment.verb);
 }
 
+/* Where a share is paid when the merchant receives it ("to me", "to my account"). */
+const TO_MERCHANT =
+  /^(?:me|us|(?:my|our)\s+(?:own\s+)?(?:account|bank|acct|shop|business|store|pos|wallet))(?![\p{L}\p{N}])/iu;
+/** Whether a share with no figure, beside a record that receives money, is paid to someone other
+ * than the merchant: a name before the share ("Bola paid Ada the rest") or "to" anyone but the
+ * merchant after it ("Bola paid the rest to him", "to my brother"; independent review of #449 at
+ * 990a2b1). */
+function relativePaidElsewhere(
+  segment: { verb: string; text: string },
+  ownPayment: RegExp | null,
+): boolean {
+  if (ownPayment !== PAYMENT_VERB || MERCHANT_RECEIVES.test(segment.verb)) return false;
+  const rest = segment.text.slice(segment.verb.length);
+  const share = RELATIVE_AMOUNT.exec(rest);
+  if (!share) return false;
+  const before = (
+    rest
+      .slice(0, share.index)
+      .toLowerCase()
+      .match(/\p{L}+/gu) ?? []
+  ).filter((w) => !/^(?:me|us|already|just|also|then)$/u.test(w));
+  if (before.length > 0) return true;
+  for (const to of rest.slice(share.index).matchAll(/(?<![\p{L}\p{N}])to\s+(?=\p{L})/giu)) {
+    if (!TO_MERCHANT.test(rest.slice(share.index + to.index + to[0].length))) return true;
+  }
+  return false;
+}
+
 const MAX_OTHER_RECORD_TEXT = 2_000;
 
 /** How many records the text states: a verb with a figure after it, a payment for a record already
@@ -1882,7 +1910,8 @@ function recordsStated(
       (otherNamedPayer(text.slice(0, segment.index), denied?.party ?? payment.party ?? null) ||
         relativeWrongWay(text.slice(0, segment.index), segment, ownPayment) ||
         /* Or paid to someone else ("Bola paid him the rest"; Codex on #449 at dcde349). */
-        payeeElsewhere(segment.text, ownPayment))
+        payeeElsewhere(segment.text, ownPayment) ||
+        relativePaidElsewhere(segment, ownPayment))
     ) {
       records += 1;
       continue;
