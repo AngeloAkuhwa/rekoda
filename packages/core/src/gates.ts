@@ -1762,6 +1762,20 @@ const OWN_VERBS: Readonly<Record<string, RegExp>> = {
   /* Stock used or taken out (Codex on #449 at b01e9ee). */
   AdjustInventory: /^(?:used|use|uses|took|take|takes|added|add|adds|removed|remove|removes)$/iu,
 };
+/* A stock adjustment's own verbs follow its direction: an addition is never a removal's own head
+ * ("No, remove 4 caps from stock not 3 pcs. Add 4 caps to stock not 3 pcs"; Codex on #449 at
+ * 24c82a1). */
+const STOCK_OUT_VERBS = /^(?:used|use|uses|took|take|takes|removed|remove|removes)$/iu;
+const STOCK_IN_VERBS = /^(?:added|add|adds)$/iu;
+function ownVerbsOf(kind: string, command: Record<string, unknown>): RegExp | null {
+  if (kind === 'AdjustInventory') {
+    const delta = command['quantityDelta'];
+    if (typeof delta === 'number' && delta < 0) return STOCK_OUT_VERBS;
+    if (typeof delta === 'number' && delta > 0) return STOCK_IN_VERBS;
+  }
+  return OWN_VERBS[kind] ?? null;
+}
+
 /* No payment verb at all: the payment verbs of a kind that has no payment of its own. */
 const NO_PAYMENT = /(?!)/u;
 const MONEY_OUT = /^(?:paid|pay|pays|transferred|transfer|transfers|sent|send|sends)$/iu;
@@ -1837,7 +1851,7 @@ function heldRecord(
     party,
     figures: draftFigures(command),
     words,
-    ownVerb: kind ? (OWN_VERBS[kind] ?? null) : null,
+    ownVerb: kind ? ownVerbsOf(kind, command) : null,
     paymentVerb: kind ? (OWN_PAYMENT_VERBS[kind] ?? null) : null,
   };
 }
@@ -1961,9 +1975,8 @@ function restatesDraft(text: string, held: HeldRecord): boolean {
       let after = body.slice(end).trim();
       /* The draft's own customer named again ("sold 3 wigs at 30k to Bola, she paid 50k not 40k";
        * Codex on #449 at 9100718); any other name is another record's party. */
-      const party = /^(.*?)\s*(?<![\p{L}\p{N}])to\s+([\p{L}\p{N}_]+(?:\s+[\p{L}\p{N}_]+)?)$/iu.exec(
-        after,
-      );
+      const party =
+        /^(.*?)\s*(?<![\p{L}\p{N}])to\s+([\p{L}\p{N}_]+(?:\s+[\p{L}\p{N}_]+){0,5})$/iu.exec(after);
       if (party && isParty(party[2]!.toLowerCase().split(/\s+/u), held.party))
         after = party[1]!.trim();
       if (
