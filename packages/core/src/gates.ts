@@ -1882,6 +1882,21 @@ function relativePaidElsewhere(
   return false;
 }
 
+/** Whether a share is received by someone other than the merchant ("Bola received the balance",
+ * "She received the rest"; Codex on #449 at a2d59db): only no subject, "I" or "we" receives. */
+function relativeReceivedElsewhere(
+  before: string,
+  segment: { verb: string; text: string },
+): boolean {
+  if (!MERCHANT_RECEIVES.test(segment.verb)) return false;
+  const words = before.trim().split(/\s+/u);
+  while (words.length > 1 && SUBJECT_FILLER.test(words.at(-1) ?? '')) words.pop();
+  const last = words.at(-1) ?? '';
+  const token = last.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
+  if (token === '' || (/[^\p{L}\p{N}]$/u.test(last) && !/:$/u.test(last))) return false;
+  return !(token === 'i' || token === 'we' || HEAD_CONNECTOR.test(token));
+}
+
 const MAX_OTHER_RECORD_TEXT = 2_000;
 
 /** How many records the text states: a verb with a figure after it, a payment for a record already
@@ -1912,7 +1927,11 @@ function recordsStated(
         relativeWrongWay(text.slice(0, segment.index), segment, ownPayment) ||
         /* Or paid to someone else ("Bola paid him the rest"; Codex on #449 at dcde349). */
         payeeElsewhere(segment.text, ownPayment) ||
-        relativePaidElsewhere(segment, ownPayment))
+        relativePaidElsewhere(segment, ownPayment) ||
+        relativeReceivedElsewhere(text.slice(0, segment.index), segment) ||
+        /* A share paid after the record's one payment is spoken for ("No, Bola paid 50k not 40k.
+         * Bola paid the rest"; Codex on #449 at a2d59db). */
+        payment.paid)
     ) {
       records += 1;
       continue;
