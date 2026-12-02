@@ -237,3 +237,36 @@ it('repeated separating words are read in linear time (OD-79)', () => {
   correctionCarriesAnotherRecord(`No, 6k not 5k${', also'.repeat(30_000)} x`, fuel5k);
   expect(performance.now() - start).toBeLessThan(300);
 });
+
+describe('settlement bookkeeping, relative direction and long messages (OD-79, Codex on #449 at 8ece022)', () => {
+  const paymentFromBola = {
+    intent: 'RecordPayment',
+    customer: { kind: 'mention', mention: 'Bola' },
+    amount: 40_000,
+  };
+  const fuel5k = { intent: 'RecordExpense', description: 'fuel', amount: 5_000 };
+  it('a payment after a settled restatement is another record', () => {
+    expect(
+      correctionCarriesAnotherRecord(
+        'Sorry, Bola cleared 50k. Bola paid 40k cash',
+        paymentFromBola,
+        ['Bola'],
+      ),
+    ).toBe(true);
+  });
+  it.each([
+    ['the customer paying the rest', 'No, 6k not 5k. Customer paid me the rest'],
+    ['the merchant receiving the balance', 'No, 6k not 5k. I received the balance'],
+  ])('%s beside an expense is another record', (_label, text) => {
+    expect(correctionCarriesAnotherRecord(text, fuel5k)).toBe(true);
+  });
+  it('the merchant paying the rest of an expense is one correction', () => {
+    expect(correctionCarriesAnotherRecord('No, 6k not 5k. I paid the rest', fuel5k)).toBe(false);
+  });
+  it('a message too long to be a plain correction is asked about at once', () => {
+    const text = `No, 6k not 5k. ${'transfer '.repeat(8_000)}x`;
+    const start = performance.now();
+    expect(correctionCarriesAnotherRecord(text, fuel5k)).toBe(true);
+    expect(performance.now() - start).toBeLessThan(100);
+  });
+});
