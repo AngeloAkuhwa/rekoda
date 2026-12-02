@@ -338,3 +338,54 @@ describe("the merchant's receipt and the sale's delivery charge (OD-79)", () => 
     expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
   });
 });
+
+/* Codex on #449 at dc533e9: the sale's own customer as the payer of its corrected payment, and a
+ * denial of the waiting record before a correcting phrase, are the corrected record's own. */
+describe('the held customer paying and a denial before a correction (OD-79)', () => {
+  const wigsPaid40k = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Bola' },
+    items: [{ name: 'wigs', quantity: 3, unitPrice: 30_000 }],
+    amountPaid: 40_000,
+  };
+  const tenAnkara = {
+    intent: 'RecordPurchase',
+    amount: 50_000,
+    quantity: 10,
+    productMention: 'ankara',
+  };
+  it.each([
+    [
+      'the held customer paying',
+      wigsPaid40k,
+      'Sorry, sold 3 wigs at 30k to Bola, Bola paid 50k not 40k',
+    ],
+    [
+      'the held customer having paid',
+      wigsPaid40k,
+      'Sorry, sold 3 wigs at 30k to Bola, Bola has paid 50k not 40k',
+    ],
+    [
+      'a denial before the correction',
+      tenAnkara,
+      "No, I didn't buy 10 ankara. I bought 12 ankara not 10",
+    ],
+  ])('%s is no other record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
+  });
+  it.each([
+    ['another payer', wigsPaid40k, 'Sorry, sold 3 wigs at 30k to Bola, Ada paid 50k not 40k'],
+    [
+      'a denial of figures the draft does not hold',
+      tenAnkara,
+      "No, I didn't buy 7 ankara. I bought 12 ankara not 10",
+    ],
+    [
+      'a record before the correction',
+      tenAnkara,
+      'No, I bought 5 shoes. I bought 12 ankara not 10',
+    ],
+  ])('%s is another record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
+  });
+});
