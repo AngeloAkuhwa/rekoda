@@ -201,3 +201,32 @@ describe('a dash-labelled head, a relative payment and repeated commas (OD-79, C
     expect(performance.now() - start).toBeLessThan(300);
   });
 });
+
+describe('an explicitly separate record after a correction (OD-79, Codex on #449 at 74f4334)', () => {
+  const paymentFromBola = {
+    intent: 'RecordPayment',
+    customer: { kind: 'mention', mention: 'Bola' },
+    amount: 40_000,
+  };
+  const transport5k = { intent: 'RecordExpense', description: 'transport', amount: 5_000 };
+  it('the held customer paying the rest separately is another record', () => {
+    expect(
+      correctionCarriesAnotherRecord(
+        'No, Bola paid 50k not 40k. Separately, Bola paid the rest',
+        paymentFromBola,
+        ['Bola'],
+      ),
+    ).toBe(true);
+  });
+  it('a separate expense with no verb is another record', () => {
+    expect(
+      correctionCarriesAnotherRecord('No, 6k not 5k. Separately, fuel 6k cash', transport5k),
+    ).toBe(true);
+  });
+  it.each([
+    ['a plain correction', 'No, 6k not 5k'],
+    ['a correction with how it was paid', 'No, 6k not 5k, paid cash'],
+  ])('%s is one correction', (_label, text) => {
+    expect(correctionCarriesAnotherRecord(text, transport5k)).toBe(false);
+  });
+});
