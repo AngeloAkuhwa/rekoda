@@ -222,3 +222,61 @@ describe('a passive record with words before its verb (OD-79)', () => {
     );
   });
 });
+
+/* Codex on #449 at a903344: a leading negation then the replacement payment, a restated record in the
+ * sentence before its corrected payment, a verbless correction beside another record, and a stock
+ * location in an adjustment's head. */
+describe('negation first, a sentence break, a verbless correction and a stock location (OD-79)', () => {
+  const bolaPaid50k = {
+    intent: 'RecordPayment',
+    customer: { kind: 'mention', mention: 'Bola' },
+    amount: 50_000,
+  };
+  const phonesPaid40k = {
+    intent: 'RecordPurchase',
+    amount: 50_000,
+    quantity: 10,
+    productMention: 'phones',
+    amountPaid: 40_000,
+  };
+  const fuel5k = { intent: 'RecordExpense', description: 'fuel for generator', amount: 5_000 };
+  const usedThreeCaps = {
+    intent: 'AdjustInventory',
+    productMention: 'caps',
+    quantityDelta: -3,
+    reason: 'used',
+  };
+  it.each([
+    ['the replacement payment after a leading negation', bolaPaid50k, 'No, not 50k, Bola paid 60k'],
+    [
+      'the restated record in the sentence before its payment',
+      phonesPaid40k,
+      'Sorry, bought 10 phones for 50k. Paid 50k not 40k',
+    ],
+    ['a stock location in the head', usedThreeCaps, 'No, remove 4 caps from stock not 3'],
+    ['a verbless correction alone', fuel5k, 'No, fuel was 6k'],
+    ['a whole record restated', fuel5k, 'Sorry, bought fuel for 6k cash'],
+  ])('%s is no other record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
+  });
+  it.each([
+    [
+      'a verbless correction beside another record',
+      fuel5k,
+      'No, fuel was 6k. Paid 6k for diesel as well',
+    ],
+    [
+      'a payment after a bare payment correction',
+      bolaPaid50k,
+      'No, 60k not 50k. Then she paid 50k cash',
+    ],
+    [
+      'another record in the sentence before a payment',
+      phonesPaid40k,
+      'Sorry, bought 12 shoes for 50k. Paid 50k not 40k',
+    ],
+    ['another location word', usedThreeCaps, 'No, remove 4 caps from stock for Ada not 3'],
+  ])('%s is another record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
+  });
+});
