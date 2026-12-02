@@ -1639,8 +1639,12 @@ const ORDER_BALANCE_ONLY =
  * whatever its recipient's name looks like (Codex on #449 at 3cbdce6 and 806223a; independent
  * review at 02656c3 and 1228206). Linear in the text. */
 function transferHasOwnAmount(rest: string): boolean {
-  return /\d/u.test(rest.replace(CORRECTING_PHRASE, ' '));
+  /* The balance a payment leaves ("by transfer, balance 100k") is the payment's own (Codex on #449
+   * at 919da72). */
+  return /\d/u.test(rest.replace(CORRECTING_PHRASE, ' ').replace(BALANCE_FIGURE, ' '));
 }
+const BALANCE_FIGURE =
+  /(?<![\p{L}\p{N}])(?:balance|remaining|outstanding)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?/giu;
 
 /** The text from each record verb to the next one, with the verb. */
 function recordSegments(
@@ -2140,6 +2144,9 @@ function headSubject(before: string, held: HeldRecord | null, verb: string): boo
   while (words.length > 1 && SUBJECT_FILLER.test(words.at(-1) ?? '')) words.pop();
   const last = words.at(-1) ?? '';
   const token = last.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
+  /* A payer given as a label ("Ada: paid 50k not 40k") is checked like any named payer (Codex on
+   * #449 at 919da72). */
+  if (token !== '' && /:$/u.test(last)) return isParty(payerSpan(before).words, held?.party);
   if (token === '' || /[^\p{L}\p{N}]$/u.test(last) || /\d/u.test(token)) return true;
   /* Only the merchant receives or collects ("Bola received 60k not 50k" is not the sale's payment;
    * Codex on #449 at f61e3b6). */
