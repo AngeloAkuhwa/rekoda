@@ -1500,6 +1500,9 @@ function paysForStatedRecord(
    * at 9100718). */
   if (MERCHANT_RECEIVES.test(segment.verb)) {
     const last = words.at(-1) ?? '';
+    /* A receiver given as a label ("Ada: received 40k") is someone else unless it is "I" or "we"
+     * (Codex on #449 at e6eb961). */
+    if (token !== '' && /:$/u.test(last)) return /^(?:i|we)$/iu.test(token);
     return (
       token === '' ||
       /[^\p{L}\p{N}]$/u.test(last) ||
@@ -1643,8 +1646,10 @@ function transferHasOwnAmount(rest: string): boolean {
    * at 919da72). */
   return /\d/u.test(rest.replace(CORRECTING_PHRASE, ' ').replace(BALANCE_FIGURE, ' '));
 }
+/* Only as the suffix a payment leaves, after a comma, semicolon or "and"; "transfer the balance of
+ * 6000 to Ada" sends it (Codex on #449 at e6eb961). */
 const BALANCE_FIGURE =
-  /(?<![\p{L}\p{N}])(?:balance|remaining|outstanding)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?/giu;
+  /(?:[,;]|(?<![\p{L}\p{N}])and(?![\p{L}\p{N}]))\s*(?:balance|remaining|outstanding)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?/giu;
 
 /** The text from each record verb to the next one, with the verb. */
 function recordSegments(
@@ -1700,7 +1705,11 @@ function recordSegments(
        * 3cbdce6); "remove the 2k discount" is a correction's own wording. */
       !(
         /^(?:add|adds|added|remove|removes|removed)$/iu.test(m[0]) &&
-        !STOCK_WORD.test(text.slice(m.index).split(RECORD_SENTENCE_BREAK)[0] ?? '')
+        !STOCK_WORD.test(text.slice(m.index).split(RECORD_SENTENCE_BREAK)[0] ?? '') &&
+        /* …or with a count and an item ("then add 3 caps"; Codex on #449 at e6eb961). */
+        !/^\s+\d+\s+(?!(?:k|m|naira)(?![\p{L}\p{N}]))\p{L}/iu.test(
+          text.slice(m.index + m[0].length),
+        )
       ) &&
       /* "For the order" is what a payment was for, the noun, never an order verb (Codex on #449 at
        * 3b30f3a), unless figures follow it before the next verb ("waiting for the order 5 caps at
@@ -1998,9 +2007,10 @@ function figureHeld(figure: string, held: DraftFigures): boolean {
   );
 }
 
-/* A name corrected for another: "Ada not Bola", "it was Ada, not Bola". */
+/* A name corrected for another: "Ada not Bola", "it was Ada, not Bola", or "it was Ada" alone (Codex
+ * on #449 at e6eb961). */
 const NAME_CORRECTION =
-  /(?<![\p{L}\p{N}])\p{L}+[\s,]+not[^\S\n]+(?!(?:yet|fully|completely|paid|sure)(?![\p{L}\p{N}]))\p{L}+/iu;
+  /(?<![\p{L}\p{N}])(?:\p{L}+[\s,]+not[^\S\n]+(?!(?:yet|fully|completely|paid|sure)(?![\p{L}\p{N}]))\p{L}+|(?:it|that|customer|buyer)[^\S\n]+(?:was|is)[^\S\n]+\p{L}+|it['’]s[^\S\n]+\p{L}+)/iu;
 
 /** The text without the joiners that end it (spaces, ",", ";", ":", "&", "-", "and"), scanned from
  * the end so a long run of spaces is read once (Codex on #449 at 3444bd9). */
@@ -2147,6 +2157,13 @@ function headSubject(before: string, held: HeldRecord | null, verb: string): boo
   /* A payer given as a label ("Ada: paid 50k not 40k") is checked like any named payer (Codex on
    * #449 at 919da72). */
   if (token !== '' && /:$/u.test(last)) return isParty(payerSpan(before).words, held?.party);
+  /* A numbered payer ("Customer 3 paid 50k not 40k") is a payer of their own (Codex on #449 at
+   * e6eb961). */
+  if (
+    /^\d+$/u.test(token) &&
+    /^(?:customer|client|buyer)$/iu.test((words.at(-2) ?? '').replace(/[^\p{L}]/gu, ''))
+  )
+    return false;
   if (token === '' || /[^\p{L}\p{N}]$/u.test(last) || /\d/u.test(token)) return true;
   /* Only the merchant receives or collects ("Bola received 60k not 50k" is not the sale's payment;
    * Codex on #449 at f61e3b6). */
