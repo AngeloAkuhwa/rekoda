@@ -1483,7 +1483,14 @@ function paysForStatedRecord(
    * at 6724386). */
   const words = before.trim().split(/\s+/u);
   while (words.length > 1 && SUBJECT_FILLER.test(words.at(-1) ?? '')) words.pop();
-  const token = (words.at(-1) ?? '').replace(/[^\p{L}\p{N}]/gu, '');
+  let token = (words.at(-1) ?? '').replace(/[^\p{L}\p{N}]/gu, '');
+  /* A numbered payer ("Customer 10 paid 40k") is that payer, never a figure that ends the record
+   * (CodeRabbit on #449 at 25009bf). */
+  if (
+    /^\d+$/u.test(token) &&
+    /^(?:customer|client|buyer)$/iu.test((words.at(-2) ?? '').replace(/[^\p{L}]/gu, ''))
+  )
+    token = 'customer';
   /* The merchant receives or collects: with no subject of its own ("to Bola, received 50k") or as
    * "I" or "we". Anyone else receiving ("to Bola, Ada received 50k") is another record (Codex on #449
    * at 9100718). */
@@ -1609,12 +1616,14 @@ function orderNounHasFigures(text: string, end: number): boolean {
 const ORDER_BALANCE_ONLY =
   /^[\s,;-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$/iu;
 
-/* After "transfer" (leading space removed first, so a long run of spaces cannot backtrack): its own
- * amount, or a recipient of at most five words (names with an apostrophe or hyphen, "Ada's account",
- * "Chukwuemeka-Obi"; never "not", which starts a correcting phrase), with a comma, colon or dash
- * before the amount allowed (independent review of #449 at 02656c3). */
+/* After "transfer" (leading space removed first): its own amount, or a recipient of at most eight
+ * words (names with an apostrophe, hyphen or bracketed note, "Ada's account", "Chukwuemeka-Obi",
+ * "Ada (supplier)"; never "not", which starts a correcting phrase), with a comma, colon or dash
+ * before the amount allowed (independent review of #449 at 02656c3; CodeRabbit at 25009bf). Space
+ * comes only after a word or a currency mark, so a long run of spaces is read in linear time (Codex
+ * on #449 at 25009bf). */
 const TRANSFER_OWN_AMOUNT = new RegExp(
-  String.raw`^(?:of\s+)?(?:to\s+)?(?:(?!not(?![\p{L}'’-]))[\p{L}'’-]+[,:;]?\s+){0,5}(?:of\s+)?(?:₦|NGN|N)?\s*\d`,
+  String.raw`^(?:(?!not(?![\p{L}'’()-]))[\p{L}'’()-]+[,:;]?\s+){0,8}(?:(?:₦|NGN|N)\s*)?\d`,
   'iu',
 );
 
@@ -1863,6 +1872,13 @@ function heldRecord(
   const kindOf = draftKind(command);
   /* An expense names what it was for only in its description ("fuel for generator"). */
   if (command['intent'] === 'RecordExpense' && typeof command['description'] === 'string')
+    names.push(command['description']);
+  /* So does a purchase with no product ("diesel"; Codex on #449 at 25009bf). */
+  if (
+    command['intent'] === 'RecordPurchase' &&
+    typeof command['productMention'] !== 'string' &&
+    typeof command['description'] === 'string'
+  )
     names.push(command['description']);
   const words = new Set<string>();
   for (const name of names) {
@@ -2168,6 +2184,8 @@ export function correctionCarriesAnotherRecord(
   if (
     last &&
     headSubject(opening.slice(0, opening.length - last.text.length), record, last.verb) &&
+    /* "Separately, I paid 6k not 5k" adds a record (CodeRabbit on #449 at 25009bf). */
+    !ADDS_ANOTHER_RECORD.test(opening.slice(0, opening.length - last.text.length)) &&
     !payeeElsewhere(last.text, ownPayment) &&
     opensNextCorrection(last.text, held)
   ) {
