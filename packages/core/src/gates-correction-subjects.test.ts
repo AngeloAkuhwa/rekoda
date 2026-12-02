@@ -35,10 +35,22 @@ describe('labelled receivers, customer changes and amounts in words (OD-79)', ()
     expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
   });
   it.each([
-    ['a labelled payer of their own payment', capsToBola, 'No, sold 3 caps at 50k not 40k. Bola: paid 50k not 40k'],
-    ['the merchant receiving', capsToBola, 'No, sold 3 caps at 50k not 40k. I received 50k not 40k'],
+    [
+      'a labelled payer of their own payment',
+      capsToBola,
+      'No, sold 3 caps at 50k not 40k. Bola: paid 50k not 40k',
+    ],
+    [
+      'the merchant receiving',
+      capsToBola,
+      'No, sold 3 caps at 50k not 40k. I received 50k not 40k',
+    ],
     ['a plain customer change', capsToBola, 'No, change customer to Ada'],
-    ['a correction in words with no other record', fuel5k, 'No, fuel was six thousand not five thousand'],
+    [
+      'a correction in words with no other record',
+      fuel5k,
+      'No, fuel was six thousand not five thousand',
+    ],
     ['a correction in figures', fuel5k, 'No, 6k not 5k'],
   ])('%s is one correction', (_label, stored, text) => {
     expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);

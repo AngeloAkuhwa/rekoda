@@ -2012,7 +2012,7 @@ function figureHeld(figure: string, held: DraftFigures): boolean {
 /* A name corrected for another: "Ada not Bola", "it was Ada, not Bola", or "it was Ada" alone (Codex
  * on #449 at e6eb961). */
 const NAME_CORRECTION =
-  /(?<![\p{L}\p{N}])(?:\p{L}+[\s,]+not[^\S\n]+(?!(?:yet|fully|completely|paid|sure)(?![\p{L}\p{N}]))\p{L}+|(?:it|that|customer|buyer)[^\S\n]+(?:was|is)[^\S\n]+\p{L}+|it['’]s[^\S\n]+\p{L}+)/iu;
+  /(?<![\p{L}\p{N}])(?:(?:change|changed|switch|make)[^\S\n]+(?:the[^\S\n]+|it[^\S\n]+)?(?:customer|buyer|client|name|person|payer)?[^\S\n]*to[^\S\n]+\p{L}+|(?:customer|buyer|client|name|payer)[^\S\n]+(?:should[^\S\n]+be|is|was)[^\S\n]+\p{L}+|\p{L}+[\s,]+not[^\S\n]+(?!(?:yet|fully|completely|paid|sure)(?![\p{L}\p{N}]))\p{L}+|(?:it|that|customer|buyer)[^\S\n]+(?:was|is)[^\S\n]+\p{L}+|it['’]s[^\S\n]+\p{L}+)/iu;
 
 /** The text without the joiners that end it (spaces, ",", ";", ":", "&", "-", "and"), scanned from
  * the end so a long run of spaces is read once (Codex on #449 at 3444bd9). */
@@ -2158,7 +2158,10 @@ function headSubject(before: string, held: HeldRecord | null, verb: string): boo
   const token = last.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
   /* A payer given as a label ("Ada: paid 50k not 40k") is checked like any named payer (Codex on
    * #449 at 919da72). */
-  if (token !== '' && /:$/u.test(last)) return isParty(payerSpan(before).words, held?.party);
+  /* Only the merchant receives, labelled or not ("Bola: received 50k not 40k" is Bola's receipt,
+   * never the sale's payment; Codex on #449 at 9c01621). */
+  if (token !== '' && /:$/u.test(last))
+    return !MERCHANT_RECEIVES.test(verb) && isParty(payerSpan(before).words, held?.party);
   /* A numbered payer ("Customer 3 paid 50k not 40k") is a payer of their own (Codex on #449 at
    * e6eb961). */
   if (
@@ -2189,6 +2192,22 @@ const HEAD_SUBJECT = /^(?:i|we|she|he|they|customer)$/iu;
 const HEAD_CONNECTOR =
   /^(?:and|then|so|ok|okay|no+|nope|nah|sorry|correction|oh|actually|it|was)$/iu;
 
+/* Number words, "one" and "a" only before a scale ("one thousand", "a hundred"): "the one I sold"
+ * and "a bag" state no amount. */
+const NUMBER_WORD = String.raw`(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|half)`;
+const WRITTEN_AMOUNT = new RegExp(
+  String.raw`(?<![\p{L}\p{N}])(?:(?:one|a)[^\S\n]+(?=(?:hundred|thousand|million)(?![\p{L}\p{N}])))?${NUMBER_WORD}(?:(?:[^\S\n]+|-)(?:and[^\S\n]+)?(?:one|${NUMBER_WORD}))*(?![\p{L}\p{N}])`,
+  'giu',
+);
+
+/** The text with each amount written in words read as a figure ("spent six thousand naira on
+ * diesel"; Codex on #449 at 9c01621): voice transcripts carry them (`voice-2` in the AI eval set).
+ * The figure stands for an amount only, never its value, so it is never one of the draft's own
+ * figures and a record carrying it is counted (failing closed: asked about once). */
+function writtenAmountsAsFigures(text: string): string {
+  return text.replace(WRITTEN_AMOUNT, '1');
+}
+
 /**
  * Whether a correction also states another record (OD-79; owner ruling OWN-102(2): a correction
  * mixed with another instruction is asked about). The replacement would show only the corrected
@@ -2213,6 +2232,7 @@ export function correctionCarriesAnotherRecord(
    * paid 150k not 180k" is that customer's payment (CI on #449 at 77c1e6d). */
   customerNames: readonly string[] = [],
 ): boolean {
+  text = writtenAmountsAsFigures(text);
   /* A word that adds a record ("also sold 3 caps", "another 10") never restates the draft. */
   /* Its words always; its figures only where nothing says another record is added. */
   const record = stored ? heldRecord(stored, customerNames) : null;
