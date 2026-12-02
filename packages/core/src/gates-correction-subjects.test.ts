@@ -117,3 +117,55 @@ it('a payer named with a number at a correction head is another record (Codex on
   expect(correctionCarriesAnotherRecord('No, Shop 3 paid 50k not 40k', capsToBola)).toBe(true);
   expect(correctionCarriesAnotherRecord('No, she paid 50k not 40k', capsToBola)).toBe(false);
 });
+
+describe('dash-labelled payers, a numbered customer, settlement verbs and long whitespace (OD-79, Codex on #449 at d8295da)', () => {
+  const capsToBola = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Bola' },
+    items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
+    reportedPayment: 40_000,
+  };
+  const orderFromShop3 = {
+    intent: 'RecordOrder',
+    customer: { kind: 'mention', mention: 'Shop 3' },
+    items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
+  };
+  const paymentFromBola = {
+    intent: 'RecordPayment',
+    customer: { kind: 'mention', mention: 'Bola' },
+    amount: 40_000,
+  };
+  it.each([
+    ['a payer labelled with a long dash', 'No, sold 3 caps at 50k not 40k. Ada — paid 40k cash'],
+    ['a payer labelled with a hyphen', 'No, sold 3 caps at 50k not 40k. Ada - paid 40k cash'],
+  ])('%s is another record', (_label, text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBola)).toBe(true);
+  });
+  it("the held customer labelled with a dash is the sale's own payment", () => {
+    expect(
+      correctionCarriesAnotherRecord(
+        'No, sold 3 caps at 50k not 40k. Bola - paid 40k cash',
+        capsToBola,
+      ),
+    ).toBe(false);
+  });
+  it('the held customer named with a number restates the order', () => {
+    expect(
+      correctionCarriesAnotherRecord('Sorry, Shop 3 ordered 3 caps at 50k', orderFromShop3, [
+        'Shop 3',
+      ]),
+    ).toBe(false);
+  });
+  it.each([
+    ['cleared', 'No, Bola cleared 50k not 40k'],
+    ['settled', 'No, Bola settled 50k not 40k'],
+  ])('a payment corrected with "%s" is one correction', (_verb, text) => {
+    expect(correctionCarriesAnotherRecord(text, paymentFromBola, ['Bola'])).toBe(false);
+  });
+  it('a balance over a long run of spaces is read in linear time', () => {
+    const text = `No, sold 3 caps at 50k not 40k. balance ${' '.repeat(32_000)}x, Bola paid 40k cash`;
+    const start = performance.now();
+    correctionCarriesAnotherRecord(text, capsToBola);
+    expect(performance.now() - start).toBeLessThan(200);
+  });
+});
