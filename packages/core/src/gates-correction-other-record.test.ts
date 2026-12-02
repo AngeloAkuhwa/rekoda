@@ -529,3 +529,31 @@ describe("a correction head in the waiting record's own words (OD-79)", () => {
     expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
   });
 });
+
+/* Codex on #449 at 69d4cec: the waiting expense's own description may stand between the verb and
+ * the corrected figure ("bought fuel for 6k" beside "fuel for generator"); a party or a purpose the
+ * draft does not hold may not. */
+describe("the waiting record's own description before the corrected figure (OD-79)", () => {
+  const fuel5k = { intent: 'RecordExpense', description: 'fuel for generator', amount: 5_000 };
+  const tenRedCaps = {
+    intent: 'RecordPurchase',
+    amount: 50_000,
+    quantity: 10,
+    productMention: 'red caps',
+  };
+  it.each([
+    ['the held description and "for"', fuel5k, 'No, bought fuel for 6k not 5k'],
+    ['the held description alone', fuel5k, 'No, paid fuel 6k not 5k'],
+    ['the held product words and "for"', tenRedCaps, 'No, bought red caps for 60k not 50k'],
+  ])('%s is no other record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
+  });
+  it.each([
+    ['a purpose the draft does not hold', fuel5k, 'No, bought diesel for 6k not 5k'],
+    ['a payee among the held words', fuel5k, 'No, paid Musa fuel for 6k not 5k'],
+    ['a party after the held words', fuel5k, 'No, bought fuel for Musa 6k not 5k'],
+    ['another product', tenRedCaps, 'No, bought blue caps for 60k not 50k'],
+  ])('%s is another record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
+  });
+});
