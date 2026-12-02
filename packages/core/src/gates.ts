@@ -1587,7 +1587,10 @@ function otherCustomer(words: readonly string[]): boolean {
 function payeeElsewhere(segment: string, ownPayment: RegExp | null): boolean {
   return (
     ownPayment === PAYMENT_VERB &&
-    /^\p{L}+\s+(?:him|her|them)(?![\p{L}\p{N}])/iu.test(segment.trim())
+    /* "Her" before a share is the payer's own ("She paid her balance"; Codex on #449 at 6b1e605). */
+    /^\p{L}+\s+(?:him|her|them)(?![\p{L}\p{N}])(?!\s+(?:(?:remaining|outstanding)\s+)?(?:rest|balance|remainder|remaining|outstanding|difference|debt)(?![\p{L}\p{N}]))/iu.test(
+      segment.trim(),
+    )
   );
 }
 
@@ -1842,9 +1845,11 @@ const STOCK_WORD = new RegExp(
   'iu',
 );
 
-/* A share of an amount with no figure ("the rest", "the balance", "in full", "half"). */
+/* A share of an amount with no figure ("the rest", "the balance", "in full", "half"), with a
+ * possessive ("her remaining balance", "his balance") or no article ("remaining balance") as well
+ * (Codex on #449 at 6b1e605; `credit-3` in the AI eval dataset). */
 const RELATIVE_AMOUNT =
-  /(?<![\p{L}\p{N}])(?:the\s+(?:rest|balance|remainder|remaining|outstanding|difference)|in\s+full|everything|half)(?![\p{L}\p{N}])/iu;
+  /(?<![\p{L}\p{N}])(?:(?:the|her|his|their|its|your|my|our)\s+(?:rest|balance|remainder|remaining|outstanding|difference)|(?:remaining|outstanding)\s+(?:balance|amount|debt)|in\s+full|everything|half)(?![\p{L}\p{N}])/iu;
 /** Whether the subject before a payment verb is a named payer other than the held customer, the
  * merchant or a pronoun. */
 function otherNamedPayer(before: string, party: readonly (readonly string[])[] | null): boolean {
@@ -2279,14 +2284,38 @@ function trailingNameCorrection(text: string): boolean {
 const FIELD_FIGURE =
   /^\s*(?:(?:no|sorry|and|then|so|ok|okay|also)[\s,]+)*(?:the\s+|its\s+|my\s+)?(?:(?:unit\s+|selling\s+)?price|amount|total|cost|quantity|qty|figure|sum)(?:\s+(?:is|was|should\s+be|=|of|to\s+be))?\s*:?\s*(?:₦|NGN|N)?\s*\d/iu;
 
+/* A field that completes a record already stated rather than correcting another ("total 150k"). */
+const TOTAL_FIGURE =
+  /^\s*(?:(?:and|then|so|ok|okay)[\s,]+)*(?:the\s+|its\s+|my\s+)?(?:total|amount|sum)(?![\p{L}\p{N}])/iu;
+
 /** Whether a clause after the first record verb corrects a figure alone, with no record verb of its
  * own ("Sorry, spent 40k on diesel. Price is 50k"; Codex on #449 at 30952eb): that is the
- * correction, so the record before it is another. */
-function trailingFigureCorrection(text: string): boolean {
+ * correction, so the record before it is another. `ownRecord`: the first record restates the waiting
+ * draft (its own verb and item word, opened by at most an apology), so a total or amount after it
+ * is that record's own ("Sorry, sold 3 caps at 50k, total 150k"; Codex on #449 at 6b1e605). */
+function trailingFigureCorrection(text: string, ownRecord = false): boolean {
   return text
     .split(/[;,!?\n]|[.](?!\d)|(?<![\p{L}\p{N}])(?:and|then)(?![\p{L}\p{N}])/iu)
     .slice(1)
-    .some((clause) => FIELD_FIGURE.test(clause) && recordSegments(clause).length === 0);
+    .some(
+      (clause) =>
+        FIELD_FIGURE.test(clause) &&
+        !(ownRecord && TOTAL_FIGURE.test(clause)) &&
+        recordSegments(clause).length === 0,
+    );
+}
+
+/** Whether a record segment restates the waiting draft: the draft's own verb, one of its item words,
+ * and at most an apology before it. */
+function restatesOwnRecord(
+  lead: string,
+  segment: { verb: string; text: string },
+  record: HeldRecord | null,
+): boolean {
+  if (!record?.ownVerb?.test(segment.verb) || !RESTATEMENT_OPENER.test(lead)) return false;
+  return (segment.text.toLowerCase().match(/\p{L}+/gu) ?? []).some((w) =>
+    itemWordHeld(w, record.words),
+  );
 }
 
 /** The text without the joiners that end it (spaces, ",", ";", ":", "&", "-", "and"), scanned from
@@ -2637,7 +2666,7 @@ export function correctionCarriesAnotherRecord(
       (/\d/u.test(withoutPartyNames(lead, record?.party).replace(PASSIVE_FIGURE, '')) ||
         NAME_CORRECTION.test(lead) ||
         trailingNameCorrection(text.slice(first.index)) ||
-        trailingFigureCorrection(text.slice(first.index)))
+        trailingFigureCorrection(text.slice(first.index), restatesOwnRecord(lead, first, record)))
         ? 1
         : 0;
     /* Its own payment may follow it ("No, price was 50k, Bola paid 40k cash"; Codex on #449 at
