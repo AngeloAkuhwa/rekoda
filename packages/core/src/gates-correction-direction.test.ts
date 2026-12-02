@@ -87,3 +87,18 @@ describe('an item participle with a payee and an amount (OD-79)', () => {
     );
   });
 });
+
+/* CodeRabbit on #449 at 72b6057: "supplies" is the noun in ordinary expense wording. */
+describe('"supplies" as a noun (OD-79)', () => {
+  const supplies5k = { intent: 'RecordExpense', description: 'office supplies', amount: 5_000 };
+  it('an expense correction naming supplies is no other record', () => {
+    expect(correctionCarriesAnotherRecord('No, office supplies were 6k not 5k', supplies5k)).toBe(
+      false,
+    );
+  });
+  it('a supplier supplying after a correction is another record', () => {
+    expect(
+      correctionCarriesAnotherRecord('No, 6k not 5k. Musa supplied 4 cartons', supplies5k),
+    ).toBe(true);
+  });
+});
