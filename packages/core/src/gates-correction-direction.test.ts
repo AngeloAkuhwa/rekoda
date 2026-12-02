@@ -102,3 +102,24 @@ describe('"supplies" as a noun (OD-79)', () => {
     ).toBe(true);
   });
 });
+
+/* Codex on #449 at 806223a: "transfer" after a figure is how a payment was made only when its clause
+ * gives no recipient and amount of its own, in either order. */
+describe('a transfer with its own recipient and amount (OD-79)', () => {
+  const fuel5k = { intent: 'RecordExpense', description: 'fuel for generator', amount: 5_000 };
+  it.each([
+    ['recipient before amount', 'Sorry, bought fuel for 6000 transfer to Ada 6000'],
+    ['recipient before amount, no "to"', 'Sorry, bought fuel for 6000 transfer Ada 6000'],
+    ['amount before recipient', 'Sorry, bought fuel for 6000 transfer 6000 to Ada'],
+  ])('%s is another record', (_label, text) => {
+    expect(correctionCarriesAnotherRecord(text, fuel5k)).toBe(true);
+  });
+  it.each([
+    ['a figure paid by transfer', 'Sorry, bought fuel for 6k transfer'],
+    ['paid by transfer, corrected', 'No, paid 6k by transfer not 5k'],
+    ['a transfer with a correcting figure', 'No, paid 6k transfer not 5k'],
+    ['a transfer to a payee with no amount', 'Sorry, bought fuel for 6000 transfer to Ada'],
+  ])('%s is no other record', (_label, text) => {
+    expect(correctionCarriesAnotherRecord(text, fuel5k)).toBe(false);
+  });
+});
