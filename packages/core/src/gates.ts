@@ -1487,12 +1487,16 @@ function paysForStatedRecord(
 ): boolean {
   /* Each run of space read as one, so `PAYMENT_ONLY`'s spaces are scanned once (Codex on #449 at
    * db2bc8a). */
+  /* Settling a figure is paying it ("Bola settled 40k"; Codex on #449 at 8fde975), in whichever
+   * direction the record's own payment goes. */
+  const settles = SETTLES.test(segment.verb);
   if (
-    !PAYMENT_VERB.test(segment.verb) ||
+    !(PAYMENT_VERB.test(segment.verb) || settles) ||
     !PAYMENT_ONLY.test(segment.text.trim().replace(/\s+/gu, ' '))
   )
     return false;
-  if (ownPayment && !ownPayment.test(segment.verb)) return false;
+  if (ownPayment && (settles ? ownPayment === NO_PAYMENT : !ownPayment.test(segment.verb)))
+    return false;
   if (payeeElsewhere(segment.text, ownPayment)) return false;
   /* A payment its own sentence calls separate or additional ("Separately, I paid 6k cash") is never
    * the record's own (Codex on #449 at 86ebafa). */
@@ -1847,9 +1851,10 @@ const STOCK_WORD = new RegExp(
 
 /* A share of an amount with no figure ("the rest", "the balance", "in full", "half"), with a
  * possessive ("her remaining balance", "his balance") or no article ("remaining balance") as well
- * (Codex on #449 at 6b1e605; `credit-3` in the AI eval dataset). */
+ * (Codex on #449 at 6b1e605; `credit-3` in the AI eval dataset), or bare right after a paying or
+ * settling verb ("Ada paid balance", "cleared off balance"; Codex on #449 at 8fde975). */
 const RELATIVE_AMOUNT =
-  /(?<![\p{L}\p{N}])(?:(?:the|her|his|their|its|your|my|our)\s+(?:rest|balance|remainder|remaining|outstanding|difference)|(?:remaining|outstanding)\s+(?:balance|amount|debt)|in\s+full|everything|half)(?![\p{L}\p{N}])/iu;
+  /(?<![\p{L}\p{N}])(?:(?:the|her|his|their|its|your|my|our)\s+(?:rest|balance|remainder|remaining|outstanding|difference)|(?:remaining|outstanding)\s+(?:balance|amount|debt)|in\s+full|everything|half|(?<=(?<![\p{L}\p{N}])(?:paid|pay|pays|paying|transferred|transfer|transfers|sent|send|sends|settled|settle|settles|settling|cleared|clear|clears|clearing)(?:\s+off)?\s+)(?:balance|remainder|difference))(?![\p{L}\p{N}])/iu;
 /** Whether the subject before a payment verb is a named payer other than the held customer, the
  * merchant or a pronoun. */
 function otherNamedPayer(before: string, party: readonly (readonly string[])[] | null): boolean {
