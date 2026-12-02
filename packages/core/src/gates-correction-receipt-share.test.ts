@@ -42,6 +42,13 @@ describe("a settling verb on a sale's own corrected payment (OD-79, Codex on #44
     ['the merchant paying', 'No, I paid 50k not 40k'],
     ['someone else settling', 'No, Ada settled 50k not 40k'],
     ['settled to someone else', 'No, Bola settled 50k to Ada not 40k'],
+    /* A settled head is the sale's one payment, as a paid head is (Codex on #449 at 637ad46). */
+    ['a payment after a settled head', 'No, Bola settled 50k not 40k. Bola paid 40k cash'],
+    ['a payment after a cleared head', 'No, Bola cleared 50k not 40k. She paid 40k'],
+    [
+      'a payment after a paid head (already caught)',
+      'No, Bola paid 50k not 40k. Bola paid 40k cash',
+    ],
   ])('%s is another record', (_label, text) => {
     expect(correctionCarriesAnotherRecord(text, capsToBola, ['Bola'])).toBe(true);
   });
