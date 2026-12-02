@@ -1414,7 +1414,7 @@ export function correctionHoldsOtherFigures(
 }
 
 /* A verb that states a record of its own: a sale, a payment, a purchase, an expense or an order. */
-const RECORD_VERBS = String.raw`(?:sold|sell|sells|selling|paid|pay|pays|bought|buy|buys|purchased|purchase|spent|spend|spends|ordered|order|orders|received|receive|collected|collect|charged|charge|invoiced|invoice|transferred|transfer|transfers|sent|send|sends|took|take|takes|gave|give|gives|got|get|gets|used|use|uses|refunded|refund|refunds|lent|lend|lends|borrowed|borrow|borrows|returned|return|returns|added|add|adds|removed|remove|removes|spending|paying|buying|settled|settles|cleared|supplied|restocked|restock|restocks)`;
+const RECORD_VERBS = String.raw`(?:sold|sell|sells|selling|paid|pay|pays|bought|buy|buys|purchased|purchase|spent|spend|spends|ordered|order|orders|received|receive|collected|collect|charged|charge|invoiced|invoice|transferred|transfer|transfers|sent|send|sends|took|take|takes|gave|give|gives|got|get|gets|used|use|uses|refunded|refund|refunds|lent|lend|lends|borrowed|borrow|borrows|returned|return|returns|added|add|adds|removed|remove|removes|spending|paying|buying|settled|settles|settle|cleared|clears|clear|supplied|restocked|restock|restocks)`;
 const RECORD_VERB_AT = new RegExp(
   String.raw`(?<![\p{L}\p{N}])${RECORD_VERBS}(?![\p{L}\p{N}])`,
   'giu',
@@ -1845,6 +1845,8 @@ function relativeWrongWay(
   if (ownPayment !== MONEY_OUT && ownPayment !== PAYMENT_VERB) return false;
   const words = before.trim().split(/\s+/u);
   while (words.length > 1 && SUBJECT_FILLER.test(words.at(-1) ?? '')) words.pop();
+  /* A payer labelled with a dash ("Customer \u2014 paid the rest"; Codex on #449 at ff81774). */
+  if (words.length > 1 && /^[-\u2013\u2014]+$/u.test(words.at(-1) ?? '')) words.pop();
   const token = (words.at(-1) ?? '').replace(/[^\p{L}]/gu, '').toLowerCase();
   const merchant = token === '' || token === 'i' || token === 'we' || HEAD_CONNECTOR.test(token);
   const toMerchant = /^\p{L}+\s+(?:me|us)(?![\p{L}\p{N}])/iu.test(segment.text.trim());
@@ -1931,6 +1933,9 @@ function recordsStated(
         payeeElsewhere(segment.text, ownPayment) ||
         relativePaidElsewhere(segment, ownPayment) ||
         relativeReceivedElsewhere(text.slice(0, segment.index), segment) ||
+        /* A record with no payment of its own takes no share either ("No, remove 4 caps from stock
+         * not 3. Customer paid the rest"; Codex on #449 at ff81774). */
+        ownPayment === NO_PAYMENT ||
         /* A share paid after the record's one payment is spoken for ("No, Bola paid 50k not 40k.
          * Bola paid the rest"; Codex on #449 at a2d59db). */
         payment.paid)
@@ -2424,9 +2429,28 @@ const WRITTEN_AMOUNT = new RegExp(
  * diesel"; Codex on #449 at 9c01621): voice transcripts carry them (`voice-2` in the AI eval set).
  * The figure stands for an amount only, never its value, so it is never one of the draft's own
  * figures and a record carrying it is counted (failing closed: asked about once). */
-function writtenAmountsAsFigures(text: string): string {
+/* The held customer's own name is never an amount, even in number words ("Four Seasons paid 50k";
+ * Codex on #449 at ff81774). */
+function writtenAmountsAsFigures(
+  text: string,
+  parties: readonly (readonly string[])[] | null | undefined = null,
+): string {
+  const names: [number, number][] = [];
+  for (const words of parties ?? []) {
+    const name = words.map((w) => w.replace(/[^\p{L}\p{N}_]/gu, '')).filter((w) => w !== '');
+    if (name.length === 0) continue;
+    const at = new RegExp(
+      String.raw`(?<![\p{L}\p{N}])${name.join(String.raw`\s+`)}(?![\p{L}\p{N}])`,
+      'giu',
+    );
+    for (const m of text.matchAll(at)) names.push([m.index, m.index + m[0].length]);
+  }
   return text.replace(WRITTEN_AMOUNT, (words, at: number) =>
-    NOT_AN_AMOUNT.test(text.slice(at + words.length)) || /^half$/iu.test(words) ? words : '1',
+    NOT_AN_AMOUNT.test(text.slice(at + words.length)) ||
+    /^half$/iu.test(words) ||
+    names.some(([from, to]) => at < to && at + words.length > from)
+      ? words
+      : '1',
   );
 }
 /* A time, a count of parts or "ago" after number words: no amount ("paid two days ago", "in two
@@ -2463,12 +2487,13 @@ export function correctionCarriesAnotherRecord(
   /* A message this long is no plain correction: asked about at once, so no reader below runs on
    * unbounded text (Codex on #449 at 8ece022; a WhatsApp text is at most 4,096 characters). */
   if (text.length > MAX_OTHER_RECORD_TEXT) return true;
+  const record = stored ? heldRecord(stored, customerNames) : null;
   text = writtenAmountsAsFigures(
     text.replace(/\s+/gu, (space) => (space.includes('\n') ? '\n' : ' ')),
+    record?.party,
   );
   /* A word that adds a record ("also sold 3 caps", "another 10") never restates the draft. */
   /* Its words always; its figures only where nothing says another record is added. */
-  const record = stored ? heldRecord(stored, customerNames) : null;
   const wordsOnly = record && { ...record, figures: null };
   const held = record && !ADDS_ANOTHER_RECORD.test(text) ? record : wordsOnly;
   const phrases = [...text.matchAll(CORRECTING_PHRASE)];
