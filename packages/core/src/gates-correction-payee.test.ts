@@ -135,11 +135,17 @@ describe('a payment called separate (OD-79)', () => {
   it.each([
     ['"Separately"', 'No, 6k not 5k. Separately, I paid 6k cash'],
     ['"also"', 'No, 6k not 5k, I also paid 6k cash'],
+    ['"Separately" on a line of its own', 'No, 6k not 5k\nSeparately\nI paid 6k cash'],
+    ['"Separately." as a sentence of its own', 'No, 6k not 5k. Separately. I paid 6k cash'],
+    ['"Also." as a sentence of its own', 'No, 6k not 5k. Also. Paid 6k cash'],
   ])('%s before the payment is another record', (_label, text) => {
     expect(correctionCarriesAnotherRecord(text, fuel5k)).toBe(true);
   });
-  it('the payment alone is no other record', () => {
-    expect(correctionCarriesAnotherRecord('No, 6k not 5k. I paid 6k cash', fuel5k)).toBe(false);
+  it.each([
+    ['the payment alone', 'No, 6k not 5k. I paid 6k cash'],
+    ['a sentence without a marker between', 'No, 6k not 5k. Sorry. I paid 6k cash'],
+  ])('%s is no other record', (_label, text) => {
+    expect(correctionCarriesAnotherRecord(text, fuel5k)).toBe(false);
   });
 });
 
