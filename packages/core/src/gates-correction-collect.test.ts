@@ -1,0 +1,50 @@
+/**
+ * A share paid to someone else, and collecting goods as a purchase's own wording, beside a correction
+ * (OD-79, OWN-102(2)). Codex on #449 at dcde349; the earlier relative-payment cases are in
+ * `gates-correction-subjects.test.ts`.
+ */
+import { describe, expect, it } from 'vitest';
+import { correctionCarriesAnotherRecord } from './gates.js';
+
+describe('a share paid to someone else and goods collected (OD-79)', () => {
+  const capsToBola = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Bola' },
+    items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
+    reportedPayment: 40_000,
+  };
+  const ankara = {
+    intent: 'RecordPurchase',
+    productMention: 'ankara',
+    quantity: 10,
+    amount: 50_000,
+  };
+  it.each([
+    [
+      'the held customer paying the rest to someone else',
+      capsToBola,
+      'No, sold 3 caps at 50k not 40k. Bola paid him the rest',
+    ],
+    [
+      'a pronoun paying the balance to someone else',
+      capsToBola,
+      'No, sold 3 caps at 50k not 40k. She paid them the balance',
+    ],
+    ['money collected beside a purchase', ankara, 'No, 60k not 50k. Collected 60k not 50k'],
+    ['other goods collected beside a purchase', ankara, 'No, collected 10 lace for 60k not 50k'],
+  ])('%s is another record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
+  });
+  it.each([
+    [
+      'the held customer paying the rest to the merchant',
+      capsToBola,
+      'No, sold 3 caps at 50k not 40k. Bola paid me the rest',
+    ],
+    ['the held goods collected', ankara, 'No, collected 10 ankara for 60k not 50k'],
+    ['the held goods bought', ankara, 'No, bought 10 ankara for 60k not 50k'],
+    ['the held goods collected, restated', ankara, 'Sorry, collected 10 ankara for 60k'],
+  ])('%s is one correction', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
+  });
+});
