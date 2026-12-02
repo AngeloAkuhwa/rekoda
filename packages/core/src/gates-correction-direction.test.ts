@@ -422,3 +422,15 @@ describe('review of #449 at e6eb961 (OD-79)', () => {
     expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
   });
 });
+
+/* Independent review of #449 at fc6b7c9: a correcting phrase over a long run of spaces. */
+describe('a correcting phrase over a long run of spaces (OD-79)', () => {
+  const fuel5k = { intent: 'RecordExpense', description: 'fuel for generator', amount: 5_000 };
+  it('is read in linear time', () => {
+    const start = performance.now();
+    correctionCarriesAnotherRecord(`No, 6k transfer not${' '.repeat(4070)}x`, fuel5k);
+    correctionCarriesAnotherRecord(`6k paid not${' '.repeat(4080)}x`, fuel5k);
+    correctionCarriesAnotherRecord(`No, 6k transfer not${' '.repeat(16000)}x`, fuel5k);
+    expect(performance.now() - start).toBeLessThan(100);
+  });
+});
