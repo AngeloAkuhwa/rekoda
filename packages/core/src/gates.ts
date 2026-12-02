@@ -1544,6 +1544,14 @@ function recordSegments(text: string): { verb: string; text: string; index: numb
         ) &&
         /^paid(?:\s+(?:in\s+full|fully|yet))?\s*(?:[,.;!]|$)/iu.test(text.slice(m.index))
       ) &&
+      /* "Delivery charge" names the sale's own fee, the noun, never a charge of its own (Codex on
+       * #449 at 995b13d). */
+      !(
+        /^charges?$/iu.test(m[0]) &&
+        /(?<![\p{L}\p{N}])(?:delivery|shipping|transport|logistics)\s+$/iu.test(
+          text.slice(0, m.index),
+        )
+      ) &&
       /* "For the order" is what a payment was for, the noun, never an order verb (Codex on #449 at
        * 3b30f3a), unless figures follow it before the next verb ("waiting for the order 5 caps at
        * 50k"; independent review of #449 at a8932dc). */
@@ -1900,8 +1908,13 @@ export function correctionCarriesAnotherRecord(
   /* Its payer belongs to that payment's head, not to the restated record ("Sorry, bought 10 ankara
    * for 50k, I paid 50k not 40k"; Codex on #449 at 7930836): the merchant on money going out, the
    * customer on money coming in. Any other payer is left on the record, which then restates nothing. */
-  if (paymentHead)
-    opening = opening.replace(held?.paymentVerb === MONEY_OUT ? PAYER_OUT : PAYER_IN, '');
+  /* The merchant also receives or collects a sale's payment ("I received 50k not 40k"; Codex on #449
+   * at 995b13d). */
+  if (paymentHead && last)
+    opening = opening.replace(
+      held?.paymentVerb === MONEY_OUT || MERCHANT_RECEIVES.test(last.verb) ? PAYER_OUT : PAYER_IN,
+      '',
+    );
   const restated = paymentHead && held?.figures ? restatesDraft(opening, held) : false;
   return (
     (!restated && recordsStated(opening, false, ownPayment) > 0) ||
