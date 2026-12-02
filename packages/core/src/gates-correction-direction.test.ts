@@ -111,6 +111,13 @@ describe('a transfer with its own recipient and amount (OD-79)', () => {
     ['recipient before amount', 'Sorry, bought fuel for 6000 transfer to Ada 6000'],
     ['recipient before amount, no "to"', 'Sorry, bought fuel for 6000 transfer Ada 6000'],
     ['amount before recipient', 'Sorry, bought fuel for 6000 transfer 6000 to Ada'],
+    ['a comma before the amount', 'Sorry, bought fuel for 6000 transfer to Ada, 6000'],
+    ['a colon before the amount', 'Sorry, bought fuel for 6000 transfer to Ada: 6000'],
+    ['a dash before the amount', 'Sorry, bought fuel for 6000 transfer to Ada - 6000'],
+    ['a possessive recipient', "Sorry, bought fuel for 6000 transfer to Ada's account 6000"],
+    ['a hyphenated recipient', 'Sorry, bought fuel for 6000 transfer to Chukwuemeka-Obi 6000'],
+    ['a four-word recipient', 'Sorry, bought fuel for 6000 transfer to Ada Obi Musa Bello 6000'],
+    ['the amount on the next line', 'Sorry, bought fuel for 6000 transfer to Ada\n6000'],
   ])('%s is another record', (_label, text) => {
     expect(correctionCarriesAnotherRecord(text, fuel5k)).toBe(true);
   });
