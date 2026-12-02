@@ -63,3 +63,46 @@ describe('labelled receivers, customer changes and amounts in words (OD-79)', ()
     expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
   });
 });
+
+describe('payer names with digits, a buying customer and long whitespace (OD-79, Codex on #449 at db2bc8a)', () => {
+  const capsToBola = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Bola' },
+    items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
+    reportedPayment: 40_000,
+  };
+  const capsToBolaUnpaid = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Bola' },
+    items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
+  };
+  const fuel5k = { intent: 'RecordExpense', description: 'fuel for generator', amount: 5_000 };
+  it.each([
+    ['a payer named with a number', 'No, sold 3 caps at 50k not 40k. Shop 3 paid 40k cash'],
+    ['a payer whose name holds a digit', 'No, sold 3 caps at 50k not 40k. Ada3 paid 40k cash'],
+    ['the merchant buying beside a sale', 'No, I bought 3 caps at 50k not 40k'],
+    ['another buyer beside a sale', 'No, Ada bought 3 caps at 50k not 40k'],
+  ])('%s is another record', (_label, text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBola)).toBe(true);
+  });
+  it.each([
+    ['the held customer buying', 'No, Bola bought 3 caps at 50k not 40k'],
+    ['the sale restated', 'No, sold 3 caps at 50k not 40k'],
+  ])('%s is one correction', (_label, text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBolaUnpaid)).toBe(false);
+  });
+  it("the sale's own payment after its figure is one correction", () => {
+    expect(
+      correctionCarriesAnotherRecord(
+        'No, sold 3 caps at 50k not 40k, for 150k, paid 40k cash',
+        capsToBola,
+      ),
+    ).toBe(false);
+  });
+  it('a payment over a long run of spaces is read in linear time', () => {
+    const text = `No, 6k not 5k. Paid ${' '.repeat(32_000)}6k for diesel`;
+    const start = performance.now();
+    expect(correctionCarriesAnotherRecord(text, fuel5k)).toBe(true);
+    expect(performance.now() - start).toBeLessThan(200);
+  });
+});
