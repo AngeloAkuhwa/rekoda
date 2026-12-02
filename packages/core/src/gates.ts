@@ -1460,6 +1460,9 @@ function paysForStatedRecord(
   if (!PAYMENT_VERB.test(segment.verb) || !PAYMENT_ONLY.test(segment.text.trim())) return false;
   if (ownPayment && !ownPayment.test(segment.verb)) return false;
   if (payeeElsewhere(segment.text, ownPayment)) return false;
+  /* A payment its own sentence calls separate or additional ("Separately, I paid 6k cash") is never
+   * the record's own (Codex on #449 at 86ebafa). */
+  if (ADDS_ANOTHER_RECORD.test(before.split(RECORD_SENTENCE_BREAK).at(-1) ?? '')) return false;
   if (ownPayment === MONEY_OUT && /^\p{L}+\s+(?:me|us)(?![\p{L}\p{N}])/iu.test(segment.text.trim()))
     return false;
   /* A payment after the balance an earlier payment left is a payment of its own ("paid 50k, balance
