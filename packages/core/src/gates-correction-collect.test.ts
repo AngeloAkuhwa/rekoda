@@ -13,6 +13,7 @@ describe('a share paid to someone else and goods collected (OD-79)', () => {
     items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
     reportedPayment: 40_000,
   };
+  const fuel5k = { intent: 'RecordExpense', description: 'fuel for generator', amount: 5_000 };
   const ankara = {
     intent: 'RecordPurchase',
     productMention: 'ankara',
@@ -45,6 +46,22 @@ describe('a share paid to someone else and goods collected (OD-79)', () => {
       capsToBola,
       'No, sold 3 caps at 50k not 40k. Bola paid Ada the rest',
     ],
+    [
+      'another payer clearing the balance',
+      capsToBola,
+      'No, sold 3 caps at 50k not 40k. Ada cleared the balance',
+    ],
+    [
+      'another payer settling the rest',
+      capsToBola,
+      'No, sold 3 caps at 50k not 40k. Ada settled the rest',
+    ],
+    [
+      'a separate verbless expense after a restated one',
+      fuel5k,
+      'Sorry, bought fuel for 6k. Separately, fuel 6k cash',
+    ],
+    ['a separate expense after a plain figure', fuel5k, 'No, it was 6k. Also, diesel 6k'],
     ['money collected beside a purchase', ankara, 'No, 60k not 50k. Collected 60k not 50k'],
     ['other goods collected beside a purchase', ankara, 'No, collected 10 lace for 60k not 50k'],
   ])('%s is another record', (_label, stored, text) => {
@@ -71,6 +88,12 @@ describe('a share paid to someone else and goods collected (OD-79)', () => {
       capsToBola,
       'No, sold 3 caps at 50k not 40k. Bola paid the rest by transfer',
     ],
+    [
+      'the held customer clearing the balance',
+      capsToBola,
+      'No, sold 3 caps at 50k not 40k. Bola cleared the balance',
+    ],
+    ['the restated expense alone', fuel5k, 'Sorry, bought fuel for 6k'],
     ['the held goods collected', ankara, 'No, collected 10 ankara for 60k not 50k'],
     ['the held goods bought', ankara, 'No, bought 10 ankara for 60k not 50k'],
     ['the held goods collected, restated', ankara, 'Sorry, collected 10 ankara for 60k'],
