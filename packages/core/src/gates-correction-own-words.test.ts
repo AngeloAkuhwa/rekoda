@@ -304,3 +304,37 @@ describe("an auxiliary before the waiting record's corrected payment (OD-79)", (
     expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
   });
 });
+
+/* Codex on #449 at 995b13d: the merchant may receive a sale's corrected payment ("I received 50k not
+ * 40k"), and "delivery charge" names the sale's own fee, not a charge of its own. */
+describe("the merchant's receipt and the sale's delivery charge (OD-79)", () => {
+  const wigsPaid40k = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Bola' },
+    items: [{ name: 'wigs', quantity: 3, unitPrice: 30_000 }],
+    amountPaid: 40_000,
+  };
+  const capsDelivery = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Bola' },
+    items: [{ name: 'caps', quantity: 3, unitPrice: 50_000 }],
+    deliveryFee: 5_000,
+  };
+  it.each([
+    ['"I received"', wigsPaid40k, 'Sorry, sold 3 wigs at 30k to Bola, I received 50k not 40k'],
+    [
+      '"we have collected"',
+      wigsPaid40k,
+      'Sorry, sold 3 wigs at 30k to Bola, we have collected 50k not 40k',
+    ],
+    ['the delivery charge', capsDelivery, 'Sorry, sold 4 caps at 50k to Bola, delivery charge 5k'],
+  ])('%s is no other record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
+  });
+  it.each([
+    ['"Ada received"', wigsPaid40k, 'Sorry, sold 3 wigs at 30k to Bola, Ada received 50k not 40k'],
+    ['a charge of its own', capsDelivery, 'Sorry, sold 4 caps at 50k to Bola, charged Ada 5k'],
+  ])('%s is another record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
+  });
+});
