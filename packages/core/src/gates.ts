@@ -1461,13 +1461,23 @@ function paysForStatedRecord(
   /* A payment after the balance an earlier payment left is a payment of its own ("paid 50k, balance
    * 40k, paid 40k"; independent review of #449 at d1734bc). */
   if (BALANCE_BEFORE.test(before)) return false;
-  /* The merchant receives or collects; only a payer may be someone else ("Bola paid 90k"). */
-  if (MERCHANT_RECEIVES.test(segment.verb)) return true;
   /* An auxiliary or "already" before the verb is not the payer ("she has paid 50k"; Codex on #449
    * at 6724386). */
   const words = before.trim().split(/\s+/u);
   while (words.length > 1 && PAYMENT_AUXILIARY.test(words.at(-1) ?? '')) words.pop();
   const token = (words.at(-1) ?? '').replace(/[^\p{L}\p{N}]/gu, '');
+  /* The merchant receives or collects: with no subject of its own ("to Bola, received 50k") or as
+   * "I" or "we". Anyone else receiving ("to Bola, Ada received 50k") is another record (Codex on #449
+   * at 9100718). */
+  if (MERCHANT_RECEIVES.test(segment.verb)) {
+    const last = words.at(-1) ?? '';
+    return (
+      token === '' ||
+      /[^\p{L}\p{N}]$/u.test(last) ||
+      /\d/u.test(token) ||
+      /^(?:i|we|and|then|so|ok|okay)$/iu.test(token)
+    );
+  }
   if (/\d/u.test(token) || SAME_PAYER.test(token)) return true;
   /* The record's own party named again as the payer ("sold 3 caps to Bola, Bola paid 50k"; Codex
    * on #449 at e307508). */
@@ -1650,6 +1660,8 @@ interface HeldRecord {
   readonly ownVerb: RegExp | null;
   /* The payment verbs its own payment may use. */
   readonly paymentVerb: RegExp | null;
+  /* The words of the customer it names, if any ("Bola"). */
+  readonly party: ReadonlySet<string>;
 }
 
 /** The words naming what a draft records: its items' names and a purchase's product. */
@@ -1668,8 +1680,16 @@ function heldRecord(command: Record<string, unknown>): HeldRecord {
   for (const name of names) {
     for (const w of name.toLowerCase().match(/\p{L}+/gu) ?? []) words.add(w);
   }
+  const party = new Set<string>();
+  const customer = command['customer'];
+  const mention =
+    customer && typeof customer === 'object' ? (customer as { mention?: unknown }).mention : null;
+  if (typeof mention === 'string') {
+    for (const w of mention.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? []) party.add(w);
+  }
   const kind = draftKind(command);
   return {
+    party,
     figures: draftFigures(command),
     words,
     ownVerb: kind ? (OWN_VERBS[kind] ?? null) : null,
@@ -1790,7 +1810,21 @@ function restatesDraft(text: string, held: HeldRecord): boolean {
       const gap = HELD_FIGURE_GAP.exec(body.slice(end, figures[i + 1]!.index));
       if (!gap || !itemWordsHeld(gap[1], held.words)) return false;
     } else {
-      const after = body.slice(end).trim();
+      let after = body.slice(end).trim();
+      /* The draft's own customer named again ("sold 3 wigs at 30k to Bola, she paid 50k not 40k";
+       * Codex on #449 at 9100718); any other name is another record's party. */
+      const party = /^(.*?)\s*(?<![\p{L}\p{N}])to\s+([\p{L}\p{N}_]+(?:\s+[\p{L}\p{N}_]+)?)$/iu.exec(
+        after,
+      );
+      if (
+        party &&
+        held.party.size > 0 &&
+        party[2]!
+          .toLowerCase()
+          .split(/\s+/u)
+          .every((w) => held.party.has(w))
+      )
+        after = party[1]!.trim();
       if (
         after !== '' &&
         after.toLowerCase() !== 'naira' &&
