@@ -77,3 +77,29 @@ describe('a labelled payer, settling verbs, a number-word name and no own paymen
     expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
   });
 });
+
+/* Codex on #449 at ce02569: only the merchant receives, whatever the held customer's name holds. */
+describe('a receipt by a held customer named with a digit (OD-79)', () => {
+  const sale = (mention: string) => ({
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention },
+    items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
+    reportedPayment: 40_000,
+  });
+  it.each(['Shop 3', 'Ada3', 'Bola'])('%s receiving money is another record', (name) => {
+    expect(
+      correctionCarriesAnotherRecord(
+        `No, sold 3 caps at 50k not 40k. ${name} received 50k not 40k`,
+        sale(name),
+      ),
+    ).toBe(true);
+  });
+  it.each(['Shop 3', 'Ada3'])("%s paying is the sale's own payment", (name) => {
+    expect(
+      correctionCarriesAnotherRecord(
+        `No, sold 3 caps at 50k not 40k. ${name} paid 50k not 40k`,
+        sale(name),
+      ),
+    ).toBe(false);
+  });
+});
