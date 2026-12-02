@@ -1627,7 +1627,9 @@ function recordSegments(text: string): { verb: string; text: string; index: numb
        * bags"), never another record (Codex on #449 at e307508). On the same line only: a verb that
        * opens a new line after a figure is a record (CodeRabbit on #449 at dcaab48). */
       !(
-        /ed$/iu.test(m[0]) &&
+        /* Only a participle that describes an item ("used", "returned"); "refunded Ada 5000" after a
+         * figure is a record (CodeRabbit on #449 at 7441d0d). */
+        ITEM_PARTICIPLE.test(m[0]) &&
         /(?<![\d.,])\d+[^\S\n]+$/u.test(text.slice(0, m.index)) &&
         /* With its own amount or recipient ("for 6000 refunded 6000 to Ada") it is a record (Codex
          * on #449 at 46023f2). */
@@ -1676,6 +1678,9 @@ function recordSegments(text: string): { verb: string; text: string; index: numb
  * "3k were paid", "6k was separately spent"; Codex on #449 at 1acad12). */
 const PASSIVE_FIGURE =
   /\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?\s+(?:was|were|is|are|been|has\s+been|have\s+been|had\s+been|got)(?:\s+\p{L}+){0,2}\s+$/iu;
+
+/* Participles that describe an item after a bare count ("3 used phones", "4 returned bags"). */
+const ITEM_PARTICIPLE = /^(?:used|returned)$/iu;
 
 /* Where an addition or removal of stock goes. */
 const STOCK_PLACES = ['stock', 'inventory', 'store', 'shelf', 'warehouse'] as const;
