@@ -1778,9 +1778,12 @@ function opensNextCorrection(segment: string, held: HeldRecord | null): boolean 
   return HELD_WORDS.test(after) && itemWordsHeld(after, held.words);
 }
 
-/* The payer that may stand at the end of a restated record, before its corrected payment's verb. */
-const PAYER_OUT = /(?<![\p{L}\p{N}])(?:i|we)\s*$/iu;
-const PAYER_IN = /(?<![\p{L}\p{N}])(?:she|he|they)\s*$/iu;
+/* The payer, with any auxiliary ("I have", "she has"; Codex on #449 at 35f24f9), that may stand at
+ * the end of a restated record, before its corrected payment's verb. */
+const PAYER_OUT =
+  /(?<![\p{L}\p{N}])(?:(?:i|we)(?:\s+(?:have|had|already|just))*|already|just)\s*$/iu;
+const PAYER_IN =
+  /(?<![\p{L}\p{N}])(?:(?:she|he|they)(?:\s+(?:has|have|had|already|just))*|already|just)\s*$/iu;
 
 /* What may open a message before a restated record: an apology or a "no", nothing else. */
 const RESTATEMENT_OPENER =
