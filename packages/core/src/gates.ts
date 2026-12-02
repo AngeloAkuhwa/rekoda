@@ -1758,6 +1758,10 @@ function opensNextCorrection(segment: string, held: HeldRecord | null): boolean 
   return HELD_WORDS.test(after) && itemWordsHeld(after, held.words);
 }
 
+/* The payer that may stand at the end of a restated record, before its corrected payment's verb. */
+const PAYER_OUT = /(?<![\p{L}\p{N}])(?:i|we)\s*$/iu;
+const PAYER_IN = /(?<![\p{L}\p{N}])(?:she|he|they)\s*$/iu;
+
 /* What may open a message before a restated record: an apology or a "no", nothing else. */
 const RESTATEMENT_OPENER =
   /^[\s,.;:!-]*(?:(?:no+|nope|nah|sorry|correction|oh|ok|okay)[\s,.;:!-]*)?(?:(?:i|we)\s+)?$/iu;
@@ -1856,6 +1860,11 @@ export function correctionCarriesAnotherRecord(
   }
   /* The waiting record restated whole in the sentence its payment is corrected in ("Sorry, bought
    * 10 ankara for 50k, paid 50k not 40k"; Codex on #449 at 4185f07) is that record, not another. */
+  /* Its payer belongs to that payment's head, not to the restated record ("Sorry, bought 10 ankara
+   * for 50k, I paid 50k not 40k"; Codex on #449 at 7930836): the merchant on money going out, the
+   * customer on money coming in. Any other payer is left on the record, which then restates nothing. */
+  if (paymentHead)
+    opening = opening.replace(held?.paymentVerb === MONEY_OUT ? PAYER_OUT : PAYER_IN, '');
   const restated = paymentHead && held?.figures ? restatesDraft(opening, held) : false;
   return (
     (!restated && recordsStated(opening, false, ownPayment) > 0) ||
