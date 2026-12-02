@@ -127,3 +127,18 @@ describe('a payment beside a stock adjustment (OD-79)', () => {
     expect(correctionCarriesAnotherRecord('No, fuel was 6k. Paid 6k cash', fuel5k)).toBe(false);
   });
 });
+
+/* Codex on #449 at 86ebafa: a payment the message calls separate or additional is never the corrected
+ * record's own. */
+describe('a payment called separate (OD-79)', () => {
+  const fuel5k = { intent: 'RecordExpense', description: 'fuel for generator', amount: 5_000 };
+  it.each([
+    ['"Separately"', 'No, 6k not 5k. Separately, I paid 6k cash'],
+    ['"also"', 'No, 6k not 5k, I also paid 6k cash'],
+  ])('%s before the payment is another record', (_label, text) => {
+    expect(correctionCarriesAnotherRecord(text, fuel5k)).toBe(true);
+  });
+  it('the payment alone is no other record', () => {
+    expect(correctionCarriesAnotherRecord('No, 6k not 5k. I paid 6k cash', fuel5k)).toBe(false);
+  });
+});
