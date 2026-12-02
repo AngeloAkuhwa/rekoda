@@ -54,3 +54,20 @@ describe('verbs outside the core list (OD-79)', () => {
     expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
   });
 });
+
+/* CodeRabbit on #449 at 7441d0d: only a participle that describes an item ("3 used phones") is read
+ * as part of the item after a bare count; a refund to a named person after a figure is a record. */
+describe('a participle after a bare count (OD-79)', () => {
+  const fuel5k = { intent: 'RecordExpense', description: 'fuel for generator', amount: 5_000 };
+  it('a refund to a named payee after a figure is another record', () => {
+    expect(
+      correctionCarriesAnotherRecord('Sorry, bought fuel for 6000 refunded Ada 5000', fuel5k),
+    ).toBe(true);
+  });
+  it.each([
+    ['"used"', 'Sorry, bought 3 used drums for 6k'],
+    ['"returned"', 'Sorry, bought 3 returned drums for 6k'],
+  ])('a %s item description is no other record', (_label, text) => {
+    expect(correctionCarriesAnotherRecord(text, fuel5k)).toBe(false);
+  });
+});
