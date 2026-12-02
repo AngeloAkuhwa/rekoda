@@ -1917,8 +1917,27 @@ function relativePaidElsewhere(
 function relativeReceivedElsewhere(
   before: string,
   segment: { verb: string; text: string },
+  party: readonly (readonly string[])[] | null = null,
 ): boolean {
   if (!MERCHANT_RECEIVES.test(segment.verb)) return false;
+  /* Received "from" someone other than the held customer ("I received the rest from Ada"; Codex on
+   * #449 at 30952eb). */
+  for (const from of segment.text.matchAll(/(?<![\p{L}\p{N}])from\s+/giu)) {
+    const source =
+      (
+        segment.text
+          .slice(from.index + from[0].length)
+          .split(
+            /[,.;:!?\n]|(?<![\p{L}\p{N}])(?:and|then|so|by|in|via|with|through|as|for|on|today|yesterday)(?![\p{L}\p{N}])/iu,
+          )[0] ?? ''
+      )
+        .toLowerCase()
+        .match(/[\p{L}\p{N}_]+/gu) ?? [];
+    const named = source.filter((w) => !/^(?:the|our|my)$/u.test(w));
+    if (named.length === 0) continue;
+    if (named.length === 1 && /^(?:her|him|them|customer|buyer|client)$/u.test(named[0]!)) continue;
+    if (!isParty(named, party)) return true;
+  }
   const words = before.trim().split(/\s+/u);
   while (words.length > 1 && SUBJECT_FILLER.test(words.at(-1) ?? '')) words.pop();
   /* A receiver labelled with a dash ("Bola \u2014 received the balance"; Codex on #449 at 6761911). */
@@ -1960,7 +1979,11 @@ function recordsStated(
         /* Or paid to someone else ("Bola paid him the rest"; Codex on #449 at dcde349). */
         payeeElsewhere(segment.text, ownPayment) ||
         relativePaidElsewhere(segment, ownPayment) ||
-        relativeReceivedElsewhere(text.slice(0, segment.index), segment) ||
+        relativeReceivedElsewhere(
+          text.slice(0, segment.index),
+          segment,
+          denied?.party ?? payment.party ?? null,
+        ) ||
         /* Or paid for a purpose of its own, or marked as another ("I paid the rest for diesel as
          * well"; Codex on #449 at 8510f8e), as a payment with a figure is. */
         OWN_PURPOSE.test(segment.text) ||
@@ -2066,8 +2089,25 @@ function deniesDraft(
   segment: { verb: string; text: string },
   held: HeldRecord,
 ): boolean {
-  if (!held.figures || !held.ownVerb?.test(segment.verb) || !NEGATED_VERB.test(before))
-    return false;
+  if (!held.figures || !NEGATED_VERB.test(before)) return false;
+  if (!held.ownVerb) {
+    /* A waiting payment has no verb of its own: its payment verb, denied by its own payer or with no
+     * payer named ("No, Bola didn't pay 40k, she paid 50k"; Codex on #449 at 30952eb). */
+    if (!held.paymentVerb?.test(segment.verb)) return false;
+    const subject = before.replace(NEGATED_VERB, '');
+    const words = subject.trim().split(/\s+/u);
+    const token = (words.at(-1) ?? '').replace(/[^\p{L}\p{N}]/gu, '');
+    const merchantReceives = MERCHANT_RECEIVES.test(segment.verb);
+    const payerOk =
+      token === '' ||
+      /[^\p{L}\p{N}]$/u.test(words.at(-1) ?? '') ||
+      HEAD_CONNECTOR.test(token) ||
+      (merchantReceives
+        ? /^(?:i|we)$/iu.test(token)
+        : /^(?:she|he|they|customer)$/iu.test(token) ||
+          isParty(payerSpan(subject).words, held.party));
+    if (!payerOk || otherCustomer(words)) return false;
+  } else if (!held.ownVerb.test(segment.verb)) return false;
   const figures = [...segment.text.matchAll(ANY_FIGURE)];
   return figures.length > 0 && figures.every((f) => figureHeld(f[1]!.trim(), held.figures!));
 }
@@ -2232,6 +2272,21 @@ function trailingNameCorrection(text: string): boolean {
   return text
     .split(/[.;,!?\n]|(?<![\p{L}\p{N}])(?:and|then)(?![\p{L}\p{N}])/iu)
     .some((clause) => NAME_CORRECTION.test(clause) && recordSegments(clause).length === 0);
+}
+
+/* A clause that corrects a figure of the draft by naming its field ("Price is 50k", "the amount was
+ * 60k", "quantity 4"). */
+const FIELD_FIGURE =
+  /^\s*(?:(?:no|sorry|and|then|so|ok|okay|also)[\s,]+)*(?:the\s+|its\s+|my\s+)?(?:(?:unit\s+|selling\s+)?price|amount|total|cost|quantity|qty|figure|sum)(?:\s+(?:is|was|should\s+be|=|of|to\s+be))?\s*:?\s*(?:₦|NGN|N)?\s*\d/iu;
+
+/** Whether a clause after the first record verb corrects a figure alone, with no record verb of its
+ * own ("Sorry, spent 40k on diesel. Price is 50k"; Codex on #449 at 30952eb): that is the
+ * correction, so the record before it is another. */
+function trailingFigureCorrection(text: string): boolean {
+  return text
+    .split(/[;,!?\n]|[.](?!\d)|(?<![\p{L}\p{N}])(?:and|then)(?![\p{L}\p{N}])/iu)
+    .slice(1)
+    .some((clause) => FIELD_FIGURE.test(clause) && recordSegments(clause).length === 0);
 }
 
 /** The text without the joiners that end it (spaces, ",", ";", ":", "&", "-", "and"), scanned from
@@ -2438,6 +2493,9 @@ function headSubject(before: string, held: HeldRecord | null, verb: string): boo
     /^(?:customer|client|buyer)$/iu.test((words.at(-2) ?? '').replace(/[^\p{L}]/gu, ''))
   )
     return false;
+  /* "A different customer paid 50k not 40k" is not the held customer's head (Codex on #449 at
+   * 30952eb). */
+  if (otherCustomer(words)) return false;
   /* A payer named with a digit ("Shop 3 paid 50k not 40k") is a payer of their own (Codex on #449 at
    * db2bc8a). */
   if (token === '' || /[^\p{L}\p{N}]$/u.test(last) || figureBeforeVerb(words)) return true;
@@ -2578,7 +2636,8 @@ export function correctionCarriesAnotherRecord(
       first &&
       (/\d/u.test(withoutPartyNames(lead, record?.party).replace(PASSIVE_FIGURE, '')) ||
         NAME_CORRECTION.test(lead) ||
-        trailingNameCorrection(text.slice(first.index)))
+        trailingNameCorrection(text.slice(first.index)) ||
+        trailingFigureCorrection(text.slice(first.index)))
         ? 1
         : 0;
     /* Its own payment may follow it ("No, price was 50k, Bola paid 40k cash"; Codex on #449 at
