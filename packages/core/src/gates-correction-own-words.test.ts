@@ -101,14 +101,14 @@ describe("the waiting record's own lines, verbs and wording (OD-79)", () => {
     intent: 'RecordSale',
     customer: { kind: 'mention', mention: 'Bola' },
     items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
-    amountPaid: 40_000,
+    reportedPayment: 40_000,
   };
   const ankaraPaid40k = {
     intent: 'RecordPurchase',
     amount: 50_000,
     quantity: 10,
     productMention: 'ankara',
-    amountPaid: 40_000,
+    reportedPayment: 40_000,
   };
   it.each([
     [
@@ -158,13 +158,13 @@ describe("the payer before the waiting record's corrected payment (OD-79)", () =
     amount: 50_000,
     quantity: 10,
     productMention: 'ankara',
-    amountPaid: 40_000,
+    reportedPayment: 40_000,
   };
   const wigsPaid40k = {
     intent: 'RecordSale',
     customer: { kind: 'mention', mention: 'Bola' },
     items: [{ name: 'wigs', quantity: 3, unitPrice: 30_000 }],
-    amountPaid: 40_000,
+    reportedPayment: 40_000,
   };
   it.each([
     [
@@ -213,13 +213,13 @@ describe("the held customer and a receipt's recipient (OD-79)", () => {
     intent: 'RecordSale',
     customer: { kind: 'mention', mention: 'Bola' },
     items: [{ name: 'wigs', quantity: 3, unitPrice: 30_000 }],
-    amountPaid: 40_000,
+    reportedPayment: 40_000,
   };
   const capsPaid50k = {
     intent: 'RecordSale',
     customer: { kind: 'mention', mention: 'Bola' },
     items: [{ name: 'caps', quantity: 2, unitPrice: 50_000 }],
-    amountPaid: 50_000,
+    reportedPayment: 50_000,
   };
   it.each([
     [
@@ -274,13 +274,13 @@ describe("an auxiliary before the waiting record's corrected payment (OD-79)", (
     amount: 50_000,
     quantity: 10,
     productMention: 'ankara',
-    amountPaid: 40_000,
+    reportedPayment: 40_000,
   };
   const wigsPaid40k = {
     intent: 'RecordSale',
     customer: { kind: 'mention', mention: 'Bola' },
     items: [{ name: 'wigs', quantity: 3, unitPrice: 30_000 }],
-    amountPaid: 40_000,
+    reportedPayment: 40_000,
   };
   it.each([
     ['"I have"', ankaraPaid40k, 'Sorry, bought 10 ankara for 50k, I have paid 50k not 40k'],
@@ -312,7 +312,7 @@ describe("the merchant's receipt and the sale's delivery charge (OD-79)", () => 
     intent: 'RecordSale',
     customer: { kind: 'mention', mention: 'Bola' },
     items: [{ name: 'wigs', quantity: 3, unitPrice: 30_000 }],
-    amountPaid: 40_000,
+    reportedPayment: 40_000,
   };
   const capsDelivery = {
     intent: 'RecordSale',
@@ -346,7 +346,7 @@ describe('the held customer paying and a denial before a correction (OD-79)', ()
     intent: 'RecordSale',
     customer: { kind: 'mention', mention: 'Bola' },
     items: [{ name: 'wigs', quantity: 3, unitPrice: 30_000 }],
-    amountPaid: 40_000,
+    reportedPayment: 40_000,
   };
   const tenAnkara = {
     intent: 'RecordPurchase',
@@ -405,7 +405,7 @@ describe('a new line, a second payment and another subject (OD-79)', () => {
     intent: 'RecordSale',
     customer: { kind: 'mention', mention: 'Bola' },
     items: [{ name: 'wigs', quantity: 3, unitPrice: 30_000 }],
-    amountPaid: 40_000,
+    reportedPayment: 40_000,
   };
   it.each([
     [

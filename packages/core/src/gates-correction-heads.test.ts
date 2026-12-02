@@ -11,7 +11,7 @@ describe('a correction head, its payment and a passive record (OD-79)', () => {
     intent: 'RecordSale',
     customer: { kind: 'mention', mention: 'Bola' },
     items: [{ name: 'caps', quantity: 2, unitPrice: 50_000 }],
-    amountPaid: 50_000,
+    reportedPayment: 50_000,
   };
   const fuel5k = { intent: 'RecordExpense', description: 'fuel for generator', amount: 5_000 };
   it.each([
@@ -52,9 +52,9 @@ describe('a second payment head, stock verbs, transfers and the held payer (OD-7
     intent: 'RecordSale',
     customer: { kind: 'mention', mention: 'Bola' },
     items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
-    amountPaid: 50_000,
+    reportedPayment: 50_000,
   };
-  const capsPaid40k = { ...capsPaid50k, amountPaid: 40_000 };
+  const capsPaid40k = { ...capsPaid50k, reportedPayment: 40_000 };
   const usedThreeCaps = {
     intent: 'AdjustInventory',
     productMention: 'caps',
@@ -100,7 +100,7 @@ describe('a standalone payment and the whole customer name (OD-79)', () => {
     intent: 'RecordSale',
     customer: { kind: 'mention', mention: 'Bola Ige' },
     items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
-    amountPaid: 40_000,
+    reportedPayment: 40_000,
   };
   it.each([
     ['a second standalone payment', bolaPaid50k, 'Sorry, Bola paid 60k cash. She paid 50k cash'],
@@ -143,7 +143,7 @@ describe("a waiting payment's allowance and the payment direction (OD-79)", () =
     intent: 'RecordSale',
     customer: { kind: 'mention', mention: 'Bola' },
     items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
-    amountPaid: 40_000,
+    reportedPayment: 40_000,
   };
   it.each([
     [
@@ -181,7 +181,7 @@ describe('the payment direction at a correction head (OD-79)', () => {
     intent: 'RecordSale',
     customer: { kind: 'mention', mention: 'Bola' },
     items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
-    amountPaid: 40_000,
+    reportedPayment: 40_000,
   };
   it.each([
     [
@@ -237,7 +237,7 @@ describe('negation first, a sentence break, a verbless correction and a stock lo
     amount: 50_000,
     quantity: 10,
     productMention: 'phones',
-    amountPaid: 40_000,
+    reportedPayment: 40_000,
   };
   const fuel5k = { intent: 'RecordExpense', description: 'fuel for generator', amount: 5_000 };
   const usedThreeCaps = {
@@ -287,7 +287,7 @@ describe('a leading verbless correction and its own payment (OD-79)', () => {
     intent: 'RecordSale',
     customer: { kind: 'mention', mention: 'Bola' },
     items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
-    amountPaid: 40_000,
+    reportedPayment: 40_000,
   };
   const fuel5k = { intent: 'RecordExpense', description: 'fuel for generator', amount: 5_000 };
   it.each([
