@@ -1594,8 +1594,10 @@ const OWN_PURPOSE =
 /* A correcting phrase with the figure it names: "not 5k", "instead of the 3", "should be 60k",
  * "make it 5", "change the price to 60k". A "not" with no figure ("not paid yet", "not Ada") is no
  * correcting phrase. */
+/* Space before the figure is read once: a second run only after a currency mark (independent review
+ * of #449 at fc6b7c9). */
 const CORRECTING_PHRASE = new RegExp(
-  String.raw`(?<![\p{L}\p{N}])(?:(?:not|instead\s+of|rather\s+than)(?:\s+(?:the|that|this|it|its|it's|was|paid)){0,2}|should\s+be|make\s+it|change(?:\s+\p{L}+){0,2}\s+to)\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?`,
+  String.raw`(?<![\p{L}\p{N}])(?:(?:not|instead\s+of|rather\s+than)(?:\s+(?:the|that|this|it|its|it's|was|paid)){0,2}|should\s+be|make\s+it|change(?:\s+\p{L}+){0,2}\s+to)\s*(?:(?:₦|NGN|N)\s*)?\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?`,
   'giu',
 );
 /* A sentence end, never a decimal point (a digit follows it). */
