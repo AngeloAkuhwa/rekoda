@@ -1631,9 +1631,11 @@ function recordSegments(text: string): { verb: string; text: string; index: numb
          * figure is a record (CodeRabbit on #449 at 7441d0d). */
         ITEM_PARTICIPLE.test(m[0]) &&
         /(?<![\d.,])\d+[^\S\n]+$/u.test(text.slice(0, m.index)) &&
-        /* With its own amount or recipient ("for 6000 refunded 6000 to Ada") it is a record (Codex
-         * on #449 at 46023f2). */
-        !/^\s*(?:(?:₦|NGN|N)?\s*\d|to\s+\p{L})/iu.test(text.slice(m.index + m[0].length))
+        /* With its own amount or recipient ("for 6000 refunded 6000 to Ada", "returned Ada 5000")
+         * it is a record (Codex on #449 at 46023f2; independent review at c21c913). */
+        !/^\s*(?:(?:₦|NGN|N)?\s*\d|to\s+\p{L}|\p{L}+\s+(?:₦|NGN|N)?\s*\d)/iu.test(
+          text.slice(m.index + m[0].length),
+        )
       ) &&
       /* "Not fully paid", "not paid in full", "not paid yet" say how much of the record is paid,
        * never another payment (Codex on #449 at 6724386). */
