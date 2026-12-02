@@ -1455,7 +1455,7 @@ function paysForStatedRecord(
   ownPayment: RegExp | null = null,
   /* The waiting draft's customer, who may be named as the payer ("Bola paid 40k"; Codex on #449 at
    * 3cbdce6). */
-  party: ReadonlySet<string> | null = null,
+  party: readonly string[] | null = null,
 ): boolean {
   if (!PAYMENT_VERB.test(segment.verb) || !PAYMENT_ONLY.test(segment.text.trim())) return false;
   if (ownPayment && !ownPayment.test(segment.verb)) return false;
@@ -1482,12 +1482,56 @@ function paysForStatedRecord(
     );
   }
   if (/\d/u.test(token) || SAME_PAYER.test(token)) return true;
-  if (party?.has(token.toLowerCase())) return true;
-  /* The record's own party named again as the payer ("sold 3 caps to Bola, Bola paid 50k"; Codex
-   * on #449 at e307508). */
-  const fold = (w: string) => w.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
-  return words.slice(0, -1).some((w) => fold(w) === token.toLowerCase());
+  /* The held customer, or the record's own party named again as the payer ("sold 3 caps to Bola,
+   * Bola paid 50k"; Codex on #449 at e307508), each by the whole name ("to Bola Ige, Ada Ige paid"
+   * is another payer; Codex on #449 at feaae82). */
+  const payer = payerSpan(before).words;
+  if (payer.length === 0) return true;
+  if (isParty(payer, party)) return true;
+  const named = new RegExp(
+    String.raw`(?<![\p{L}\p{N}])to\s+${payer.map((w) => w.replace(/[^\p{L}\p{N}_]/gu, '')).join(String.raw`\s+`)}(?![\p{L}\p{N}])`,
+    'iu',
+  );
+  return named.test(before.slice(0, payerSpan(before).index));
 }
+/** The payer named just before a payment verb, after any auxiliary: the words since the last
+ * punctuation or "and"/"then"/"so", folded, and where they start. */
+function payerSpan(before: string): { words: string[]; index: number } {
+  const trimmed = before.replace(/\s+$/u, '');
+  let end = trimmed.length;
+  for (;;) {
+    const aux = /(?<![\p{L}\p{N}])(\p{L}+)$/u.exec(trimmed.slice(0, end));
+    if (!aux || !PAYMENT_AUXILIARY.test(aux[1]!)) break;
+    end = trimmed.slice(0, aux.index).replace(/\s+$/u, '').length;
+  }
+  const head = trimmed.slice(0, end);
+  const bound =
+    /(?:[,.;:!?\n]|(?<![\p{L}\p{N}])(?:and|then|so|to)(?![\p{L}\p{N}]))(?![^]*(?:[,.;:!?\n]|(?<![\p{L}\p{N}])(?:and|then|so|to)(?![\p{L}\p{N}])))/iu.exec(
+      head,
+    );
+  const index = bound ? bound.index + bound[0].length : 0;
+  const words =
+    head
+      .slice(index)
+      .toLowerCase()
+      .match(/[\p{L}\p{N}_]+/gu) ?? [];
+  return {
+    words,
+    index: index + (head.slice(index).length - head.slice(index).trimStart().length),
+  };
+}
+
+/** Whether the words are the held customer's whole name ("Bola Ige", never "Ada Ige"; Codex on #449
+ * at feaae82). */
+function isParty(words: readonly string[], party: readonly string[] | null | undefined): boolean {
+  return (
+    !!party &&
+    party.length > 0 &&
+    words.length === party.length &&
+    words.every((w, i) => w === party[i])
+  );
+}
+
 /* A payment that states its own purpose ("paid 6k for diesel") is its own record; "for it" or "for
  * them" points back at the record before it. */
 const OWN_PURPOSE =
@@ -1604,7 +1648,7 @@ function recordsStated(
   denied: HeldRecord | null = null,
   /* Whether the record's one payment is already spoken for, by a corrected payment head or an earlier
    * part of the message (Codex on #449 at f61e3b6). */
-  payment: { paid: boolean; party?: ReadonlySet<string> | null } = { paid: false },
+  payment: { paid: boolean; party?: readonly string[] | null } = { paid: false },
 ): number {
   let records = 0;
   for (const segment of recordSegments(text)) {
@@ -1632,6 +1676,9 @@ function recordsStated(
       payment.paid = true;
       continue;
     }
+    /* A payment stated as a record is its own payment: a second one is another record ("Sorry, Bola
+     * paid 60k cash. She paid 50k cash"; Codex on #449 at feaae82). */
+    if (PAYMENT_VERB.test(segment.verb)) payment.paid = true;
     records += 1;
   }
   return records;
@@ -1713,8 +1760,8 @@ interface HeldRecord {
   readonly ownVerb: RegExp | null;
   /* The payment verbs its own payment may use. */
   readonly paymentVerb: RegExp | null;
-  /* The words of the customer it names, if any ("Bola"). */
-  readonly party: ReadonlySet<string>;
+  /* The words of the customer it names, in order, if any ("bola", "ige"). */
+  readonly party: readonly string[];
 }
 
 /** The words naming what a draft records: its items' names and a purchase's product. */
@@ -1733,12 +1780,12 @@ function heldRecord(command: Record<string, unknown>): HeldRecord {
   for (const name of names) {
     for (const w of name.toLowerCase().match(/\p{L}+/gu) ?? []) words.add(w);
   }
-  const party = new Set<string>();
+  const party: string[] = [];
   const customer = command['customer'];
   const mention =
     customer && typeof customer === 'object' ? (customer as { mention?: unknown }).mention : null;
   if (typeof mention === 'string') {
-    for (const w of mention.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? []) party.add(w);
+    party.push(...(mention.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? []));
   }
   const kind = draftKind(command);
   return {
@@ -1835,8 +1882,6 @@ function opensNextCorrection(segment: string, held: HeldRecord | null): boolean 
  * the end of a restated record, before its corrected payment's verb. */
 const PAYER_OUT =
   /(?<![\p{L}\p{N}])(?:(?:i|we)(?:\s+(?:have|had|already|just))*|already|just)\s*$/iu;
-/* A one-word payer by name, with any auxiliary, at the end of a restated record. */
-const HELD_PAYER = /(?<![\p{L}\p{N}])([\p{L}\p{N}_]+)(?:\s+(?:has|have|had|already|just))*\s*$/u;
 const PAYER_IN =
   /(?<![\p{L}\p{N}])(?:(?:she|he|they)(?:\s+(?:has|have|had|already|just))*|already|just)\s*$/iu;
 
@@ -1874,14 +1919,7 @@ function restatesDraft(text: string, held: HeldRecord): boolean {
       const party = /^(.*?)\s*(?<![\p{L}\p{N}])to\s+([\p{L}\p{N}_]+(?:\s+[\p{L}\p{N}_]+)?)$/iu.exec(
         after,
       );
-      if (
-        party &&
-        held.party.size > 0 &&
-        party[2]!
-          .toLowerCase()
-          .split(/\s+/u)
-          .every((w) => held.party.has(w))
-      )
+      if (party && isParty(party[2]!.toLowerCase().split(/\s+/u), held.party))
         after = party[1]!.trim();
       if (
         after !== '' &&
@@ -1908,7 +1946,7 @@ function headSubject(before: string, held: HeldRecord | null, verb: string): boo
    * Codex on #449 at f61e3b6). */
   if (MERCHANT_RECEIVES.test(verb)) return HEAD_CONNECTOR.test(token) || /^(?:i|we)$/iu.test(token);
   if (HEAD_SUBJECT.test(token) || HEAD_CONNECTOR.test(token)) return true;
-  return held?.party.has(token) ?? false;
+  return isParty(payerSpan(before).words, held?.party);
 }
 const HEAD_SUBJECT = /^(?:i|we|she|he|they|customer)$/iu;
 const HEAD_CONNECTOR =
@@ -2003,8 +2041,8 @@ export function correctionCarriesAnotherRecord(
     opening = opening.replace(merchantPays ? PAYER_OUT : PAYER_IN, '');
     /* The sale's own customer as the payer ("to Bola, Bola paid 50k not 40k"; Codex on #449 at
      * dc533e9), with any auxiliary. */
-    const named = HELD_PAYER.exec(before);
-    if (opening === before && !merchantPays && named && held?.party.has(named[1]!.toLowerCase()))
+    const named = payerSpan(before);
+    if (opening === before && !merchantPays && isParty(named.words, held?.party))
       opening = before.slice(0, named.index);
   }
   const restated = paymentHead && held?.figures ? restatesDraft(opening, held) : false;
