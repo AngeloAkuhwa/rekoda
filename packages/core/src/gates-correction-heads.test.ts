@@ -205,3 +205,20 @@ describe('the payment direction at a correction head (OD-79)', () => {
     expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
   });
 });
+
+/* Codex on #449 at 1acad12: words between the passive auxiliary and its verb keep the figure the
+ * clause's own. */
+describe('a passive record with words before its verb (OD-79)', () => {
+  const fuel5k = { intent: 'RecordExpense', description: 'fuel for generator', amount: 5_000 };
+  it.each([
+    ['an adverb', 'No, 6k not 5k. 6k was separately spent on diesel.'],
+    ['two words', 'No, 6k not 5k. 6k was also then spent on diesel.'],
+  ])('%s before the passive verb is another record', (_label, text) => {
+    expect(correctionCarriesAnotherRecord(text, fuel5k)).toBe(true);
+  });
+  it('a figure correction with no passive record is no other record', () => {
+    expect(correctionCarriesAnotherRecord('No, it was 6k not 5k, paid by transfer', fuel5k)).toBe(
+      false,
+    );
+  });
+});
