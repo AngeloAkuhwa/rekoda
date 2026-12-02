@@ -1,0 +1,150 @@
+/**
+ * A correction in the waiting record's own words is that record, not another (OD-79, OWN-102(2)).
+ * The Codex rounds on #449 from 69d4cec on; the earlier cases are in
+ * `gates-correction-other-record.test.ts`.
+ */
+import { describe, expect, it } from 'vitest';
+import { correctionCarriesAnotherRecord } from './gates.js';
+
+/* Codex on #449 at 69d4cec: the waiting expense's own description may stand between the verb and
+ * the corrected figure ("bought fuel for 6k" beside "fuel for generator"); a party or a purpose the
+ * draft does not hold may not. */
+describe("the waiting record's own description before the corrected figure (OD-79)", () => {
+  const fuel5k = { intent: 'RecordExpense', description: 'fuel for generator', amount: 5_000 };
+  const tenRedCaps = {
+    intent: 'RecordPurchase',
+    amount: 50_000,
+    quantity: 10,
+    productMention: 'red caps',
+  };
+  it.each([
+    ['the held description and "for"', fuel5k, 'No, bought fuel for 6k not 5k'],
+    ['the held description alone', fuel5k, 'No, paid fuel 6k not 5k'],
+    ['the held product words and "for"', tenRedCaps, 'No, bought red caps for 60k not 50k'],
+  ])('%s is no other record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
+  });
+  it.each([
+    ['a purpose the draft does not hold', fuel5k, 'No, bought diesel for 6k not 5k'],
+    ['a payee among the held words', fuel5k, 'No, paid Musa fuel for 6k not 5k'],
+    ['a party after the held words', fuel5k, 'No, bought fuel for Musa 6k not 5k'],
+    ['another product', tenRedCaps, 'No, bought blue caps for 60k not 50k'],
+  ])('%s is another record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
+  });
+});
+
+/* Codex on #449 at e08ad4a: a measuring unit after the figure, and a denial of the waiting record
+ * ("I didn't buy 10 ankara"), are the corrected record's own. */
+describe('a unit after the figure and a denial of the waiting record (OD-79)', () => {
+  const tenRice = {
+    intent: 'RecordPurchase',
+    amount: 50_000,
+    quantity: 10,
+    productMention: 'rice',
+  };
+  const tenAnkara = {
+    intent: 'RecordPurchase',
+    amount: 50_000,
+    quantity: 10,
+    productMention: 'ankara',
+  };
+  it.each([
+    ['a quantity in kg', tenRice, 'No, bought 12 kg not 10 kg'],
+    ['a quantity in pcs', tenRice, 'No, bought 12 pcs not 10'],
+    [
+      'a denial and the record restated',
+      tenAnkara,
+      "No, I didn't buy 10 ankara, I bought 12 ankara",
+    ],
+    ['"did not"', tenAnkara, 'I did not buy 10 ankara. I bought 12 ankara'],
+  ])('%s is no other record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
+  });
+  it.each([
+    [
+      'a denial and two records',
+      tenAnkara,
+      "I didn't buy 10 ankara, I bought 12 ankara and sold 3 caps",
+    ],
+    [
+      'a denial of figures the draft does not hold',
+      tenAnkara,
+      "I didn't buy 8 ankara, I bought 12 ankara",
+    ],
+    ['a denial with another verb', tenAnkara, "I didn't sell 10 ankara, I bought 12 ankara"],
+    ['a unit beside a name', tenRice, 'No, bought 12 kg Ada not 10 kg'],
+  ])('%s is another record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
+  });
+});
+
+/* Codex on #449 at b01e9ee: the waiting sale's own second line, a stock adjustment's own verb, a
+ * hyphenated product name, the currency word in a restated sale's payment, and "I" before a restated
+ * purchase belong to the corrected record. */
+describe("the waiting record's own lines, verbs and wording (OD-79)", () => {
+  const capsAndBags = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Bola' },
+    items: [
+      { name: 'caps', quantity: 3, unitPrice: 50_000 },
+      { name: 'bags', quantity: 2, unitPrice: 5_000 },
+    ],
+  };
+  const usedThreeCaps = { intent: 'AdjustInventory', productMention: 'caps', quantityDelta: -3 };
+  const tShirts = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Bola' },
+    items: [{ name: 't-shirts', quantity: 3, unitPrice: 40_000 }],
+  };
+  const capsPaid = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Bola' },
+    items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
+    amountPaid: 40_000,
+  };
+  const ankaraPaid40k = {
+    intent: 'RecordPurchase',
+    amount: 50_000,
+    quantity: 10,
+    productMention: 'ankara',
+    amountPaid: 40_000,
+  };
+  it.each([
+    [
+      'the sale\'s own second line after "and"',
+      capsAndBags,
+      'No, sold 3 caps at 50k and 2 bags at 10k not 5k to Bola',
+    ],
+    ["a stock adjustment's own verb", usedThreeCaps, 'No, used 4 caps not 3'],
+    ['a hyphenated product name', tShirts, 'No, sold 3 t-shirts at 50k not 40k to Bola'],
+    [
+      "the currency word in the sale's own payment",
+      capsPaid,
+      'Sorry, sold 4 caps at 40k to Bola, she paid 40000 naira',
+    ],
+    [
+      '"I" before a restated purchase',
+      ankaraPaid40k,
+      'Sorry, I bought 10 ankara for 50k, paid 50k not 40k',
+    ],
+  ])('%s is no other record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
+  });
+  it.each([
+    [
+      'a second line the draft does not hold',
+      capsAndBags,
+      'No, sold 3 caps at 50k and 4 shoes at 10k not 5k to Bola',
+    ],
+    ['a sale beside a stock adjustment', usedThreeCaps, 'No, sold 4 caps not 3'],
+    ['another hyphenated product', tShirts, 'No, sold 3 tank-tops at 50k not 40k to Bola'],
+    [
+      '"I" before another purchase',
+      ankaraPaid40k,
+      'Sorry, I bought 12 shoes for 50k, paid 50k not 40k',
+    ],
+  ])('%s is another record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
+  });
+});
