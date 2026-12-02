@@ -1891,7 +1891,13 @@ function relativeWrongWay(
   const moneyIn = MERCHANT_RECEIVES.test(segment.verb) || !merchant || toMerchant;
   if (ownPayment === MONEY_OUT) return moneyIn;
   /* Beside money coming in, only "I" or "we" paying out is the other way. */
-  return /^(?:i|we)$/u.test(token) && !toMerchant && MONEY_OUT.test(segment.verb);
+  /* Settling or clearing a share is paying it out too ("I settled the balance"; Codex on #449 at
+   * 1c93b10). */
+  return (
+    /^(?:i|we)$/u.test(token) &&
+    !toMerchant &&
+    (MONEY_OUT.test(segment.verb) || SETTLES.test(segment.verb))
+  );
 }
 
 /* Where a share is paid when the merchant receives it ("to me", "to my account"). */
@@ -1907,8 +1913,11 @@ function relativePaidElsewhere(
 ): boolean {
   if (ownPayment !== PAYMENT_VERB || MERCHANT_RECEIVES.test(segment.verb)) return false;
   const rest = segment.text.slice(segment.verb.length);
-  const share = RELATIVE_AMOUNT.exec(rest);
-  if (!share) return false;
+  /* Matched with the verb still in front, so a bare share ("paid balance to Ada") is found and its
+   * recipient checked (Codex on #449 at 1c93b10). */
+  const found = RELATIVE_AMOUNT.exec(segment.text);
+  if (!found || found.index < segment.verb.length) return false;
+  const share = { index: found.index - segment.verb.length };
   const before = (
     rest
       .slice(0, share.index)
