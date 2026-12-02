@@ -1933,6 +1933,11 @@ function recordsStated(
         payeeElsewhere(segment.text, ownPayment) ||
         relativePaidElsewhere(segment, ownPayment) ||
         relativeReceivedElsewhere(text.slice(0, segment.index), segment) ||
+        /* Or paid for a purpose of its own, or marked as another ("I paid the rest for diesel as
+         * well"; Codex on #449 at 8510f8e), as a payment with a figure is. */
+        OWN_PURPOSE.test(segment.text) ||
+        ADDS_ANOTHER_RECORD.test(segment.text) ||
+        ADDS_ANOTHER_RECORD.test(markerSpan(text.slice(0, segment.index))) ||
         /* A record with no payment of its own takes no share either ("No, remove 4 caps from stock
          * not 3. Customer paid the rest"; Codex on #449 at ff81774). */
         ownPayment === NO_PAYMENT ||
@@ -2085,7 +2090,9 @@ const NO_PAYMENT = /(?!)/u;
 const MONEY_OUT = /^(?:paid|pay|pays|transferred|transfer|transfers|sent|send|sends)$/iu;
 const OWN_PAYMENT_VERBS: Readonly<Record<string, RegExp>> = {
   RecordSale: PAYMENT_VERB,
-  RecordOrder: PAYMENT_VERB,
+  /* An order carries no payment (`RecordOrder` has no payment field): a payment beside it is
+   * another record (Codex on #449 at 8510f8e). */
+  RecordOrder: NO_PAYMENT,
   RecordPayment: PAYMENT_VERB,
   RecordPurchase: MONEY_OUT,
   RecordExpense: MONEY_OUT,
@@ -2186,6 +2193,15 @@ function figureHeld(figure: string, held: DraftFigures): boolean {
  * on #449 at e6eb961). */
 const NAME_CORRECTION =
   /(?<![\p{L}\p{N}])(?:(?:change|changed|switch|make)[^\S\n]+(?:the[^\S\n]+|it[^\S\n]+)?(?:customer|buyer|client|name|person|payer)?[^\S\n]*to[^\S\n]+\p{L}+|(?:customer|buyer|client|name|payer)[^\S\n]+(?:should[^\S\n]+be|is|was)[^\S\n]+\p{L}+|\p{L}+[\s,]+not[^\S\n]+(?!(?:yet|fully|completely|paid|sure)(?![\p{L}\p{N}]))\p{L}+|(?:it|that|customer|buyer)[^\S\n]+(?:was|is)[^\S\n]+\p{L}+|it['’]s[^\S\n]+\p{L}+)/iu;
+
+/** Whether a clause after the first record verb corrects a name alone, with no record verb of its
+ * own ("Sorry, spent 40k on diesel. Change customer to Ada"; Codex on #449 at 8510f8e): that is the
+ * correction, so the record before it is another. */
+function trailingNameCorrection(text: string): boolean {
+  return text
+    .split(/[.;,!?\n]/u)
+    .some((clause) => NAME_CORRECTION.test(clause) && recordSegments(clause).length === 0);
+}
 
 /** The text without the joiners that end it (spaces, ",", ";", ":", "&", "-", "and"), scanned from
  * the end so a long run of spaces is read once (Codex on #449 at 3444bd9). */
@@ -2523,7 +2539,8 @@ export function correctionCarriesAnotherRecord(
     const leadClause =
       first &&
       (/\d/u.test(withoutPartyNames(lead, record?.party).replace(PASSIVE_FIGURE, '')) ||
-        NAME_CORRECTION.test(lead))
+        NAME_CORRECTION.test(lead) ||
+        trailingNameCorrection(text.slice(first.index)))
         ? 1
         : 0;
     /* Its own payment may follow it ("No, price was 50k, Bola paid 40k cash"; Codex on #449 at

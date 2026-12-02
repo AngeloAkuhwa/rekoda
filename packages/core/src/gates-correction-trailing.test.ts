@@ -63,15 +63,19 @@ describe('trailing corrections, shares with a purpose, orders and purchase descr
     expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
   });
   it.each([
-    [
-      'a purchase corrected by its own description',
-      ankaraPurchase,
-      'No, bought ankara for 60k not 50k',
-    ],
     ['a plain customer change', capsToBola, 'No, change customer to Ada'],
     ['a plain share', transport5k, 'No, 6k not 5k. I paid the rest'],
     ['an order quantity alone', orderFromBola, 'No, 1200 caps not 1000'],
   ])('%s is one correction', (_label, stored, text) => {
     expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
+  });
+  /* A purchase with no product keeps no description words, so a correction naming only its
+   * description is asked about once (fail closed). Kept by the independent review of #449 at
+   * 1228206: read as the draft's own, the description would wave a second record through
+   * ("No, 60k not 50k. bought diesel 20k not 10k"). Codex P2 at 8510f8e, deferred as MINOR. */
+  it('a purchase corrected by its description alone is asked about (fail closed)', () => {
+    expect(
+      correctionCarriesAnotherRecord('No, bought ankara for 60k not 50k', ankaraPurchase),
+    ).toBe(true);
   });
 });
