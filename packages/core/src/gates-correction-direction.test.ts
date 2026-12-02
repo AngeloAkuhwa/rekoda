@@ -130,3 +130,58 @@ describe('a transfer with its own recipient and amount (OD-79)', () => {
     expect(correctionCarriesAnotherRecord(text, fuel5k)).toBe(false);
   });
 });
+
+/* Codex and CodeRabbit on #449 at 25009bf. */
+describe('review of #449 at 25009bf (OD-79)', () => {
+  const fuel5k = { intent: 'RecordExpense', description: 'fuel for generator', amount: 5_000 };
+  const diesel50k = {
+    intent: 'RecordPurchase',
+    description: 'diesel',
+    productMention: null,
+    quantity: null,
+    amount: 50_000,
+  };
+  const tenAnkara40k = {
+    intent: 'RecordPurchase',
+    amount: 40_000,
+    quantity: 10,
+    productMention: 'ankara',
+  };
+  it.each([
+    [
+      'a separate payment opening the correction',
+      fuel5k,
+      'No, fuel was 6k. Separately, I paid 6k not 5k',
+    ],
+    [
+      'a numbered customer paying beside a purchase',
+      tenAnkara40k,
+      'No, 12 not 10. Customer 10 paid 40k cash',
+    ],
+    [
+      'a transfer with a bracketed note',
+      fuel5k,
+      'Sorry, bought fuel for 6000 transfer to Ada (supplier) 6000',
+    ],
+    [
+      'a transfer to a long recipient',
+      fuel5k,
+      "Sorry, bought fuel for 6000 transfer to the diesel supplier's new business account 6000",
+    ],
+  ])('%s is another record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
+  });
+  it.each([
+    ['a purchase described, corrected', diesel50k, 'No, purchased diesel for 60k not 50k'],
+    ['a purchase described, bought', diesel50k, 'No, bought diesel for 60k not 50k'],
+  ])('%s is no other record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
+  });
+  it('a long run of spaces after a transfer recipient is read in linear time', () => {
+    const text = `Sorry, bought fuel for 6000 transfer to Ada${' '.repeat(4096)}x`;
+    const start = performance.now();
+    correctionCarriesAnotherRecord(text, fuel5k);
+    correctionCarriesAnotherRecord(`${text}${' '.repeat(4096)}`, fuel5k);
+    expect(performance.now() - start).toBeLessThan(100);
+  });
+});
