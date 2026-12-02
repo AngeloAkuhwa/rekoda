@@ -148,3 +148,60 @@ describe("the waiting record's own lines, verbs and wording (OD-79)", () => {
     expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
   });
 });
+
+/* Codex on #449 at 7930836: the payer before the corrected payment ("I paid 50k not 40k") belongs to
+ * that payment's correction head, not to the restated record before it. Only the payer the draft's
+ * money direction allows: the merchant on a purchase, the customer on a sale. */
+describe("the payer before the waiting record's corrected payment (OD-79)", () => {
+  const ankaraPaid40k = {
+    intent: 'RecordPurchase',
+    amount: 50_000,
+    quantity: 10,
+    productMention: 'ankara',
+    amountPaid: 40_000,
+  };
+  const wigsPaid40k = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Bola' },
+    items: [{ name: 'wigs', quantity: 3, unitPrice: 30_000 }],
+    amountPaid: 40_000,
+  };
+  it.each([
+    [
+      '"I" before a purchase\'s payment',
+      ankaraPaid40k,
+      'Sorry, bought 10 ankara for 50k, I paid 50k not 40k',
+    ],
+    [
+      '"we" before a purchase\'s payment',
+      ankaraPaid40k,
+      'Sorry, bought 10 ankara for 50k, we paid 50k not 40k',
+    ],
+    [
+      '"she" before a sale\'s payment',
+      wigsPaid40k,
+      'Sorry, sold 3 wigs at 30k, she paid 50k not 40k',
+    ],
+  ])('%s is no other record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
+  });
+  it.each([
+    [
+      '"she" before a purchase\'s payment',
+      ankaraPaid40k,
+      'Sorry, bought 10 ankara for 50k, she paid 50k not 40k',
+    ],
+    [
+      "a name before a purchase's payment",
+      ankaraPaid40k,
+      'Sorry, bought 10 ankara for 50k, Musa paid 50k not 40k',
+    ],
+    [
+      '"I" before another purchase\'s payment',
+      ankaraPaid40k,
+      'Sorry, bought 12 shoes for 50k, I paid 50k not 40k',
+    ],
+  ])('%s is another record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
+  });
+});
