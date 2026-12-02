@@ -1569,6 +1569,10 @@ function recordSegments(text: string): { verb: string; text: string; index: numb
   }));
 }
 
+/* A figure, then a passive auxiliary, right before a record verb ("6k was spent", "3k were paid"). */
+const PASSIVE_FIGURE =
+  /\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?\s+(?:was|were|is|are|been|has\s+been|have\s+been|had\s+been|got)\s+$/iu;
+
 /** How many records the text states: a verb with a figure after it, a payment for a record already
  * stated set aside (`paysForStatedRecord`). `afterRecord`: the text follows a correction, whose record
  * its payment may be ("No, price 50k not 40k, she paid 50k", OD-76). */
@@ -1577,11 +1581,15 @@ function recordsStated(
   afterRecord = false,
   ownPayment: RegExp | null = null,
   denied: HeldRecord | null = null,
+  /* Whether the record's one payment is already spoken for, by a corrected payment head or an earlier
+   * part of the message (Codex on #449 at f61e3b6). */
+  payment: { paid: boolean } = { paid: false },
 ): number {
   let records = 0;
-  let paid = false;
   for (const segment of recordSegments(text)) {
-    if (!/\d/u.test(segment.text)) continue;
+    /* A figure before a passive verb is that clause's own ("6k was spent on diesel"; Codex on #449
+     * at f61e3b6). */
+    if (!/\d/u.test(segment.text) && !PASSIVE_FIGURE.test(text.slice(0, segment.index))) continue;
     /* "I didn't buy 10 ankara" denies the waiting record rather than stating one: its own verb,
      * negated, with only the draft's own figures (Codex on #449 at e08ad4a). */
     if (denied && deniesDraft(text.slice(0, segment.index), segment, denied)) continue;
@@ -1590,8 +1598,12 @@ function recordsStated(
     const stated = records > 0 || afterRecord;
     /* One payment for the record; a second one ("paid 6k cash, then paid 6k cash") is a record of its
      * own (CodeRabbit on #449 at dcaab48). */
-    if (stated && !paid && paysForStatedRecord(text.slice(0, segment.index), segment, ownPayment)) {
-      paid = true;
+    if (
+      stated &&
+      !payment.paid &&
+      paysForStatedRecord(text.slice(0, segment.index), segment, ownPayment)
+    ) {
+      payment.paid = true;
       continue;
     }
     records += 1;
@@ -1860,17 +1872,21 @@ function restatesDraft(text: string, held: HeldRecord): boolean {
  * ("No, bought 12 ankara not 10"), the merchant, a pronoun or the draft's own customer. Any other name
  * ("No, 12 not 10. Ada bought 12 ankara, not 10") makes it another party's record (CodeRabbit on #449
  * at dcaab48). */
-function headSubject(before: string, held: HeldRecord | null): boolean {
+function headSubject(before: string, held: HeldRecord | null, verb: string): boolean {
   const words = before.trim().split(/\s+/u);
   while (words.length > 1 && PAYMENT_AUXILIARY.test(words.at(-1) ?? '')) words.pop();
   const last = words.at(-1) ?? '';
   const token = last.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
   if (token === '' || /[^\p{L}\p{N}]$/u.test(last) || /\d/u.test(token)) return true;
-  if (HEAD_SUBJECT.test(token)) return true;
+  /* Only the merchant receives or collects ("Bola received 60k not 50k" is not the sale's payment;
+   * Codex on #449 at f61e3b6). */
+  if (MERCHANT_RECEIVES.test(verb)) return HEAD_CONNECTOR.test(token) || /^(?:i|we)$/iu.test(token);
+  if (HEAD_SUBJECT.test(token) || HEAD_CONNECTOR.test(token)) return true;
   return held?.party.has(token) ?? false;
 }
-const HEAD_SUBJECT =
-  /^(?:i|we|she|he|they|customer|and|then|so|ok|okay|no+|nope|nah|sorry|correction|oh|actually|it|was)$/iu;
+const HEAD_SUBJECT = /^(?:i|we|she|he|they|customer)$/iu;
+const HEAD_CONNECTOR =
+  /^(?:and|then|so|ok|okay|no+|nope|nah|sorry|correction|oh|actually|it|was)$/iu;
 
 /**
  * Whether a correction also states another record (OD-79; owner ruling OWN-102(2): a correction
@@ -1901,6 +1917,14 @@ export function correctionCarriesAnotherRecord(
   const phrases = [...text.matchAll(CORRECTING_PHRASE)];
   const ownPayment = record?.paymentVerb ?? null;
   if (phrases.length === 0) return recordsStated(text, false, ownPayment, held) > 1;
+  /* A corrected payment head ("Bola paid 60k not 50k") is the record's one payment: a payment after
+   * it is another (Codex on #449 at f61e3b6). The allowance is shared by every part of the message. */
+  const payment = { paid: false };
+  for (let i = 0; i < phrases.length; i += 1) {
+    const start = i === 0 ? 0 : phrases[i - 1]!.index + phrases[i - 1]![0].length;
+    const head = recordSegments(text.slice(start, phrases[i]!.index)).at(-1);
+    if (head && PAYMENT_VERB.test(head.verb)) payment.paid = true;
+  }
   /* After each correcting phrase, up to the next one or the end. Before a next one, the last verb
    * may open that correction ("price 60k not 50k, she paid 50k not 40k", Codex on #449 at a90eef3). */
   for (let i = 0; i < phrases.length; i += 1) {
@@ -1914,12 +1938,12 @@ export function correctionCarriesAnotherRecord(
        * (independent review of #449 at af6baf7). */
       if (
         last &&
-        headSubject(slice.slice(0, slice.length - last.text.length), record) &&
+        headSubject(slice.slice(0, slice.length - last.text.length), record, last.verb) &&
         opensNextCorrection(last.text, wordsOnly)
       )
         slice = slice.slice(0, slice.length - last.text.length);
     }
-    if (recordsStated(slice, true, ownPayment) > 0) return true;
+    if (recordsStated(slice, true, ownPayment, null, payment) > 0) return true;
   }
   /* Before the first one, a whole sentence that states a record. The sentence the correction itself
    * opens in may carry its own verb ("No, she paid 60k not 50k"), but no record before that one
@@ -1930,7 +1954,7 @@ export function correctionCarriesAnotherRecord(
   let paymentHead = false;
   if (
     last &&
-    headSubject(opening.slice(0, opening.length - last.text.length), record) &&
+    headSubject(opening.slice(0, opening.length - last.text.length), record, last.verb) &&
     opensNextCorrection(last.text, held)
   ) {
     opening = opening.slice(0, opening.length - last.text.length);
@@ -1957,8 +1981,8 @@ export function correctionCarriesAnotherRecord(
   return (
     /* A denial of the waiting record ("I didn't buy 10 ankara.") states none (Codex on #449 at
      * dc533e9). */
-    (!restated && recordsStated(opening, false, ownPayment, held) > 0) ||
-    sentences.some((sentence) => recordsStated(sentence, false, ownPayment, held) > 0)
+    (!restated && recordsStated(opening, false, ownPayment, held, payment) > 0) ||
+    sentences.some((sentence) => recordsStated(sentence, false, ownPayment, held, payment) > 0)
   );
 }
 
