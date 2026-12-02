@@ -1948,6 +1948,10 @@ function headSubject(before: string, held: HeldRecord | null, verb: string): boo
   /* Only the merchant receives or collects ("Bola received 60k not 50k" is not the sale's payment;
    * Codex on #449 at f61e3b6). */
   if (MERCHANT_RECEIVES.test(verb)) return HEAD_CONNECTOR.test(token) || /^(?:i|we)$/iu.test(token);
+  /* Money the merchant pays out is never the payment a sale or an order receives ("I paid her 50k not
+   * 40k"; Codex on #449 at a5a2c98). */
+  if (PAYMENT_VERB.test(verb) && held?.paymentVerb === PAYMENT_VERB && /^(?:i|we)$/iu.test(token))
+    return false;
   if (HEAD_SUBJECT.test(token) || HEAD_CONNECTOR.test(token)) return true;
   return isParty(payerSpan(before).words, held?.party);
 }
