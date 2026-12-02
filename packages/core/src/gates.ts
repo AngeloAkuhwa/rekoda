@@ -1880,7 +1880,9 @@ function recordsStated(
       PAYMENT_VERB.test(segment.verb) &&
       RELATIVE_AMOUNT.test(segment.text) &&
       (otherNamedPayer(text.slice(0, segment.index), denied?.party ?? payment.party ?? null) ||
-        relativeWrongWay(text.slice(0, segment.index), segment, ownPayment))
+        relativeWrongWay(text.slice(0, segment.index), segment, ownPayment) ||
+        /* Or paid to someone else ("Bola paid him the rest"; Codex on #449 at dcde349). */
+        payeeElsewhere(segment.text, ownPayment))
     ) {
       records += 1;
       continue;
@@ -1979,11 +1981,27 @@ function deniesDraft(
 const OWN_VERBS: Readonly<Record<string, RegExp>> = {
   RecordSale: /^(?:sold|sell|sells|selling|charged|charge|charges|invoiced|invoice)$/iu,
   RecordOrder: /^(?:ordered|order|orders)$/iu,
-  RecordPurchase: /^(?:bought|buy|buys|purchased|purchase)$/iu,
+  /* Goods collected from a supplier (`supply-1` in the AI eval set; Codex on #449 at dcde349), only
+   * with the held goods named (`collectsOtherThanGoods`). */
+  RecordPurchase: /^(?:bought|buy|buys|purchased|purchase|collected|collect|collects)$/iu,
   RecordExpense: /^(?:spent|spend|spends|bought|buy|buys)$/iu,
   /* Stock used or taken out (Codex on #449 at b01e9ee). */
   AdjustInventory: /^(?:used|use|uses|took|take|takes|added|add|adds|removed|remove|removes)$/iu,
 };
+/* Collecting is a purchase's own verb only for the held goods: "collected 60k" beside a purchase is
+ * money coming in, and "collected 10 lace" other goods. */
+const COLLECTS = /^(?:collected|collect|collects)$/iu;
+/** Whether a purchase's head or restatement collects something other than the held goods: no word
+ * after the verb is one of the draft's item words. */
+function collectsOtherThanGoods(verb: string, body: string, held: HeldRecord): boolean {
+  if (!COLLECTS.test(verb) || held.ownVerb !== OWN_VERBS['RecordPurchase']) return false;
+  const words =
+    body
+      .slice(verb.length)
+      .toLowerCase()
+      .match(/\p{L}+/gu) ?? [];
+  return !words.some((w) => !UNIT_WORDS.has(w) && itemWordHeld(w, held.words));
+}
 /* A stock adjustment's own verbs follow its direction: an addition is never a removal's own head
  * ("No, remove 4 caps from stock not 3 pcs. Add 4 caps to stock not 3 pcs"; Codex on #449 at
  * 24c82a1). */
@@ -2161,6 +2179,7 @@ function opensNextCorrection(
     !(!held.ownVerb && held.paymentVerb === PAYMENT_VERB && SETTLES.test(verb))
   )
     return false;
+  if (held && collectsOtherThanGoods(verb, head, held)) return false;
   const lead = head.slice(verb.length, figures[0]!.index).trim();
   /* "Paid me", "paid us" is money coming in: a sale's or an order's own payment, another record
    * beside a purchase or an expense. */
@@ -2220,6 +2239,7 @@ function restatesDraft(text: string, held: HeldRecord): boolean {
   /* Restated with the draft's own verb: "returned", "borrowed" or "sold" beside a purchase is
    * another record, whatever its figures (independent review of #449 at 07bc563). */
   if (!held.ownVerb?.test(segment.verb)) return false;
+  if (collectsOtherThanGoods(segment.verb, segment.text, held)) return false;
   if (!RESTATEMENT_OPENER.test(text.slice(0, segment.index))) return false;
   const body = segment.text.replace(/[\s,;:&-]+$/u, '');
   if (RECORD_SENTENCE_BREAK.test(body)) return false;
