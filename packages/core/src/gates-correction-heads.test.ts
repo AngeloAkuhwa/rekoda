@@ -303,3 +303,24 @@ describe('a leading verbless correction and its own payment (OD-79)', () => {
     expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
   });
 });
+
+/* CI on #449 at 77c1e6d: in production the waiting draft's customer is a vault token, so the caller
+ * passes the names this message gives that token; only those name the draft's own customer. */
+describe("the draft's tokenised customer, by the names given for its token (OD-79)", () => {
+  const adaPaid180k = {
+    intent: 'RecordPayment',
+    customer: { kind: 'token', token: 'CUSTOMER_7K2' },
+    amount: 180_000,
+  };
+  it("the token's own name at a head is no other record", () => {
+    expect(correctionCarriesAnotherRecord('no, Ada paid 150k not 180k', adaPaid180k, ['Ada'])).toBe(
+      false,
+    );
+  });
+  it.each([
+    ['another name at a head', 'no, Musa paid 150k not 180k', ['Ada']],
+    ['a name with no names given for the token', 'no, Ada paid 150k not 180k', []],
+  ])('%s is another record', (_label, text, names) => {
+    expect(correctionCarriesAnotherRecord(text, adaPaid180k, names)).toBe(true);
+  });
+});

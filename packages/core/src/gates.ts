@@ -1455,7 +1455,7 @@ function paysForStatedRecord(
   ownPayment: RegExp | null = null,
   /* The waiting draft's customer, who may be named as the payer ("Bola paid 40k"; Codex on #449 at
    * 3cbdce6). */
-  party: readonly string[] | null = null,
+  party: readonly (readonly string[])[] | null = null,
 ): boolean {
   if (!PAYMENT_VERB.test(segment.verb) || !PAYMENT_ONLY.test(segment.text.trim())) return false;
   if (ownPayment && !ownPayment.test(segment.verb)) return false;
@@ -1526,12 +1526,13 @@ function payerSpan(before: string): { words: string[]; index: number } {
 
 /** Whether the words are the held customer's whole name ("Bola Ige", never "Ada Ige"; Codex on #449
  * at feaae82). */
-function isParty(words: readonly string[], party: readonly string[] | null | undefined): boolean {
-  return (
-    !!party &&
-    party.length > 0 &&
-    words.length === party.length &&
-    words.every((w, i) => w === party[i])
+function isParty(
+  words: readonly string[],
+  parties: readonly (readonly string[])[] | null | undefined,
+): boolean {
+  return (parties ?? []).some(
+    (party) =>
+      party.length > 0 && words.length === party.length && words.every((w, i) => w === party[i]),
   );
 }
 
@@ -1652,7 +1653,7 @@ function recordsStated(
   denied: HeldRecord | null = null,
   /* Whether the record's one payment is already spoken for, by a corrected payment head or an earlier
    * part of the message (Codex on #449 at f61e3b6). */
-  payment: { paid: boolean; party?: readonly string[] | null } = { paid: false },
+  payment: { paid: boolean; party?: readonly (readonly string[])[] | null } = { paid: false },
 ): number {
   let records = 0;
   for (const segment of recordSegments(text)) {
@@ -1764,12 +1765,17 @@ interface HeldRecord {
   readonly ownVerb: RegExp | null;
   /* The payment verbs its own payment may use. */
   readonly paymentVerb: RegExp | null;
-  /* The words of the customer it names, in order, if any ("bola", "ige"). */
-  readonly party: readonly string[];
+  /* Each name of the customer it names, as words in order, if any (["bola", "ige"]). */
+  readonly party: readonly (readonly string[])[];
 }
 
 /** The words naming what a draft records: its items' names and a purchase's product. */
-function heldRecord(command: Record<string, unknown>): HeldRecord {
+function heldRecord(
+  command: Record<string, unknown>,
+  /* The names this message gives the draft's customer token, resolved by the caller (in production
+   * the draft holds a vault token, never a name). */
+  customerNames: readonly string[] = [],
+): HeldRecord {
   const names: string[] = [];
   const items = Array.isArray(command['items']) ? (command['items'] as unknown[]) : [];
   for (const item of items) {
@@ -1791,13 +1797,12 @@ function heldRecord(command: Record<string, unknown>): HeldRecord {
     for (const w of ['from', 'to', 'into', 'in', 'the', 'our', 'my', 'stock', 'inventory', 'store'])
       words.add(w);
   }
-  const party: string[] = [];
   const customer = command['customer'];
   const mention =
     customer && typeof customer === 'object' ? (customer as { mention?: unknown }).mention : null;
-  if (typeof mention === 'string') {
-    party.push(...(mention.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? []));
-  }
+  const party = [...(typeof mention === 'string' ? [mention] : []), ...customerNames]
+    .map((name) => name.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? [])
+    .filter((words) => words.length > 0);
   const kind = draftKind(command);
   return {
     party,
@@ -1987,10 +1992,13 @@ export function correctionCarriesAnotherRecord(
   text: string,
   /* The waiting draft's command, whose unchanged figures a restated record may repeat. */
   stored?: Record<string, unknown>,
+  /* The names this message gives the draft's own customer (its token's display values), so "no, Ada
+   * paid 150k not 180k" is that customer's payment (CI on #449 at 77c1e6d). */
+  customerNames: readonly string[] = [],
 ): boolean {
   /* A word that adds a record ("also sold 3 caps", "another 10") never restates the draft. */
   /* Its words always; its figures only where nothing says another record is added. */
-  const record = stored ? heldRecord(stored) : null;
+  const record = stored ? heldRecord(stored, customerNames) : null;
   const wordsOnly = record && { ...record, figures: null };
   const held = record && !ADDS_ANOTHER_RECORD.test(text) ? record : wordsOnly;
   const phrases = [...text.matchAll(CORRECTING_PHRASE)];
