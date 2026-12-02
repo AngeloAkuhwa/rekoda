@@ -30,6 +30,21 @@ describe('a share paid to someone else and goods collected (OD-79)', () => {
       capsToBola,
       'No, sold 3 caps at 50k not 40k. She paid them the balance',
     ],
+    [
+      'the held customer paying the rest to someone else after it',
+      capsToBola,
+      'No, sold 3 caps at 50k not 40k. Bola paid the rest to him',
+    ],
+    [
+      'the held customer paying the balance to a relative',
+      capsToBola,
+      'No, sold 3 caps at 50k not 40k. Bola paid the balance to my brother',
+    ],
+    [
+      'the held customer paying a named payee the rest',
+      capsToBola,
+      'No, sold 3 caps at 50k not 40k. Bola paid Ada the rest',
+    ],
     ['money collected beside a purchase', ankara, 'No, 60k not 50k. Collected 60k not 50k'],
     ['other goods collected beside a purchase', ankara, 'No, collected 10 lace for 60k not 50k'],
   ])('%s is another record', (_label, stored, text) => {
@@ -40,6 +55,21 @@ describe('a share paid to someone else and goods collected (OD-79)', () => {
       'the held customer paying the rest to the merchant',
       capsToBola,
       'No, sold 3 caps at 50k not 40k. Bola paid me the rest',
+    ],
+    [
+      'the held customer paying the rest to the merchant after it',
+      capsToBola,
+      'No, sold 3 caps at 50k not 40k. Bola paid the rest to me',
+    ],
+    [
+      "the held customer paying the rest into the merchant's account",
+      capsToBola,
+      'No, sold 3 caps at 50k not 40k. Bola paid the rest to my account',
+    ],
+    [
+      'the held customer paying the rest by transfer',
+      capsToBola,
+      'No, sold 3 caps at 50k not 40k. Bola paid the rest by transfer',
     ],
     ['the held goods collected', ankara, 'No, collected 10 ankara for 60k not 50k'],
     ['the held goods bought', ankara, 'No, bought 10 ankara for 60k not 50k'],
