@@ -246,3 +246,57 @@ describe('a transfer opening a clause of its own (OD-79)', () => {
     expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
   });
 });
+
+/* Codex on #449 at 3444bd9. */
+describe('review of #449 at 3444bd9 (OD-79)', () => {
+  const fuel5k = { intent: 'RecordExpense', description: 'fuel for generator', amount: 5_000 };
+  const bolaCaps = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Bola' },
+    items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
+    amountPaid: 40_000,
+  };
+  const bolaCaps50k = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Bola' },
+    items: [{ name: 'caps', quantity: 3, unitPrice: 50_000 }],
+    amountPaid: 50_000,
+  };
+  it.each([
+    [
+      'a numbered payer beside a sale',
+      bolaCaps,
+      'No, sold 3 caps at 50k not 40k, Customer 3 paid 40k cash',
+    ],
+    [
+      'a named-only correction, then an expense',
+      bolaCaps50k,
+      'No, it was Ada not Bola. Spent 50k on diesel',
+    ],
+    [
+      'a payer labelled with a colon',
+      bolaCaps,
+      'No, sold 3 caps at 50k not 40k. Ada: paid 40k cash',
+    ],
+    ['a semicolon before a transfer', fuel5k, 'No, paid 6k not 5k; 6k transfer to Musa'],
+    ['a colon before a payment', fuel5k, 'No, paid 6k not 5k: 3k paid to Musa'],
+  ])('%s is another record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
+  });
+  it.each([
+    ['a customer corrected alone', bolaCaps50k, 'No, it was Ada not Bola'],
+    [
+      'a price corrected for the held payer',
+      bolaCaps,
+      'No, sold 3 caps at 50k not 40k, Bola paid 40k cash',
+    ],
+  ])('%s is no other record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
+  });
+  it('a long run of spaces inside a correction head is read in linear time', () => {
+    const text = `No, sold 3 caps${' '.repeat(8000)}_ 50k not 40k`;
+    const start = performance.now();
+    correctionCarriesAnotherRecord(text, bolaCaps);
+    expect(performance.now() - start).toBeLessThan(100);
+  });
+});
