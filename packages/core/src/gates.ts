@@ -1422,6 +1422,21 @@ const RECORD_VERB_AT = new RegExp(
 /* The verbs that say money moved for a record already stated ("sold 3 wigs for 90k, she paid 50k"). */
 const PAYMENT_VERB =
   /^(?:paid|pay|pays|transferred|transfer|transfers|sent|send|sends|received|receive|collected|collect)$/iu;
+/* Words that may stand before a bare count or amount ("at 50", "for 90", "not 3"). */
+const FIGURE_LEAD =
+  /^(?:at|for|of|is|was|were|be|not|paid|price|amount|total|each|x|now|only|just|about|around|plus|and|then|no|sorry|it|ngn|n|naira)$/iu;
+/** Whether the last word before a payment verb is a figure ("for 90k, paid 50k"), not a payer whose
+ * name holds a digit ("Shop 3 paid", "Ada3 paid"; Codex on #449 at db2bc8a). A bare number is a
+ * figure only after a word that takes one, or with nothing before it. */
+function figureBeforeVerb(words: readonly string[]): boolean {
+  const token = (words.at(-1) ?? '').replace(/[^\p{L}\p{N}.,]/gu, '').replace(/[.,]+$/u, '');
+  if (!/^(?:₦|NGN|N)?\d[\d,.]*(?:k|m|naira)?$/iu.test(token)) return false;
+  if (!/^\d[\d,.]*$/u.test(token)) return true;
+  const prev = words.at(-2);
+  if (prev === undefined || /[^\p{L}\p{N}]$/u.test(prev)) return true;
+  return FIGURE_LEAD.test(prev.replace(/[^\p{L}]/gu, ''));
+}
+
 /* Who may pay for the record already stated: nobody named, a pronoun, or a figure or method word
  * right before the verb ("for 90k, paid 50k", "she paid 50k"). A name ("to Ada, Bola paid 90k") is
  * another party, so another record. */
@@ -1470,7 +1485,13 @@ function paysForStatedRecord(
    * 3cbdce6). */
   party: readonly (readonly string[])[] | null = null,
 ): boolean {
-  if (!PAYMENT_VERB.test(segment.verb) || !PAYMENT_ONLY.test(segment.text.trim())) return false;
+  /* Each run of space read as one, so `PAYMENT_ONLY`'s spaces are scanned once (Codex on #449 at
+   * db2bc8a). */
+  if (
+    !PAYMENT_VERB.test(segment.verb) ||
+    !PAYMENT_ONLY.test(segment.text.trim().replace(/\s+/gu, ' '))
+  )
+    return false;
   if (ownPayment && !ownPayment.test(segment.verb)) return false;
   if (payeeElsewhere(segment.text, ownPayment)) return false;
   /* A payment its own sentence calls separate or additional ("Separately, I paid 6k cash") is never
@@ -1506,7 +1527,7 @@ function paysForStatedRecord(
     return (
       token === '' ||
       /[^\p{L}\p{N}]$/u.test(last) ||
-      /\d/u.test(token) ||
+      figureBeforeVerb(words) ||
       /^(?:i|we|and|then|so|ok|okay)$/iu.test(token)
     );
   }
@@ -1517,7 +1538,7 @@ function paysForStatedRecord(
    * paying is money coming in, another record ("No, 6k not 5k. Customer paid 6k"; independent
    * review of #449 at 5f51a5f). */
   if (ownPayment === MONEY_OUT && /^(?:she|he|they|customer|you)$/iu.test(token)) return false;
-  if (/\d/u.test(token) || SAME_PAYER.test(token)) return true;
+  if (figureBeforeVerb(words) || SAME_PAYER.test(token)) return true;
   /* The held customer, or the record's own party named again as the payer ("sold 3 caps to Bola,
    * Bola paid 50k"; Codex on #449 at e307508), each by the whole name ("to Bola Ige, Ada Ige paid"
    * is another payer; Codex on #449 at feaae82). */
@@ -2039,7 +2060,13 @@ function withoutTrailingJoiners(text: string): string {
  * the waiting draft's own, unchanged. A purpose or a party after
  * the figure ("Paid 6k for diesel, not 5k", "Paid 6k on diesel, not 5k", "Sold 4 caps to Bola, not
  * 3"), or a second figure, makes it a record of its own (independent review of #449 at f7445d1). */
-function opensNextCorrection(segment: string, held: HeldRecord | null): boolean {
+function opensNextCorrection(
+  segment: string,
+  held: HeldRecord | null,
+  /* The held customer is the head's subject: "Bola bought 3 caps" restates Bola's sale (Codex on
+   * #449 at db2bc8a). */
+  customerBuys = false,
+): boolean {
   const head = withoutTrailingJoiners(segment);
   if (RECORD_SENTENCE_BREAK.test(head)) return false;
   const figures = [...head.matchAll(ANY_FIGURE)];
@@ -2054,7 +2081,13 @@ function opensNextCorrection(segment: string, held: HeldRecord | null): boolean 
    * (independent review of #449 at af6baf7 and 4185f07). */
   const verb = /^\p{L}+/u.exec(head)?.[0] ?? '';
   /* Beside a draft, the head's verb is the draft's own kind or its own payment. */
-  if (held && !held.ownVerb?.test(verb) && !held.paymentVerb?.test(verb)) return false;
+  if (
+    held &&
+    !held.ownVerb?.test(verb) &&
+    !held.paymentVerb?.test(verb) &&
+    !(customerBuys && held.ownVerb === OWN_VERBS['RecordSale'] && CUSTOMER_BUYS.test(verb))
+  )
+    return false;
   const lead = head.slice(verb.length, figures[0]!.index).trim();
   /* "Paid me", "paid us" is money coming in: a sale's or an order's own payment, another record
    * beside a purchase or an expense. */
@@ -2150,6 +2183,14 @@ function restatesDraft(text: string, held: HeldRecord): boolean {
  * ("No, bought 12 ankara not 10"), the merchant, a pronoun or the draft's own customer. Any other name
  * ("No, 12 not 10. Ada bought 12 ankara, not 10") makes it another party's record (CodeRabbit on #449
  * at dcaab48). */
+/* A customer's buying verbs, a sale's own only with the held customer as subject. */
+const CUSTOMER_BUYS = /^(?:bought|buy|buys|purchased)$/iu;
+/** Whether the subject before a head is the held customer by name ("Bola bought 3 caps"). */
+function customerSubject(before: string, held: HeldRecord | null): boolean {
+  const payer = payerSpan(before).words;
+  return payer.length > 0 && isParty(payer, held?.party);
+}
+
 function headSubject(before: string, held: HeldRecord | null, verb: string): boolean {
   const words = before.trim().split(/\s+/u);
   /* "Then" is no subject: the one before it is ("Ada then bought"; CodeRabbit on #449 at 77c1e6d). */
@@ -2169,7 +2210,10 @@ function headSubject(before: string, held: HeldRecord | null, verb: string): boo
     /^(?:customer|client|buyer)$/iu.test((words.at(-2) ?? '').replace(/[^\p{L}]/gu, ''))
   )
     return false;
-  if (token === '' || /[^\p{L}\p{N}]$/u.test(last) || /\d/u.test(token)) return true;
+  /* A payer named with a digit ("Shop 3 paid 50k not 40k") is a payer of their own (Codex on #449 at
+   * db2bc8a). */
+  if (token === '' || /[^\p{L}\p{N}]$/u.test(last) || figureBeforeVerb(words)) return true;
+  if (/\d/u.test(token)) return isParty(payerSpan(before).words, held?.party);
   /* Only the merchant receives or collects ("Bola received 60k not 50k" is not the sale's payment;
    * Codex on #449 at f61e3b6). */
   if (MERCHANT_RECEIVES.test(verb)) return HEAD_CONNECTOR.test(token) || /^(?:i|we)$/iu.test(token);
@@ -2319,7 +2363,11 @@ export function correctionCarriesAnotherRecord(
         !ADDS_ANOTHER_RECORD.test(slice.slice(0, slice.length - last.text.length)) &&
         /* A payment to someone else is not the record's own ("Bola paid him 50k not 40k"). */
         !payeeElsewhere(last.text, ownPayment) &&
-        opensNextCorrection(last.text, wordsOnly)
+        opensNextCorrection(
+          last.text,
+          wordsOnly,
+          customerSubject(slice.slice(0, slice.length - last.text.length), record),
+        )
       )
         slice = slice.slice(0, slice.length - last.text.length);
     }
@@ -2339,7 +2387,11 @@ export function correctionCarriesAnotherRecord(
     /* "Separately, I paid 6k not 5k" adds a record (CodeRabbit on #449 at 25009bf). */
     !ADDS_ANOTHER_RECORD.test(opening.slice(0, opening.length - last.text.length)) &&
     !payeeElsewhere(last.text, ownPayment) &&
-    opensNextCorrection(last.text, held)
+    opensNextCorrection(
+      last.text,
+      held,
+      customerSubject(opening.slice(0, opening.length - last.text.length), record),
+    )
   ) {
     opening = opening.slice(0, opening.length - last.text.length);
     paymentHead = PAYMENT_VERB.test(last.verb);

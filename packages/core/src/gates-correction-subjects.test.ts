@@ -106,3 +106,14 @@ describe('payer names with digits, a buying customer and long whitespace (OD-79,
     expect(performance.now() - start).toBeLessThan(200);
   });
 });
+
+it('a payer named with a number at a correction head is another record (Codex on #449 at db2bc8a)', () => {
+  const capsToBola = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Bola' },
+    items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
+    reportedPayment: 40_000,
+  };
+  expect(correctionCarriesAnotherRecord('No, Shop 3 paid 50k not 40k', capsToBola)).toBe(true);
+  expect(correctionCarriesAnotherRecord('No, she paid 50k not 40k', capsToBola)).toBe(false);
+});
