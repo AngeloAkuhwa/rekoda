@@ -1971,6 +1971,17 @@ function recordsStated(
 ): number {
   let records = 0;
   for (const segment of recordSegments(text, tail)) {
+    /* A share someone has not paid ("Bola has not paid the balance", "She hasn't paid the rest")
+     * states no payment: neither a record nor the record's own payment (Codex on #449 at 717f688). */
+    if (
+      !/\d/u.test(segment.text) &&
+      (PAYMENT_VERB.test(segment.verb) || SETTLES.test(segment.verb)) &&
+      RELATIVE_AMOUNT.test(segment.text) &&
+      /(?:(?<![\p{L}\p{N}])(?:not|never)|n['\u2019]t)(?:\s+(?:yet|fully|already))?\s*$/iu.test(
+        text.slice(Math.max(0, segment.index - 40), segment.index),
+      )
+    )
+      continue;
     /* Someone else paying a share with no figure ("Ada paid the rest") is a payment of its own
      * (Codex on #449 at 6cd8353; `RecordPayment.relativeAmount`). The held customer or a pronoun
      * paying the rest is left to the record's own payment. */
@@ -2305,6 +2316,9 @@ function trailingFigureCorrection(text: string, ownRecord = false): boolean {
     );
 }
 
+const JOINING_WORD =
+  /^(?:for|on|of|to|from|into|in|at|by|with|the|a|an|and|or|my|our|off|stock|inventory|store|shelf|warehouse)$/u;
+
 /** Whether a record segment restates the waiting draft: the draft's own verb, one of its item words,
  * and at most an apology before it. */
 function restatesOwnRecord(
@@ -2313,8 +2327,10 @@ function restatesOwnRecord(
   record: HeldRecord | null,
 ): boolean {
   if (!record?.ownVerb?.test(segment.verb) || !RESTATEMENT_OPENER.test(lead)) return false;
-  return (segment.text.toLowerCase().match(/\p{L}+/gu) ?? []).some((w) =>
-    itemWordHeld(w, record.words),
+  /* A joining word the draft's description shares ("for" in "fuel for generator") is no match:
+   * only a word naming the goods or purpose is (Codex on #449 at 717f688). */
+  return (segment.text.toLowerCase().match(/\p{L}+/gu) ?? []).some(
+    (w) => !JOINING_WORD.test(w) && itemWordHeld(w, record.words),
   );
 }
 
