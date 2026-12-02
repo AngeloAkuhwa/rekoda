@@ -171,11 +171,36 @@ describe('review of #449 at 25009bf (OD-79)', () => {
   ])('%s is another record', (_label, stored, text) => {
     expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
   });
+  /* Independent review of #449 at 1228206: a purchase with no product keeps no description words,
+   * so a second record beside it is never removed as the draft's own (fail closed). */
   it.each([
-    ['a purchase described, corrected', diesel50k, 'No, purchased diesel for 60k not 50k'],
-    ['a purchase described, bought', diesel50k, 'No, bought diesel for 60k not 50k'],
-  ])('%s is no other record', (_label, stored, text) => {
-    expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
+    [
+      'transport beside a described purchase',
+      diesel50k,
+      'Sorry, bought diesel for 60k not 50k. Also transport 4k',
+    ],
+    [
+      'more diesel beside a described purchase',
+      diesel50k,
+      'No, bought diesel for 60k not 50k. Also diesel for the truck 20k',
+    ],
+    ['a restated head with other figures', diesel50k, 'No, 60k not 50k. bought diesel 20k not 10k'],
+  ])('%s is another record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
+  });
+  /* Any figure after a transfer is its own amount, whatever the recipient's
+   * name looks like (independent review of #449 at 1228206). */
+  it.each([
+    ['an ampersand', 'Sorry, bought fuel for 6000 transfer to Musa & Sons 6000'],
+    ['initials', 'Sorry, bought fuel for 6000 transfer to A.B. Musa 6000'],
+    ['an abbreviation', 'Sorry, bought fuel for 6000 transfer to Musa Nig. Ltd 6000'],
+    ['a slash', 'Sorry, bought fuel for 6000 transfer to Ada/supplier 6000'],
+    [
+      'nine recipient words',
+      'Sorry, bought fuel for 6000 transfer to Ada Obi Musa Bello Okafor Eze Nwosu Ike Uche 6000',
+    ],
+  ])('a transfer recipient with %s is another record', (_label, text) => {
+    expect(correctionCarriesAnotherRecord(text, fuel5k)).toBe(true);
   });
   it('a long run of spaces after a transfer recipient is read in linear time', () => {
     const text = `Sorry, bought fuel for 6000 transfer to Ada${' '.repeat(4096)}x`;
