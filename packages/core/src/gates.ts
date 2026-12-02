@@ -1609,10 +1609,12 @@ function orderNounHasFigures(text: string, end: number): boolean {
 const ORDER_BALANCE_ONLY =
   /^[\s,;-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$/iu;
 
-/* After "transfer": its own amount, or a recipient of at most three words (never "not", which starts
- * a correcting phrase) and then an amount, on the same line and in the same sentence. */
+/* After "transfer" (leading space removed first, so a long run of spaces cannot backtrack): its own
+ * amount, or a recipient of at most five words (names with an apostrophe or hyphen, "Ada's account",
+ * "Chukwuemeka-Obi"; never "not", which starts a correcting phrase), with a comma, colon or dash
+ * before the amount allowed (independent review of #449 at 02656c3). */
 const TRANSFER_OWN_AMOUNT = new RegExp(
-  String.raw`^\s*(?:of\s+)?(?:to[^\S\n]+)?(?:(?!not\b)\p{L}+[^\S\n]+){0,3}(?:of[^\S\n]+)?(?:₦|NGN|N)?[^\S\n]*\d`,
+  String.raw`^(?:of\s+)?(?:to\s+)?(?:(?!not(?![\p{L}'’-]))[\p{L}'’-]+[,:;]?\s+){0,5}(?:of\s+)?(?:₦|NGN|N)?\s*\d`,
   'iu',
 );
 
@@ -1629,7 +1631,7 @@ function recordSegments(text: string): { verb: string; text: string; index: numb
         /* With its own amount ("6k transfer 6k to Ada") it is a transfer of its own (Codex on #449
          * at 3cbdce6), and so with its own recipient before its amount ("6k transfer to Ada 6k",
          * "6k transfer Ada 6k"; Codex on #449 at 806223a). */
-        !TRANSFER_OWN_AMOUNT.test(text.slice(m.index + m[0].length))
+        !TRANSFER_OWN_AMOUNT.test(text.slice(m.index + m[0].length).trimStart())
       ) &&
       /* A participle right after a bare count describes the item ("3 used phones", "4 returned
        * bags"), never another record (Codex on #449 at e307508). On the same line only: a verb that
