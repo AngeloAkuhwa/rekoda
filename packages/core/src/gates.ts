@@ -1599,7 +1599,9 @@ function paymentMethodTransfer(before: string): boolean {
     /* Only inside a record's own clause ("bought fuel for 6k transfer"); opening a clause of its own
      * ("…, 3k transfer to Musa", "and 3k transfer", "then 20k transfer") it is a transfer of its own
      * (independent review of #449 at ad95bbc). */
-    return new RegExp(RECORD_VERB_AT.source, 'iu').test(lastClause(before));
+    return (
+      new RegExp(RECORD_VERB_AT.source, 'iu').test(lastClause(before)) || !clauseAfterStated(before)
+    );
   }
   if (!/\d(?:\s*[km])?\s+(?:in|by|via|through|with)(?:\s+(?:a|bank))?\s*$/iu.test(before))
     return false;
@@ -1704,13 +1706,26 @@ const PASSIVE_FIGURE =
 /* A figure alone, the whole of a clause, before a verb ("3k paid", "and 3k transfer"). */
 const FRONT_FIGURE = /^\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?\s*$/iu;
 
-/** The last clause of this text: after its last sentence break, comma, "and" or "then". */
+/** The last clause of this text: after its last sentence break, comma (never a thousands separator,
+ * "6,000"), "and" or "then". */
 function lastClause(text: string): string {
   return (
     (text.split(RECORD_SENTENCE_BREAK).at(-1) ?? '')
-      .split(/,|(?<![\p{L}])(?:and|then)(?![\p{L}])/iu)
+      .split(/(?<!\d),|,(?!\d{3}(?!\d))|(?<![\p{L}])(?:and|then)(?![\p{L}])/iu)
       .at(-1) ?? ''
   );
+}
+
+/* What may open the correction before its own figure: nothing, or "No,", "Sorry," and the like. */
+const OWN_OPENING =
+  /^(?:\s*(?:no|nope|sorry|oh|ok|okay|actually|wait|oops|abeg|please|pls)(?![\p{L}\p{N}])[\s,.!:;-]*)*\s*$/iu;
+
+/** Whether this text's last clause follows something already stated (a record or a correction
+ * before it, in this text or the text it was sliced after), not the correction's own opening figure
+ * ("No, 6k transfer not 5k"; independent review of #449 at 68fc3de). */
+function clauseAfterStated(text: string): boolean {
+  const clause = lastClause(text);
+  return !OWN_OPENING.test(text.slice(0, text.length - clause.length));
 }
 
 /* Participles that describe an item after a bare count ("3 used phones", "4 returned bags"). */
@@ -1745,7 +1760,10 @@ function recordsStated(
     if (
       !/\d/u.test(segment.text) &&
       !PASSIVE_FIGURE.test(text.slice(0, segment.index)) &&
-      !FRONT_FIGURE.test(lastClause(text.slice(0, segment.index)))
+      !(
+        FRONT_FIGURE.test(lastClause(text.slice(0, segment.index))) &&
+        clauseAfterStated(text.slice(0, segment.index))
+      )
     )
       continue;
     /* "I didn't buy 10 ankara" denies the waiting record rather than stating one: its own verb,
