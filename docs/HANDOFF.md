@@ -18,6 +18,7 @@
   - A third independent review, of `07bc563`, found 1 BLOCKING, fixed in `ad8c577` (RED `2454c19`): a restatement with another record's verb ("Sorry, returned 10 ankara for 50k, paid 50k not 40k") replaced the purchase. Restatements and heads now use the draft's own verb (or its own payment verb).
   - A fourth independent review, of `a430bed`, found 0 BLOCKING and 1 IMPORTANT (older than #449), fixed in `fd3a3ac` (RED `f80c574`): money coming in after a correction beside a purchase or an expense ("received 6k", "she paid me 6k") counted as the draft's own payment. It now counts only in the draft's own direction, and "paid me" is accepted again for sales.
   - Codex at `a430bed` (three P2s, failing closed): the currency word, a held product name of several words, and an incoming payment's "me" now belong to a correction head (RED `6d299f3`, fix `09b474a`).
+  - 2 Dec 2026 (MVP Autopilot): CI on `69d4cec` failed five billing renewal tests unrelated to OD-79. Billing fixtures set `anchorDay` from the UTC date while `addMonth` reads the Lagos day, so between 23:00 and 24:00 UTC a settled renewal jumped two months and `subscription_apply_paid_charge` (0206) refused it. Reproduced with PostgreSQL and Node under libfaketime at 23:30 UTC; fixed in 22 fixture files (`03ae5c4`), no product change. Codex at `69d4cec` (P2, failing closed): "No, bought fuel for 6k not 5k" beside "fuel for generator" is one correction (RED `3ce1ef3`, fix `bd0ebfb`).
   - Details: the OD-79 row of `REKODA_LAUNCH_READINESS.md`. The owner merges.
 
 ## OD-79 PR, 29 Nov 2026 (history)
