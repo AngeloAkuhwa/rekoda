@@ -557,3 +557,48 @@ describe("the waiting record's own description before the corrected figure (OD-7
     expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
   });
 });
+
+/* Codex on #449 at e08ad4a: a measuring unit after the figure, and a denial of the waiting record
+ * ("I didn't buy 10 ankara"), are the corrected record's own. */
+describe('a unit after the figure and a denial of the waiting record (OD-79)', () => {
+  const tenRice = {
+    intent: 'RecordPurchase',
+    amount: 50_000,
+    quantity: 10,
+    productMention: 'rice',
+  };
+  const tenAnkara = {
+    intent: 'RecordPurchase',
+    amount: 50_000,
+    quantity: 10,
+    productMention: 'ankara',
+  };
+  it.each([
+    ['a quantity in kg', tenRice, 'No, bought 12 kg not 10 kg'],
+    ['a quantity in pcs', tenRice, 'No, bought 12 pcs not 10'],
+    [
+      'a denial and the record restated',
+      tenAnkara,
+      "No, I didn't buy 10 ankara, I bought 12 ankara",
+    ],
+    ['"did not"', tenAnkara, 'I did not buy 10 ankara. I bought 12 ankara'],
+  ])('%s is no other record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
+  });
+  it.each([
+    [
+      'a denial and two records',
+      tenAnkara,
+      "I didn't buy 10 ankara, I bought 12 ankara and sold 3 caps",
+    ],
+    [
+      'a denial of figures the draft does not hold',
+      tenAnkara,
+      "I didn't buy 8 ankara, I bought 12 ankara",
+    ],
+    ['a denial with another verb', tenAnkara, "I didn't sell 10 ankara, I bought 12 ankara"],
+    ['a unit beside a name', tenRice, 'No, bought 12 kg Ada not 10 kg'],
+  ])('%s is another record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
+  });
+});
