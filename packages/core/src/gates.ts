@@ -1412,7 +1412,7 @@ export function correctionHoldsOtherFigures(
 }
 
 /* A verb that states a record of its own: a sale, a payment, a purchase, an expense or an order. */
-const RECORD_VERBS = String.raw`(?:sold|sell|sells|selling|paid|pay|pays|bought|buy|buys|purchased|purchase|spent|spend|spends|ordered|order|orders|received|receive|collected|collect|charged|charge|invoiced|invoice|transferred|transfer|transfers|sent|send|sends|took|take|takes|gave|give|gives|got|get|gets|used|use|uses|refunded|refund|refunds|lent|lend|lends|borrowed|borrow|borrows|returned|return|returns|added|add|adds|removed|remove|removes)`;
+const RECORD_VERBS = String.raw`(?:sold|sell|sells|selling|paid|pay|pays|bought|buy|buys|purchased|purchase|spent|spend|spends|ordered|order|orders|received|receive|collected|collect|charged|charge|invoiced|invoice|transferred|transfer|transfers|sent|send|sends|took|take|takes|gave|give|gives|got|get|gets|used|use|uses|refunded|refund|refunds|lent|lend|lends|borrowed|borrow|borrows|returned|return|returns|added|add|adds|removed|remove|removes|spending|paying|buying|settled|settles|cleared|supplied|supplies|restocked|restock|restocks)`;
 const RECORD_VERB_AT = new RegExp(
   String.raw`(?<![\p{L}\p{N}])${RECORD_VERBS}(?![\p{L}\p{N}])`,
   'giu',
@@ -1499,6 +1499,10 @@ function paysForStatedRecord(
   /* Money the merchant pays out ("I paid her 40k", "we sent 40k") is never the payment a sale or an
    * order receives (Codex on #449 at aeea6c2). */
   if (ownPayment && ownPayment !== MONEY_OUT && /^(?:i|we)$/iu.test(token)) return false;
+  /* Beside a record that pays money out, only the merchant pays: the customer, "she", "he" or "they"
+   * paying is money coming in, another record ("No, 6k not 5k. Customer paid 6k"; independent
+   * review of #449 at 5f51a5f). */
+  if (ownPayment === MONEY_OUT && /^(?:she|he|they|customer|you)$/iu.test(token)) return false;
   if (/\d/u.test(token) || SAME_PAYER.test(token)) return true;
   /* The held customer, or the record's own party named again as the payer ("sold 3 caps to Bola,
    * Bola paid 50k"; Codex on #449 at e307508), each by the whole name ("to Bola Ige, Ada Ige paid"
@@ -2018,6 +2022,14 @@ function headSubject(before: string, held: HeldRecord | null, verb: string): boo
   /* Money the merchant pays out is never the payment a sale or an order receives ("I paid her 50k not
    * 40k"; Codex on #449 at a5a2c98). */
   if (PAYMENT_VERB.test(verb) && held?.paymentVerb === PAYMENT_VERB && /^(?:i|we)$/iu.test(token))
+    return false;
+  /* Beside a record that pays money out, the customer's payment is money coming in (independent
+   * review of #449 at 5f51a5f). */
+  if (
+    PAYMENT_VERB.test(verb) &&
+    held?.paymentVerb === MONEY_OUT &&
+    /^(?:she|he|they|customer|you)$/iu.test(token)
+  )
     return false;
   if (HEAD_SUBJECT.test(token) || HEAD_CONNECTOR.test(token)) return true;
   return isParty(payerSpan(before).words, held?.party);
