@@ -1557,10 +1557,14 @@ function recordsStated(
   text: string,
   afterRecord = false,
   ownPayment: RegExp | null = null,
+  denied: HeldRecord | null = null,
 ): number {
   let records = 0;
   for (const segment of recordSegments(text)) {
     if (!/\d/u.test(segment.text)) continue;
+    /* "I didn't buy 10 ankara" denies the waiting record rather than stating one: its own verb,
+     * negated, with only the draft's own figures (Codex on #449 at e08ad4a). */
+    if (denied && deniesDraft(text.slice(0, segment.index), segment, denied)) continue;
     /* After a record (one stated here, or the correction this text follows), its own payment is
      * not another record. */
     const stated = records > 0 || afterRecord;
@@ -1576,9 +1580,27 @@ const HELD_FIGURE_GAP =
   /^(?=[^]*[\p{L}@])\s*((?:\p{L}+\s+)*?)(?:(?:at|for|@)\s*)?(?:₦|NGN|N)?\s*$/iu;
 
 /** Whether every word is one of the draft's item words ("red caps" beside red caps; Codex on #449
- * at a430bed). No words is true. */
+ * at a430bed) or a measuring unit ("12 kg", "12 pcs"; Codex on #449 at e08ad4a). No words is true. */
 function itemWordsHeld(text: string | undefined, words: ReadonlySet<string>): boolean {
-  return (text?.toLowerCase().match(/\p{L}+/gu) ?? []).every((w) => itemWordHeld(w, words));
+  return (text?.toLowerCase().match(/\p{L}+/gu) ?? []).every(
+    (w) => UNIT_WORDS.has(w) || itemWordHeld(w, words),
+  );
+}
+
+/* A negation right before a verb: "didn't buy", "did not buy", "never bought". */
+const NEGATED_VERB = /(?:\bdid\s*n['’]?t|\bdid\s+not|\bnever|\bnot)\s*$/iu;
+
+/** Whether a segment denies the waiting record: the draft's own verb, negated, and every figure the
+ * draft's own ("No, I didn't buy 10 ankara, I bought 12 ankara" beside 10 ankara). */
+function deniesDraft(
+  before: string,
+  segment: { verb: string; text: string },
+  held: HeldRecord,
+): boolean {
+  if (!held.figures || !held.ownVerb?.test(segment.verb) || !NEGATED_VERB.test(before))
+    return false;
+  const figures = [...segment.text.matchAll(ANY_FIGURE)];
+  return figures.length > 0 && figures.every((f) => figureHeld(f[1]!.trim(), held.figures!));
 }
 
 /* The verbs that state each kind of record, and the payment verbs its own payment may use (money in
@@ -1796,7 +1818,7 @@ export function correctionCarriesAnotherRecord(
   const held = record && !ADDS_ANOTHER_RECORD.test(text) ? record : wordsOnly;
   const phrases = [...text.matchAll(CORRECTING_PHRASE)];
   const ownPayment = record?.paymentVerb ?? null;
-  if (phrases.length === 0) return recordsStated(text, false, ownPayment) > 1;
+  if (phrases.length === 0) return recordsStated(text, false, ownPayment, held) > 1;
   /* After each correcting phrase, up to the next one or the end. Before a next one, the last verb
    * may open that correction ("price 60k not 50k, she paid 50k not 40k", Codex on #449 at a90eef3). */
   for (let i = 0; i < phrases.length; i += 1) {
