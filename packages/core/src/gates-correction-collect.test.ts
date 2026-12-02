@@ -82,6 +82,21 @@ describe('a share paid to someone else and goods collected (OD-79)', () => {
       capsToBola,
       'No, sold 3 caps at 50k not 40k. She received the rest',
     ],
+    [
+      'a payment after the held customer paid the rest',
+      capsToBola,
+      'No, sold 3 caps at 50k not 40k. Bola paid the rest. Bola paid 40k cash',
+    ],
+    [
+      'the held customer as a dash-labelled receiver of the balance',
+      capsToBola,
+      'No, sold 3 caps at 50k not 40k. Bola \u2014 received the balance',
+    ],
+    [
+      'the held customer as a hyphen-labelled receiver of the balance',
+      capsToBola,
+      'No, sold 3 caps at 50k not 40k. Bola - received the balance',
+    ],
     ['money collected beside a purchase', ankara, 'No, 60k not 50k. Collected 60k not 50k'],
     ['other goods collected beside a purchase', ankara, 'No, collected 10 lace for 60k not 50k'],
   ])('%s is another record', (_label, stored, text) => {
