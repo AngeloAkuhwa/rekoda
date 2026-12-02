@@ -280,3 +280,26 @@ describe('negation first, a sentence break, a verbless correction and a stock lo
     expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
   });
 });
+
+/* Codex on #449 at 77c1e6d: a leading verbless correction is a record its own payment may follow. */
+describe('a leading verbless correction and its own payment (OD-79)', () => {
+  const capsPaid40k = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Bola' },
+    items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
+    amountPaid: 40_000,
+  };
+  const fuel5k = { intent: 'RecordExpense', description: 'fuel for generator', amount: 5_000 };
+  it.each([
+    ["the sale's own payment", capsPaid40k, 'No, price was 50k, Bola paid 40k cash'],
+    ["the expense's own payment", fuel5k, 'No, fuel was 6k. Paid 6k cash'],
+  ])('%s after it is no other record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
+  });
+  it.each([
+    ['a payment with its own purpose', fuel5k, 'No, fuel was 6k. Paid 6k for diesel'],
+    ['two payments', capsPaid40k, 'No, price was 50k, Bola paid 40k cash, then paid 40k cash'],
+  ])('%s after it is another record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
+  });
+});
