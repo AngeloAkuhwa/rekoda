@@ -1,0 +1,56 @@
+/**
+ * The direction of a payment beside a record that pays money out, and verbs that state a record
+ * outside the core list (OD-79, OWN-102(2)). Independent review of #449 at 5f51a5f.
+ */
+import { describe, expect, it } from 'vitest';
+import { correctionCarriesAnotherRecord } from './gates.js';
+
+describe('money coming in beside an expense or a purchase (OD-79)', () => {
+  const fuel5k = { intent: 'RecordExpense', description: 'fuel for generator', amount: 5_000 };
+  const tenAnkara40k = {
+    intent: 'RecordPurchase',
+    amount: 40_000,
+    quantity: 10,
+    productMention: 'ankara',
+  };
+  it.each([
+    ['the customer paying', fuel5k, 'No, 6k not 5k. Customer paid 6k'],
+    ['the customer having paid', fuel5k, 'No, 6k not 5k. Customer has paid 6k'],
+    ['"she paid"', fuel5k, 'No, 6k not 5k. She paid 6k'],
+    ['"he sent"', fuel5k, 'No, 6k not 5k. He sent 6k'],
+    ['"they transferred"', fuel5k, 'No, 6k not 5k, they transferred 6k'],
+    ['after a restated expense', fuel5k, 'Sorry, spent 6k on fuel, customer paid 6k'],
+    ['after a verbless correction', fuel5k, 'No, fuel was 6k. She paid 6k'],
+    ['beside a purchase', tenAnkara40k, 'No, 50k not 40k. She paid 50k'],
+    ['"she" at a head beside an expense', fuel5k, 'No, she paid 6k not 5k'],
+    ['"customer" at a head beside an expense', fuel5k, 'No, customer paid 6k not 5k'],
+  ])('%s is another record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
+  });
+  it.each([
+    ['the merchant paying', fuel5k, 'No, 6k not 5k. I paid 6k cash'],
+    ['no payer', fuel5k, 'No, 6k not 5k. Paid 6k cash'],
+    ['"we" at a head', fuel5k, 'No, we paid 6k not 5k'],
+  ])('%s is no other record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
+  });
+});
+
+describe('verbs outside the core list (OD-79)', () => {
+  const fuel5k = { intent: 'RecordExpense', description: 'fuel for generator', amount: 5_000 };
+  const caps3 = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Bola' },
+    items: [{ name: 'caps', quantity: 3, unitPrice: 50_000 }],
+  };
+  it.each([
+    ['"spending"', fuel5k, 'No, 6k not 5k. Spending 6k on diesel'],
+    ['"paying"', fuel5k, 'No, 6k not 5k. Paying mechanic 6k'],
+    ['"settled"', caps3, 'No, 4 not 3. Ada settled 50k'],
+    ['"cleared"', caps3, 'No, 4 not 3. Ada cleared 50k'],
+    ['"supplied"', caps3, 'No, 4 not 3. Musa supplied 4 caps'],
+    ['"restocked"', caps3, 'No, 4 not 3. Restocked 4 caps'],
+  ])('%s after a correction is another record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
+  });
+});
