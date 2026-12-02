@@ -205,3 +205,63 @@ describe("the payer before the waiting record's corrected payment (OD-79)", () =
     expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
   });
 });
+
+/* Codex on #449 at 9100718: the sale's own customer may be named again in a sale restated before its
+ * corrected payment; a receipt with someone else as its recipient is another record. */
+describe("the held customer and a receipt's recipient (OD-79)", () => {
+  const wigsPaid40k = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Bola' },
+    items: [{ name: 'wigs', quantity: 3, unitPrice: 30_000 }],
+    amountPaid: 40_000,
+  };
+  const capsPaid50k = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Bola' },
+    items: [{ name: 'caps', quantity: 2, unitPrice: 50_000 }],
+    amountPaid: 50_000,
+  };
+  it.each([
+    [
+      'the held customer in a sale restated before its payment',
+      wigsPaid40k,
+      'Sorry, sold 3 wigs at 30k to Bola, she paid 50k not 40k',
+    ],
+    [
+      'the merchant receiving',
+      capsPaid50k,
+      'Sorry, sold 3 caps at 50k to Bola, I received 50k cash',
+    ],
+    [
+      'the merchant having collected',
+      capsPaid50k,
+      'Sorry, sold 3 caps at 50k to Bola, we have collected 50k cash',
+    ],
+  ])('%s is no other record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
+  });
+  it.each([
+    [
+      'another customer in a sale restated before its payment',
+      wigsPaid40k,
+      'Sorry, sold 3 wigs at 30k to Ada, she paid 50k not 40k',
+    ],
+    [
+      'someone else receiving',
+      capsPaid50k,
+      'Sorry, sold 3 caps at 50k to Bola, Ada received 50k cash',
+    ],
+    [
+      'someone else collecting',
+      capsPaid50k,
+      'Sorry, sold 3 caps at 50k to Bola, Ada collected 50k',
+    ],
+    [
+      'someone else having received',
+      capsPaid50k,
+      'Sorry, sold 3 caps at 50k to Bola, Ada has received 50k cash',
+    ],
+  ])('%s is another record', (_label, stored, text) => {
+    expect(correctionCarriesAnotherRecord(text, stored)).toBe(true);
+  });
+});
