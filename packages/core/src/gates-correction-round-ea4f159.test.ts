@@ -33,6 +33,10 @@ describe('OD-79, Codex on #449 at ea4f159', () => {
       'a receipt from the held customer first',
       'Sorry, I received the balance from Bola. Sold 3 caps at 50k to Ada',
     ],
+    [
+      'the held customer paying a figure first',
+      'Sorry, Bola paid 40k cash. Sold 3 caps at 50k to Ada',
+    ],
   ])('%s beside a sale restated to another customer is another record', (_label, text) => {
     expect(correctionCarriesAnotherRecord(text, paidCapsToBola, ['Bola'])).toBe(true);
   });

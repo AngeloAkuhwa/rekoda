@@ -1484,6 +1484,10 @@ function paysForStatedRecord(
   /* The waiting draft's customer, who may be named as the payer ("Bola paid 40k"; Codex on #449 at
    * 3cbdce6). */
   party: readonly (readonly string[])[] | null = null,
+  /* The whole message, where a sale restated to another customer may stand after the payment as well
+   * as before it ("Sorry, Bola paid 40k cash. Sold 3 caps at 50k to Ada"; Codex on #449 at
+   * ea4f159). */
+  message: string = before,
 ): boolean {
   /* Each run of space read as one, so `PAYMENT_ONLY`'s spaces are scanned once (Codex on #449 at
    * db2bc8a). */
@@ -1518,7 +1522,8 @@ function paysForStatedRecord(
     if (MERCHANT_RECEIVES.test(segment.verb))
       return /^(?:i|we)$/iu.test((words.at(-1) ?? '').replace(/[^\p{L}]/gu, ''));
     return (
-      isParty(payerSpan(before).words, party) && !restatedElsewhere(before, payerSpan(before).words)
+      isParty(payerSpan(before).words, party) &&
+      !restatedElsewhere(message, payerSpan(before).words)
     );
   }
   const token = (words.at(-1) ?? '').replace(/[^\p{L}\p{N}]/gu, '');
@@ -1564,7 +1569,7 @@ function paysForStatedRecord(
   /* A sale this text restates to another customer is not the held customer's: their payment beside
    * it is a record of its own ("Sorry, sold 3 caps at 50k to Ada. Bola paid 40k cash" beside Bola's
    * sale; Codex on #449 at 4ed1a27). */
-  if (restatedElsewhere(before, payer)) return false;
+  if (restatedElsewhere(message, payer)) return false;
   if (isParty(payer, party)) return true;
   const named = new RegExp(
     String.raw`(?<![\p{L}\p{N}])to\s+${payer.map((w) => w.replace(/[^\p{L}\p{N}_]/gu, '')).join(String.raw`\s+`)}(?![\p{L}\p{N}])`,
@@ -1764,6 +1769,9 @@ function recordSegments(
   /* The waiting draft's customer, when known: a discount "gave" to anyone else is a record of its
    * own (Codex on #449 at 4ed1a27). */
   party: readonly (readonly string[])[] | null = null,
+  /* Whether the waiting draft can carry a discount: beside one that cannot (an expense, a purchase),
+   * "I gave a discount of 6k" is a record of its own (Codex on #449 at ea4f159). */
+  holdsDiscount = true,
 ): { verb: string; text: string; index: number }[] {
   /* "Transfer" right after a figure, or after "by", "in", "via", "through" or "with", is how it was
    * paid ("6k transfer", "paid 50k by transfer"), never another record (Codex on #449 at ac271a9
@@ -1818,7 +1826,7 @@ function recordSegments(
           text.slice(m.index + m[0].length),
         )
       ) &&
-      !gaveDiscount(text, m, party) &&
+      !(holdsDiscount && gaveDiscount(text, m, party)) &&
       /* "For the order" is what a payment was for, the noun, never an order verb (Codex on #449 at
        * 3b30f3a), unless figures follow it before the next verb ("waiting for the order 5 caps at
        * 50k"; independent review of #449 at a8932dc). */
@@ -1831,7 +1839,7 @@ function recordSegments(
   /* A discount clause ends the segment before it, so it never becomes part of that record's text
    * ("Bola paid 40k. I gave her 4k discount"; Codex on #449 at 4b63ca7). */
   const cuts = [...text.matchAll(RECORD_VERB_AT)]
-    .filter((m) => gaveDiscount(text, m, party))
+    .filter((m) => holdsDiscount && gaveDiscount(text, m, party))
     .map((m) => {
       const before = text.slice(0, m.index);
       const breakAt = Math.max(...[...'.!?;,\n'].map((c) => before.lastIndexOf(c)));
@@ -1936,7 +1944,12 @@ const RELATIVE_AMOUNT =
   /(?<![\p{L}\p{N}])(?:(?:the|her|his|their|its|your|my|our)\s+(?:rest|balance|remainder|remaining|outstanding|difference|debts?)|(?:remaining|outstanding)\s+(?:balance|amount|debt)|in\s+full|everything|half|(?<=(?<![\p{L}\p{N}])(?:paid|pay|pays|paying|transferred|transfer|transfers|sent|send|sends|settled|settle|settles|settling|cleared|clear|clears|clearing|received|receive|receives|receiving|collected|collect|collects|collecting)(?:\s+off)?\s+)(?:balance|remainder|difference))(?![\p{L}\p{N}])/iu;
 /** Whether the subject before a payment verb is a named payer other than the held customer, the
  * merchant or a pronoun. */
-function otherNamedPayer(before: string, party: readonly (readonly string[])[] | null): boolean {
+function otherNamedPayer(
+  before: string,
+  party: readonly (readonly string[])[] | null,
+  /* The whole message (see `paysForStatedRecord`; Codex on #449 at ea4f159). */
+  message: string = before,
+): boolean {
   const words = before.trim().split(/\s+/u);
   while (words.length > 1 && SUBJECT_FILLER.test(words.at(-1) ?? '')) words.pop();
   if (words.length > 1 && /^[-\u2013\u2014]+$/u.test(words.at(-1) ?? '')) words.pop();
@@ -1950,7 +1963,7 @@ function otherNamedPayer(before: string, party: readonly (readonly string[])[] |
   const payer = payerSpan(before).words;
   /* The held customer paying beside a sale restated to another customer pays for a record of their
    * own ("Sorry, sold 3 caps at 50k to Ada. Bola paid the balance"; Codex on #449 at 3ae789f). */
-  return payer.length > 0 && (!isParty(payer, party) || restatedElsewhere(before, payer));
+  return payer.length > 0 && (!isParty(payer, party) || restatedElsewhere(message, payer));
 }
 
 /** Whether a share paid with no figure goes the other way from the record's own payment ("Customer
@@ -2018,6 +2031,8 @@ function relativeReceivedElsewhere(
   before: string,
   segment: { verb: string; text: string },
   party: readonly (readonly string[])[] | null = null,
+  /* The whole message (see `paysForStatedRecord`; Codex on #449 at ea4f159). */
+  message: string = before,
 ): boolean {
   if (!MERCHANT_RECEIVES.test(segment.verb)) return false;
   /* Received "from" someone other than the held customer ("I received the rest from Ada"; Codex on
@@ -2036,7 +2051,7 @@ function relativeReceivedElsewhere(
     const named = source.filter((w) => !/^(?:the|our|my)$/u.test(w));
     if (named.length === 0) continue;
     if (named.length === 1 && /^(?:her|him|them|customer|buyer|client)$/u.test(named[0]!)) continue;
-    if (!isParty(named, party) || restatedElsewhere(before, named)) return true;
+    if (!isParty(named, party) || restatedElsewhere(message, named)) return true;
   }
   const words = before.trim().split(/\s+/u);
   while (words.length > 1 && SUBJECT_FILLER.test(words.at(-1) ?? '')) words.pop();
@@ -2060,12 +2075,22 @@ function recordsStated(
   denied: HeldRecord | null = null,
   /* Whether the record's one payment is already spoken for, by a corrected payment head or an earlier
    * part of the message (Codex on #449 at f61e3b6). */
-  payment: { paid: boolean; party?: readonly (readonly string[])[] | null } = { paid: false },
+  payment: {
+    paid: boolean;
+    party?: readonly (readonly string[])[] | null;
+    holdsDiscount?: boolean;
+  } = { paid: false },
   /* When the text starts the message, the rest of the message after it (see `recordSegments`). */
   tail: string | null = null,
 ): number {
   let records = 0;
-  for (const segment of recordSegments(text, tail, denied?.party ?? payment.party ?? null)) {
+  const whole = `${text}${tail ?? ''}`;
+  for (const segment of recordSegments(
+    text,
+    tail,
+    denied?.party ?? payment.party ?? null,
+    denied?.holdsDiscount ?? payment.holdsDiscount ?? true,
+  )) {
     /* A share someone has not paid ("Bola has not paid the balance", "She hasn't paid the rest")
      * states no payment: neither a record nor the record's own payment (Codex on #449 at 717f688). */
     if (
@@ -2085,7 +2110,11 @@ function recordsStated(
       /* Settling a share is paying it ("Ada cleared the balance"; Codex on #449 at 43365f6). */
       (PAYMENT_VERB.test(segment.verb) || SETTLES.test(segment.verb)) &&
       RELATIVE_AMOUNT.test(segment.text) &&
-      (otherNamedPayer(text.slice(0, segment.index), denied?.party ?? payment.party ?? null) ||
+      (otherNamedPayer(
+        text.slice(0, segment.index),
+        denied?.party ?? payment.party ?? null,
+        whole,
+      ) ||
         relativeWrongWay(text.slice(0, segment.index), segment, ownPayment) ||
         /* Or paid to someone else ("Bola paid him the rest"; Codex on #449 at dcde349). */
         payeeElsewhere(segment.text, ownPayment) ||
@@ -2094,6 +2123,7 @@ function recordsStated(
           text.slice(0, segment.index),
           segment,
           denied?.party ?? payment.party ?? null,
+          whole,
         ) ||
         /* Or paid for a purpose of its own, or marked as another ("I paid the rest for diesel as
          * well"; Codex on #449 at 8510f8e), as a payment with a figure is. */
@@ -2152,6 +2182,7 @@ function recordsStated(
         segment,
         ownPayment,
         denied?.party ?? payment.party ?? null,
+        whole,
       )
     ) {
       payment.paid = true;
@@ -2304,6 +2335,8 @@ interface HeldRecord {
   readonly paymentVerb: RegExp | null;
   /* Each name of the customer it names, as words in order, if any (["bola", "ige"]). */
   readonly party: readonly (readonly string[])[];
+  /* Whether it can carry a discount the merchant gives: only a sale (or a draft of unknown kind). */
+  readonly holdsDiscount: boolean;
 }
 
 /** The words naming what a draft records: its items' names and a purchase's product. */
@@ -2343,6 +2376,7 @@ function heldRecord(
   const kind = draftKind(command);
   return {
     party,
+    holdsDiscount: kind === null || kind === 'RecordSale',
     figures: draftFigures(command),
     words,
     ownVerb: kind ? ownVerbsOf(kind, command) : null,
@@ -2459,23 +2493,26 @@ function partyAfterCorrection(
   /* A comma closing the correcting phrase ("received 50k, not 40k, from Ada") opens the same clause
    * (Codex on #449 at 3ae789f). */
   tail = tail.replace(/^\s*,/u, '');
-  /* After any method ("by transfer from Ada"; Codex on #449 at 4b63ca7). */
-  const found =
-    /^\s*(?:(?:(?:by|via|through|in|with)\s+)?(?:bank\s+)?(?:transfer|cash|pos|card)\s+)?(?:from|to)\s+([^,.;:!?\n]*)/iu.exec(
-      tail,
+  /* Anywhere in the payment's own clause, not only right after the correcting phrase or its method
+   * ("by transfer from Ada"; Codex on #449 at 4b63ca7): a time or a method before the party ("I
+   * received 50k not 40k today from Ada") does not hide it (Codex on #449 at ea4f159). Each "from" or
+   * "to" is read up to the next one. */
+  const clause = tail.split(/[,.;:!?\n]/u)[0] ?? '';
+  const marks = [...clause.matchAll(/(?<![\p{L}\p{N}])(?:from|to)\s+/giu)];
+  return marks.some((mark, i) => {
+    const span = clause.slice(mark.index + mark[0].length, marks[i + 1]?.index ?? clause.length);
+    const rest = span.split(
+      /(?<![\p{L}\p{N}])(?:by|via|through|in|on|and|then|today|yesterday)(?![\p{L}\p{N}])/iu,
+    )[0]!;
+    if (TO_MERCHANT.test(rest.trim())) return false;
+    const words = (rest.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? []).filter(
+      (w) => !/^(?:the|a|cash|transfer|pos)$/u.test(w),
     );
-  if (!found) return false;
-  const rest = found[1]!.split(
-    /(?<![\p{L}\p{N}])(?:by|via|through|in|on|and|then)(?![\p{L}\p{N}])/iu,
-  )[0]!;
-  if (TO_MERCHANT.test(rest.trim())) return false;
-  const words = (rest.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? []).filter(
-    (w) => !/^(?:the|a|cash|transfer|pos)$/u.test(w),
-  );
-  if (words.length === 0) return false;
-  if (words.length === 1 && /^(?:her|him|them|customer|client|buyer)$/u.test(words[0]!))
-    return false;
-  return !isParty(words, party);
+    if (words.length === 0) return false;
+    if (words.length === 1 && /^(?:her|him|them|customer|client|buyer)$/u.test(words[0]!))
+      return false;
+    return !isParty(words, party);
+  });
 }
 
 /** Whether a purpose follows a corrected payment's correcting phrase, perhaps after its method, that
@@ -2856,7 +2893,11 @@ export function correctionCarriesAnotherRecord(
           leadClause === 1,
           ownPayment,
           held,
-          { paid: leadPaid, party: record?.party ?? null },
+          {
+            paid: leadPaid,
+            party: record?.party ?? null,
+            holdsDiscount: record?.holdsDiscount ?? true,
+          },
           '',
         ) >
       1
@@ -2864,7 +2905,11 @@ export function correctionCarriesAnotherRecord(
   }
   /* A corrected payment head ("Bola paid 60k not 50k") is the record's one payment: a payment after
    * it is another (Codex on #449 at f61e3b6). The allowance is shared by every part of the message. */
-  const payment = { paid: false, party: record?.party ?? null };
+  const payment = {
+    paid: false,
+    party: record?.party ?? null,
+    holdsDiscount: record?.holdsDiscount ?? true,
+  };
   for (let i = 0; i < phrases.length; i += 1) {
     const start = i === 0 ? 0 : phrases[i - 1]!.index + phrases[i - 1]![0].length;
     const head = recordSegments(text.slice(start, phrases[i]!.index)).at(-1);
