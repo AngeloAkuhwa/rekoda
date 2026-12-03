@@ -208,3 +208,38 @@ describe('OD-79, review of cd5c906', () => {
     expect(correctionCarriesAnotherRecord(text, draft, ['Bola'])).toBe(false);
   });
 });
+
+/* Codex on #449 at 174f3f9. */
+describe('OD-79, Codex at 174f3f9', () => {
+  const capsToBolaAde = {
+    ...capsToBola,
+    customer: { kind: 'mention', mention: 'Bola Ade' },
+  };
+  it.each([
+    [
+      'the previous customer sharing a first name paying',
+      capsToBolaAde,
+      'No, customer is Bola Ige. Bola Ade paid 40k cash',
+    ],
+  ])('%s is another record', (_label, draft, text) => {
+    expect(correctionCarriesAnotherRecord(text, draft, ['Bola Ade'])).toBe(true);
+  });
+  it.each([
+    ['a time after a corrected goods head', capsToBola, 'No, sold 4 caps yesterday, not 3'],
+    ['the merchant receiving, colon-labelled', capsToBola, 'No, I: received 50k not 40k'],
+    ['the merchant collecting, dash-labelled', capsToBola, 'No, We - collected 50k not 40k'],
+    [
+      'the held customer named more fully paying',
+      capsToBolaAde,
+      'No, customer is Bola Ade. Bola Ade paid 40k cash',
+    ],
+  ])('%s stays one correction', (_label, draft, text) => {
+    expect(correctionCarriesAnotherRecord(text, draft, ['Bola Ade'])).toBe(false);
+  });
+  it.each([
+    ['another item with a time', capsToBola, 'No, sold 4 hats yesterday, not 3'],
+    ['someone else receiving, colon-labelled', capsToBola, 'No, Ada: received 50k not 40k'],
+  ])('control: %s is another record', (_label, draft, text) => {
+    expect(correctionCarriesAnotherRecord(text, draft, ['Bola'])).toBe(true);
+  });
+});
