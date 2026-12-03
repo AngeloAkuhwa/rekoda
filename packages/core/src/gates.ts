@@ -3015,10 +3015,16 @@ function opensNextCorrection(
   /* One word after the figure is the item it counts, so it must be the draft's own ("paid 6k
    * diesel" beside fuel, or "at 50k Ada", names something else). With no draft to read, any one
    * word, as before. */
-  if (!held) return /^\p{L}+$/u.test(after);
-  return HELD_WORDS.test(after) && itemWordsHeld(after, held.words);
+  /* When it happened may follow the item ("sold 4 caps yesterday, not 3"; Codex on #449 at
+   * 174f3f9). */
+  const item = after.replace(HEAD_ITEM_TIME, '');
+  if (!held) return /^\p{L}+$/u.test(item);
+  return HELD_WORDS.test(item) && itemWordsHeld(item, held.words);
 }
 
+/* A time qualifier after the item a head counts. */
+const HEAD_ITEM_TIME =
+  /\s+(?:today|yesterday|tonight|this\s+(?:morning|afternoon|evening|week)|last\s+(?:night|week))$/iu;
 /* A time qualifier alone after a head's last figure, with an optional payment method before it. */
 const HEAD_TIME_TAIL =
   /^(?:(?:cash|transfer|pos|(?:in|by|via|through|with)\s+(?:cash|transfer|bank\s+transfer|pos|card))\s+)?(?:today|yesterday|tonight|this\s+(?:morning|afternoon|evening|week)|last\s+(?:night|week))$/iu;
@@ -3115,6 +3121,9 @@ function headSubject(before: string, held: HeldRecord | null, verb: string): boo
   if (words.length > 1 && /^[-\u2013\u2014]+$/u.test(words.at(-1) ?? '')) {
     words.pop();
     if (figureBeforeVerb(words)) return true;
+    /* The merchant receiving, labelled ("We - collected 50k not 40k"), is the record's own receipt,
+     * as unlabelled (Codex on #449 at 174f3f9). */
+    if (MERCHANT_RECEIVES.test(verb) && MERCHANT_SUBJECT.test(words.at(-1) ?? '')) return true;
     return !MERCHANT_RECEIVES.test(verb) && isParty(payerSpan(before).words, held?.party);
   }
   const last = words.at(-1) ?? '';
@@ -3123,8 +3132,11 @@ function headSubject(before: string, held: HeldRecord | null, verb: string): boo
    * #449 at 919da72). */
   /* Only the merchant receives, labelled or not ("Bola: received 50k not 40k" is Bola's receipt,
    * never the sale's payment; Codex on #449 at 9c01621). */
-  if (token !== '' && /:$/u.test(last))
+  if (token !== '' && /:$/u.test(last)) {
+    /* "I: received 50k not 40k" is the merchant's own receipt (Codex on #449 at 174f3f9). */
+    if (MERCHANT_RECEIVES.test(verb) && /^(?:i|we)$/u.test(token)) return true;
     return !MERCHANT_RECEIVES.test(verb) && isParty(payerSpan(before).words, held?.party);
+  }
   /* A numbered payer ("Customer 3 paid 50k not 40k") is a payer of their own (Codex on #449 at
    * e6eb961). */
   if (
@@ -3172,6 +3184,8 @@ function headSubject(before: string, held: HeldRecord | null, verb: string): boo
   return isParty(payerSpan(before).words, held?.party);
 }
 const HEAD_SUBJECT = /^(?:i|we|she|he|they|customer)$/iu;
+/* The merchant as a subject, with any punctuation around it. */
+const MERCHANT_SUBJECT = /^[^\p{L}\p{N}]*(?:i|we)[^\p{L}\p{N}]*$/iu;
 const HEAD_CONNECTOR =
   /^(?:and|then|so|ok|okay|yes|yeah|well|no+|nope|nah|sorry|correction|oh|actually|it|was)$/iu;
 
@@ -3350,11 +3364,23 @@ function replacedCustomerPays(text: string, record: HeldRecord): boolean {
     if (heldNames.has(name)) replaced.push({ name, from: m.index + m[0].length });
   }
   for (const m of text.matchAll(
-    /(?<![\p{L}\p{N}])(?:(?:change|changed|switch|make)[^\S\n]+(?:the[^\S\n]+|it[^\S\n]+)?(?:customer|buyer|client|name|payer)?[^\S\n]*to|(?:customer|buyer|client|payer)[^\S\n]+(?:should[^\S\n]+be|is|was))[^\S\n]+(\p{L}+)(?![\p{L}\p{N}])/giu,
+    /(?<![\p{L}\p{N}])(?:(?:change|changed|switch|make)[^\S\n]+(?:the[^\S\n]+|it[^\S\n]+)?(?:customer|buyer|client|name|payer)?[^\S\n]*to|(?:customer|buyer|client|payer)[^\S\n]+(?:should[^\S\n]+be|is|was))[^\S\n]+(\p{L}+(?:[^\S\n]+\p{L}+){0,2})(?![\p{L}\p{N}])/giu,
   )) {
-    const first = m[1]!.toLowerCase();
-    if ([...heldNames].some((name) => name.split(' ')[0] === first)) continue;
-    if (/^(?:it|her|him|them|me|us|the|a|an|my|our|not|no|yes|be)$/u.test(first)) continue;
+    /* The corrected name whole ("customer is Bola Ige" beside Bola Ade is another customer; Codex on
+     * #449 at 174f3f9), up to the first word that is no part of a name. */
+    const corrected: string[] = [];
+    for (const w of m[1]!.toLowerCase().split(/\s+/u)) {
+      if (corrected.length > 0 && (NAME_STOP.test(w) || RECORD_VERB_WORD.test(w))) break;
+      corrected.push(w);
+    }
+    if (/^(?:it|her|him|them|me|us|the|a|an|my|our|not|no|yes|be)$/u.test(corrected[0]!)) continue;
+    /* The held customer named again, more or less fully ("customer is Bola" beside Bola Ade, or
+     * "customer is Bola Ade" beside Bola), is no replacement. */
+    const sameCustomer = party.some((name) => {
+      const n = Math.min(name.length, corrected.length);
+      return name.slice(0, n).join(' ') === corrected.slice(0, n).join(' ');
+    });
+    if (sameCustomer) continue;
     for (const name of heldNames) replaced.push({ name, from: m.index + m[0].length });
   }
   return replaced.some(({ name, from }) =>
