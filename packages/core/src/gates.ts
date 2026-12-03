@@ -1414,7 +1414,7 @@ export function correctionHoldsOtherFigures(
 }
 
 /* A verb that states a record of its own: a sale, a payment, a purchase, an expense or an order. */
-const RECORD_VERBS = String.raw`(?:sold|sell|sells|selling|paid|pay|pays|bought|buy|buys|purchased|purchase|spent|spend|spends|ordered|order|orders|received|receive|receives|collected|collect|collects|charged|charge|invoiced|invoice|transferred|transfer|transfers|sent|send|sends|took|take|takes|gave|give|gives|got|get|gets|used|use|uses|refunded|refund|refunds|lent|lend|lends|borrowed|borrow|borrows|returned|return|returns|added|add|adds|removed|remove|removes|spending|paying|buying|receiving|collecting|settled|settles|settle|settling|cleared|clears|clear|clearing|supplied|supply|supplying|restocked|restock|restocks)`;
+const RECORD_VERBS = String.raw`(?:sold|sell|sells|selling|paid|pay|pays|bought|buy|buys|purchased|purchase|spent|spend|spends|ordered|order|orders|received|receive|receives|collected|collect|collects|charged|charge|invoiced|invoice|transferred|transfer|transfers|sent|send|sends|took|take|takes|gave|give|gives|got|get|gets|used|use|uses|refunded|refund|refunds|lent|lend|lends|borrowed|borrow|borrows|returned|return|returns|added|add|adds|removed|remove|removes|spending|paying|buying|receiving|collecting|settled|settles|settle|settling|cleared|clears|clear|clearing|supplied|supply|supplying|restocked|restock|restocks|transferring|sending)`;
 const RECORD_VERB_AT = new RegExp(
   String.raw`(?<![\p{L}\p{N}])${RECORD_VERBS}(?![\p{L}\p{N}])`,
   'giu',
@@ -1423,7 +1423,7 @@ const RECORD_VERB_AT = new RegExp(
 const RECORD_VERB_FIRST = new RegExp(RECORD_VERB_AT.source, 'iu');
 /* The verbs that say money moved for a record already stated ("sold 3 wigs for 90k, she paid 50k"). */
 const PAYMENT_VERB =
-  /^(?:paid|pay|pays|paying|transferred|transfer|transfers|sent|send|sends|received|receive|receives|receiving|collected|collect|collects|collecting)$/iu;
+  /^(?:paid|pay|pays|paying|transferred|transfer|transfers|transferring|sent|send|sends|sending|received|receive|receives|receiving|collected|collect|collects|collecting)$/iu;
 /* Words that may stand before a bare count or amount ("at 50", "for 90", "not 3"). */
 const FIGURE_LEAD =
   /^(?:at|for|of|is|was|were|be|not|paid|price|amount|total|each|x|now|only|just|about|around|plus|and|then|no|sorry|it|ngn|n|naira)$/iu;
@@ -2394,10 +2394,11 @@ function recordsStated(
      * denying a payment states no transaction. */
     if (deniesPaymentFigure(text, segment)) continue;
     /* A refund of a share with no figure ("Refunded Ada the balance") is money going out: always
-     * a record of its own, as a refund with a figure is (Codex on #449 at b9003e0). */
+     * a record of its own, as a refund with a figure is (Codex on #449 at b9003e0). So is a share
+     * given or lent ("Gave Musa the balance", "Lent Musa the rest"; Codex on #449 at a372066). */
     if (
       !/\d/u.test(segment.text) &&
-      /^refund(?:ed|s)?$/iu.test(segment.verb) &&
+      /^(?:refund(?:ed|s)?|gave|give|gives|giving|lent|lend|lends|lending)$/iu.test(segment.verb) &&
       RELATIVE_AMOUNT.test(segment.text) &&
       !/(?:(?<![\p{L}\p{N}])(?:not|never)|n['\u2019]t)(?:\s+(?:yet|fully|already))?\s*$/iu.test(
         text.slice(Math.max(0, segment.index - 40), segment.index),
@@ -3454,14 +3455,16 @@ function replacedCustomerPays(text: string, record: HeldRecord): boolean {
     replaced.push({ name: held.name, from: groupStart + held.end });
   }
   for (const m of text.matchAll(
-    /(?<![\p{L}\p{N}])(?:(?:change|changed|switch|make)[^\S\n]+(?:the[^\S\n]+|it[^\S\n]+)?(?:customer|buyer|client|name|payer)?[^\S\n]*to|(?:customer|buyer|client|payer)[^\S\n]+(?:should[^\S\n]+be|is|was))[^\S\n]+(\p{L}+(?:[^\S\n]+\p{L}+){0,2})(?![\p{L}\p{N}])/giu,
+    /(?<![\p{L}\p{N}])(?:(?:change|changed|switch|make)[^\S\n]+(?:the[^\S\n]+|it[^\S\n]+)?(?:customer|buyer|client|name|payer)?[^\S\n]*to|(?:customer|buyer|client|payer)[^\S\n]+(?:should[^\S\n]+be|is|was))[^\S\n]+(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,2})(?![\p{L}\p{N}])/giu,
   )) {
     /* The corrected name whole ("customer is Bola Ige" beside Bola Ade is another customer; Codex on
-     * #449 at 174f3f9), up to the first word that is no part of a name. */
+     * #449 at 174f3f9), up to the first word that is no part of a name, read as
+     * `withCorrectedCustomer` reads it: a hyphen or an apostrophe parts words ("Bola-Marie" is not
+     * Bola Ade; Codex on #449 at a372066). */
     const corrected: string[] = [];
     for (const w of m[1]!.toLowerCase().split(/\s+/u)) {
       if (corrected.length > 0 && (NAME_STOP.test(w) || RECORD_VERB_WORD.test(w))) break;
-      corrected.push(w);
+      corrected.push(...(w.match(/\p{L}+/gu) ?? []));
     }
     if (/^(?:it|her|him|them|me|us|the|a|an|my|our|not|no|yes|be)$/u.test(corrected[0]!)) continue;
     /* The held customer named again, more or less fully ("customer is Bola" beside Bola Ade, or
@@ -3562,9 +3565,10 @@ function verblessOtherItem(rest: string, held: HeldRecord): boolean {
  * at 50k"). */
 const COUNTED_FOR =
   /^[^\S\n]*\d+[^\S\n]+(\p{L}+(?:[^\S\n]+\p{L}+){0,3}?)[^\S\n]+(?:for|to)[^\S\n]+(\p{L}+(?:[^\S\n]+\p{L}+){0,2}?)(?:[^\S\n]+(?:at|for|@)[^\S\n]+(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*[^\S\n]*[km]?)?[^\S\n]*$/iu;
-/* An amount, then "on" or "for" what it was spent on ("50k on diesel"). */
+/* An amount, then what it was spent on, after "on" or "for" ("50k on diesel") or directly ("6k
+ * diesel"; Codex on #449 at a372066). */
 const AMOUNT_ON =
-  /^[^\S\n]*(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*[^\S\n]*[km]?[^\S\n]+(?:on|for)[^\S\n]+(\p{L}+(?:[^\S\n]+\p{L}+){0,3})[^\S\n]*$/iu;
+  /^[^\S\n]*(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*[^\S\n]*[km]?[^\S\n]+(?:(?:on|for)[^\S\n]+)?(\p{L}+(?:[^\S\n]+\p{L}+){0,3})[^\S\n]*$/iu;
 /** Whether a verbless clause after a correction counts goods for someone other than the draft's
  * customer, or goods the draft does not hold ("2 caps for Ada", "3 hats for Ada" beside Bola's caps),
  * or spends an amount on something the draft does not name ("50k on diesel"; independent review of
