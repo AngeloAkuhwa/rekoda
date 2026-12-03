@@ -1776,6 +1776,9 @@ function recordSegments(
   /* "Transfer" right after a figure, or after "by", "in", "via", "through" or "with", is how it was
    * paid ("6k transfer", "paid 50k by transfer"), never another record (Codex on #449 at ac271a9
    * and a4fe7a4). */
+  /* The whole message this text is read from, where a sale restated to another customer may stand
+   * (Codex on #449 at 66d2a82). */
+  const message = `${text}${tail ?? ''}`;
   const at = [...text.matchAll(RECORD_VERB_AT)].filter(
     (m) =>
       !(
@@ -1826,7 +1829,7 @@ function recordSegments(
           text.slice(m.index + m[0].length),
         )
       ) &&
-      !(holdsDiscount && gaveDiscount(text, m, party)) &&
+      !(holdsDiscount && gaveDiscount(text, m, party, message)) &&
       /* "For the order" is what a payment was for, the noun, never an order verb (Codex on #449 at
        * 3b30f3a), unless figures follow it before the next verb ("waiting for the order 5 caps at
        * 50k"; independent review of #449 at a8932dc). */
@@ -1839,7 +1842,7 @@ function recordSegments(
   /* A discount clause ends the segment before it, so it never becomes part of that record's text
    * ("Bola paid 40k. I gave her 4k discount"; Codex on #449 at 4b63ca7). */
   const cuts = [...text.matchAll(RECORD_VERB_AT)]
-    .filter((m) => holdsDiscount && gaveDiscount(text, m, party))
+    .filter((m) => holdsDiscount && gaveDiscount(text, m, party, message))
     .map((m) => {
       const before = text.slice(0, m.index);
       const breakAt = Math.max(...[...'.!?;,\n'].map((c) => before.lastIndexOf(c)));
@@ -1858,6 +1861,8 @@ function gaveDiscount(
   text: string,
   m: RegExpExecArray | RegExpMatchArray,
   party: readonly (readonly string[])[] | null = null,
+  /* The whole message, which may restate the sale to another customer (see `restatedElsewhere`). */
+  message: string = text,
 ): boolean {
   if (!/^(?:gave|give|gives)$/iu.test(m[0])) return false;
   const after = text.slice((m.index ?? 0) + m[0].length);
@@ -1873,7 +1878,10 @@ function gaveDiscount(
   if (named.length === 0) return true;
   if (named.length === 1 && /^(?:her|him|them|customer|client|buyer)$/u.test(named[0]!))
     return true;
-  return isParty(named, party);
+  /* The held customer is the sale's own only while the message gives the sale no other customer
+   * ("Sorry, sold 3 caps at 50k to Ada. I gave Bola 4k discount" is another record; Codex on #449 at
+   * 66d2a82), as for a payment. */
+  return isParty(named, party) && !restatedElsewhere(message, named);
 }
 
 /* A figure, then a passive auxiliary and at most two words, before a record verb ("6k was spent",
