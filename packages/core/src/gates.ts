@@ -1448,7 +1448,7 @@ const SAME_PAYER =
  * 100k"; Codex on #449 at a4fe7a4). A purpose, a party or anything else after it ("paid 6k for diesel",
  * "paid 6k on diesel", "paid the mechanic 6k", "paid 6k as well") is a record of its own. */
 const PAYMENT_ONLY = new RegExp(
-  String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?(?:\s+(?:cash|transfer|pos|already|in\s+full|(?:in|by|via|through|with)\s+(?:cash|transfer|bank\s+transfer|pos|bank|card)|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|orders?|sale))))*(?:[\s,;-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?)?[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
+  String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?(?:\s+(?:cash|transfer|pos|already|in\s+full|today|yesterday|tonight|this\s+(?:morning|afternoon|evening|week)|last\s+(?:night|week)|(?:in|by|via|through|with)\s+(?:cash|transfer|bank\s+transfer|pos|bank|card)|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|orders?|sale))))*(?:[\s,;-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?)?[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
   'iu',
 );
 /* How a payment was made, after its figure ("in cash", "by transfer"): no purpose or party. */
@@ -2551,7 +2551,8 @@ const OWN_VERBS: Readonly<Record<string, RegExp>> = {
   RecordPurchase: /^(?:bought|buy|buys|buying|purchased|purchase|collected|collect|collects)$/iu,
   RecordExpense: /^(?:spent|spend|spends|spending|bought|buy|buys|buying)$/iu,
   /* Stock used or taken out (Codex on #449 at b01e9ee). */
-  AdjustInventory: /^(?:used|use|uses|took|take|takes|added|add|adds|removed|remove|removes)$/iu,
+  AdjustInventory:
+    /^(?:used|use|uses|took|take|takes|added|add|adds|restocked|restock|restocks|removed|remove|removes)$/iu,
 };
 /* Collecting is a purchase's own verb only for the held goods: "collected 60k" beside a purchase is
  * money coming in, and "collected 10 lace" other goods. */
@@ -2581,7 +2582,8 @@ function collectsOtherThanGoods(verb: string, body: string, held: HeldRecord): b
  * ("No, remove 4 caps from stock not 3 pcs. Add 4 caps to stock not 3 pcs"; Codex on #449 at
  * 24c82a1). */
 const STOCK_OUT_VERBS = /^(?:used|use|uses|took|take|takes|removed|remove|removes)$/iu;
-const STOCK_IN_VERBS = /^(?:added|add|adds)$/iu;
+/* Restocking is adding (Codex on #449 at 92811e4). */
+const STOCK_IN_VERBS = /^(?:added|add|adds|restocked|restock|restocks)$/iu;
 function ownVerbsOf(kind: string, command: Record<string, unknown>): RegExp | null {
   if (kind === 'AdjustInventory') {
     const delta = command['quantityDelta'];
@@ -3219,6 +3221,9 @@ const A_AFTER_GOODS_VERB =
 const NOT_AN_AMOUNT =
   /^[^\S\n]+(?:(?:days?|weeks?|months?|years?|hours?|minutes?|mins?|times?|parts?|instal{1,2}ments?|payments?|transfers?|ago)(?![\p{L}\p{N}])|(?:of\s+them))/iu;
 
+/* Words that introduce a corrected name, never part of it. */
+const CORRECTED_NAME_LEAD =
+  /^(?:no|nope|sorry|oh|ok|okay|it|its|that|was|is|customer|buyer|client|name|payer|should|be|the)$/u;
 /** The waiting draft with the customer this message corrects it to added to its parties ("it was
  * Ada not Bola", "change customer to Ada", "customer is Ada"), so the corrected customer paying is
  * the record's own payment, as "she" is (Codex on #449 at 9ffd652). "X not Y" counts only when Y is
@@ -3227,12 +3232,23 @@ function withCorrectedCustomer(text: string, record: HeldRecord): HeldRecord {
   if (record.party.length === 0) return record;
   const heldNames = new Set(record.party.map((name) => name.join(' ')));
   const corrected: string[][] = [];
+  /* The corrected name whole, of up to three words ("it was Ada Ige not Bola"; Codex on #449 at
+   * 92811e4), without the words that introduce it. */
   for (const m of text.matchAll(
-    /(?<![\p{L}\p{N}])(\p{L}+)[^\S\n]*,?[^\S\n]+not[^\S\n]+(\p{L}+(?:[^\S\n]+\p{L}+)?)(?![\p{L}\p{N}])/giu,
+    /(?<![\p{L}\p{N}])(\p{L}+(?:[^\S\n]+\p{L}+){0,2})[^\S\n]*,?[^\S\n]+not[^\S\n]+(\p{L}+(?:[^\S\n]+\p{L}+)?)(?![\p{L}\p{N}])/giu,
   )) {
     const from = m[2]!.toLowerCase().split(/\s+/u);
-    if (heldNames.has(from.join(' ')) || heldNames.has(from[0]!))
-      corrected.push([m[1]!.toLowerCase()]);
+    if (!(heldNames.has(from.join(' ')) || heldNames.has(from[0]!))) continue;
+    const name = m[1]!.toLowerCase().split(/\s+/u);
+    while (
+      name.length > 0 &&
+      (CORRECTED_NAME_LEAD.test(name[0]!) ||
+        NAME_JOINER.test(name[0]!) ||
+        RECORD_VERB_WORD.test(name[0]!) ||
+        itemWordHeld(name[0]!, record.words))
+    )
+      name.shift();
+    if (name.length > 0) corrected.push(name);
   }
   for (const m of text.matchAll(
     /(?<![\p{L}\p{N}])(?:(?:change|changed|switch|make)[^\S\n]+(?:the[^\S\n]+|it[^\S\n]+)?(?:customer|buyer|client|name|payer)?[^\S\n]*to|(?:customer|buyer|client|payer)[^\S\n]+(?:should[^\S\n]+be|is|was))[^\S\n]+(\p{L}+)(?![\p{L}\p{N}])/giu,
