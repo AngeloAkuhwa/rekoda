@@ -2054,7 +2054,7 @@ const TO_MERCHANT =
   /^(?:me|us|(?:my|our)\s+(?:own\s+)?(?:account|bank|acct|shop|business|store|pos|wallet))(?![\p{L}\p{N}])/iu;
 /* Words straight after "fully paid" that are not a recipient: the merchant, or how, when or why. */
 const BARE_NOT_PAYEE =
-  /^(?:me|us|to|for|in|by|via|with|through|on|at|today|yesterday|already|now|just|also|too|and|then|so|cash|up|off|it|everything|all)$/iu;
+  /^(?:me|us|to|into|for|in|by|via|with|through|on|at|today|yesterday|already|now|just|also|too|and|then|so|cash|up|off|it|everything|all)$/iu;
 /** Whether a share with no figure, beside a record that receives money, is paid to someone other
  * than the merchant: a name before the share ("Bola paid Ada the rest") or "to" anyone but the
  * merchant after it ("Bola paid the rest to him", "to my brother"; independent review of #449 at
@@ -2077,7 +2077,8 @@ function relativePaidElsewhere(
       rest,
     );
     if (payee && !/^(?:me|us)$/iu.test(payee[1]!)) return true;
-    for (const to of rest.matchAll(/(?<![\p{L}\p{N}])to\s+(?=\p{L})/giu)) {
+    /* "to" or "into" ("paid the balance into Ada's account"; Codex on #449 at 0a81daa). */
+    for (const to of rest.matchAll(/(?<![\p{L}\p{N}])(?:to|into)\s+(?=\p{L})/giu)) {
       if (!TO_MERCHANT.test(rest.slice(to.index + to[0].length))) return true;
     }
     /* With the adverb before the verb, a bare recipient straight after it ("Bola has fully paid
@@ -2101,7 +2102,9 @@ function relativePaidElsewhere(
       .match(/\p{L}+/gu) ?? []
   ).filter((w) => !/^(?:me|us|already|just|also|then)$/u.test(w));
   if (before.length > 0) return true;
-  for (const to of rest.slice(share.index).matchAll(/(?<![\p{L}\p{N}])to\s+(?=\p{L})/giu)) {
+  for (const to of rest
+    .slice(share.index)
+    .matchAll(/(?<![\p{L}\p{N}])(?:to|into)\s+(?=\p{L})/giu)) {
     if (!TO_MERCHANT.test(rest.slice(share.index + to.index + to[0].length))) return true;
   }
   return false;
@@ -2635,7 +2638,7 @@ function partyAfterCorrection(
    * received 50k not 40k today from Ada") does not hide it (Codex on #449 at ea4f159). Each "from" or
    * "to" is read up to the next one. */
   const clause = joinTimeComma(tail).split(/[,.;:!?\n]/u)[0] ?? '';
-  const marks = [...clause.matchAll(/(?<![\p{L}\p{N}])(?:from|to)\s+/giu)];
+  const marks = [...clause.matchAll(/(?<![\p{L}\p{N}])(?:from|to|into)\s+/giu)];
   return marks.some((mark, i) => {
     const span = clause.slice(mark.index + mark[0].length, marks[i + 1]?.index ?? clause.length);
     const rest = span.split(
