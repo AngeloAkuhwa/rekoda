@@ -1496,10 +1496,16 @@ function paysForStatedRecord(
   /* Settling a figure is paying it ("Bola settled 40k"; Codex on #449 at 8fde975), in whichever
    * direction the record's own payment goes. */
   const settles = SETTLES.test(segment.verb);
-  if (
-    !(PAYMENT_VERB.test(segment.verb) || settles) ||
-    !PAYMENT_ONLY.test(segment.text.trim().replace(/\s+/gu, ' '))
-  )
+  let paymentText = segment.text.trim().replace(/\s+/gu, ' ');
+  /* The merchant's receipt may name the held customer as its source ("I received 40k from Bola";
+   * Codex on #449 at 3c6a6a6); anyone else's stays another record. */
+  if (MERCHANT_RECEIVES.test(segment.verb)) {
+    const source = /\sfrom\s(\p{L}+(?:\s\p{L}+){0,2})([\s,.;!:&-]*)$/iu.exec(paymentText);
+    const words = source ? source[1]!.toLowerCase().split(' ') : [];
+    if (source && isParty(words, party) && !restatedElsewhere(message, words))
+      paymentText = paymentText.slice(0, source.index) + source[2]!;
+  }
+  if (!(PAYMENT_VERB.test(segment.verb) || settles) || !PAYMENT_ONLY.test(paymentText))
     return false;
   if (ownPayment && (settles ? ownPayment === NO_PAYMENT : !ownPayment.test(segment.verb)))
     return false;
@@ -3279,16 +3285,16 @@ const ONE_AFTER_VERB = new RegExp(
   'giu',
 );
 const HALF_AFTER_GOODS_VERB =
-  /(?<![\p{L}\p{N}])(sold|sell|sells|selling|bought|buy|buys|buying|purchased|ordered|order|orders)((?:[^\S\n]+(?:just|only))?[^\S\n]+)half(?=[^\S\n]+\p{L})/giu;
+  /(?<![\p{L}\p{N}])(sold|sell|sells|selling|bought|buy|buys|buying|purchased|purchase|purchases|purchasing|supplied|supply|supplies|ordered|order|orders)((?:[^\S\n]+(?:just|only))?[^\S\n]+)half(?=[^\S\n]+\p{L})/giu;
 /* A stock movement counts its goods the same way ("Remove a cap from stock"; Codex on #449 at
  * b9003e0), after every stock verb the gate reads ("Took a cap from stock"; Codex on #449 at
  * 07ee47d). */
 const A_AFTER_GOODS_VERB =
-  /(?<![\p{L}\p{N}])(sold|sell|sells|selling|bought|buy|buys|buying|purchased|ordered|order|orders|added|add|adds|removed|remove|removes|restocked|restock|restocks|took|take|takes|used|use|uses)((?:[^\S\n]+(?:just|only))?[^\S\n]+)an?(?=[^\S\n]+\p{L})(?![^\S\n]+(?:discount|few|lot|bit|deposit|while|moment|look|break)(?![\p{L}\p{N}]))/giu;
+  /(?<![\p{L}\p{N}])(sold|sell|sells|selling|bought|buy|buys|buying|purchased|purchase|purchases|purchasing|supplied|supply|supplies|ordered|order|orders|added|add|adds|removed|remove|removes|restocked|restock|restocks|took|take|takes|used|use|uses)((?:[^\S\n]+(?:just|only))?[^\S\n]+)an?(?=[^\S\n]+\p{L})(?![^\S\n]+(?:discount|few|lot|bit|deposit|while|moment|look|break)(?![\p{L}\p{N}]))/giu;
 /* A verb that hands goods to someone, a recipient of one to three words (Codex on #449 at 89347bd), then "one", "half", "a" or
  * "an" before the goods. */
 const QUANTITY_AFTER_RECIPIENT =
-  /(?<![\p{L}\p{N}])(sold|sell|sells|selling|ordered|order|orders)([^\S\n]+(?!(?:a|an|one|half|the|it|this|that|some|more|another|just|only|to|for|at|of|and|then|me|us|by|on|in|with)(?![\p{L}\p{N}]))\p{L}+(?:[^\S\n]+(?!(?:a|an|one|half|just|only)(?![\p{L}\p{N}]))\p{L}+){0,2}(?:[^\S\n]+(?:just|only))?[^\S\n]+)(?:one|half|an?)(?=[^\S\n]+\p{L})(?![^\S\n]+(?:of|more|another|other|each|discount|few|lot|bit|deposit|while|moment|look|break)(?![\p{L}\p{N}]))/giu;
+  /(?<![\p{L}\p{N}])(sold|sell|sells|selling|supplied|supply|supplies|ordered|order|orders)([^\S\n]+(?!(?:a|an|one|half|the|it|this|that|some|more|another|just|only|to|for|at|of|and|then|me|us|by|on|in|with)(?![\p{L}\p{N}]))\p{L}+(?:[^\S\n]+(?!(?:a|an|one|half|just|only)(?![\p{L}\p{N}]))\p{L}+){0,2}(?:[^\S\n]+(?:just|only))?[^\S\n]+)(?:one|half|an?)(?=[^\S\n]+\p{L})(?![^\S\n]+(?:of|more|another|other|each|discount|few|lot|bit|deposit|while|moment|look|break)(?![\p{L}\p{N}]))/giu;
 /* A time, a count of parts or "ago" after number words: no amount ("paid two days ago", "in two
  * parts", "with two transfers"; independent review of #449 at a5eaadb). */
 const NOT_AN_AMOUNT =
@@ -3402,6 +3408,14 @@ function replacedCustomerPays(text: string, record: HeldRecord): boolean {
     if (sameCustomer) continue;
     for (const name of heldNames) replaced.push({ name, from: m.index + m[0].length });
   }
+  /* The merchant receiving from that customer is the same payment ("it was Ada not Bola. I received
+   * the balance from Bola"; Codex on #449 at 3c6a6a6). */
+  const fromReplaced = ({ name, from }: { name: string; from: number }): boolean =>
+    new RegExp(
+      String.raw`(?<![\p{L}\p{N}])(?:received|receive|receives|receiving|collected|collect|collects|collecting|got)(?![\p{L}\p{N}])[^.;!?\n]{0,60}?(?<![\p{L}\p{N}])from[^\S\n]+${name.split(' ').join(String.raw`[^\S\n]+`)}(?![\p{L}\p{N}])`,
+      'iu',
+    ).test(text.slice(from));
+  if (replaced.some(fromReplaced)) return true;
   return replaced.some(({ name, from }) =>
     new RegExp(
       String.raw`(?<![\p{L}\p{N}])${name.split(' ').join(String.raw`[^\S\n]+`)}[^\S\n]*[,:]?(?:[^\S\n]+(?:has|have|had|just|already|also|fully|completely|finally))*[^\S\n]+(?:paid|pays|pay|paying|sent|send|sends|transferred|transfers|settled|settles|cleared|clears|deposited)(?![\p{L}\p{N}])`,
