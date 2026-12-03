@@ -1604,8 +1604,9 @@ function otherCustomer(words: readonly string[]): boolean {
 function payeeElsewhere(segment: string, ownPayment: RegExp | null): boolean {
   return (
     ownPayment === PAYMENT_VERB &&
-    /* "Her" before a share is the payer's own ("She paid her balance"; Codex on #449 at 6b1e605). */
-    /^\p{L}+\s+(?:him|her|them)(?![\p{L}\p{N}])(?!\s+(?:(?:remaining|outstanding)\s+)?(?:rest|balance|remainder|remaining|outstanding|difference|debt)(?![\p{L}\p{N}]))/iu.test(
+    /* "Her" before a share is the payer's own ("She paid her balance"; Codex on #449 at 6b1e605),
+     * qualified as `RELATIVE_AMOUNT` allows ("her full balance"; Codex on #449 at 69253bc). */
+    /^\p{L}+\s+(?:him|her|them)(?![\p{L}\p{N}])(?!\s+(?:(?:remaining|outstanding|full|entire|whole|total|complete)\s+)?(?:rest|balance|remainder|remaining|outstanding|difference|debt)(?![\p{L}\p{N}]))/iu.test(
       segment.trim(),
     )
   );
@@ -1864,6 +1865,12 @@ function recordSegments(
         )
       ) &&
       !(holdsDiscount && gaveDiscount(text, m, party, message)) &&
+      /* "The purchase" is the waiting record named as a noun ("No, the purchase was 60k not 50k";
+       * Codex on #449 at 69253bc), never a purchase verb. */
+      !(
+        /^purchases?$/iu.test(m[0]) &&
+        /(?<![\p{L}\p{N}])(?:the|this|that|my|our)\s+$/iu.test(text.slice(0, m.index))
+      ) &&
       /* "For the order" is what a payment was for, the noun, never an order verb (Codex on #449 at
        * 3b30f3a), unless figures follow it before the next verb ("waiting for the order 5 caps at
        * 50k"; independent review of #449 at a8932dc). */
@@ -2960,6 +2967,9 @@ function writtenAmountsAsFigures(
   /* "One" right after a record verb counts that record's goods ("Bola ordered one cap"; Codex on #449
    * at 7440a8c); elsewhere ("the one I sold") it is no figure. */
   text = text.replace(ONE_AFTER_VERB, (_one, verb: string, gap: string) => `${verb}${gap}1`);
+  /* So does "a" or "an" after a verb that moves goods ("Bola ordered a cap"; Codex on #449 at
+   * 69253bc). */
+  text = text.replace(A_AFTER_GOODS_VERB, (_a, verb: string, gap: string) => `${verb}${gap}1`);
   return text.replace(WRITTEN_AMOUNT, (words, at: number) =>
     NOT_AN_AMOUNT.test(text.slice(at + words.length)) ||
     /^half$/iu.test(words) ||
@@ -2972,6 +2982,8 @@ const ONE_AFTER_VERB = new RegExp(
   String.raw`(?<![\p{L}\p{N}])(${RECORD_VERBS})((?:[^\S\n]+(?:just|only))?[^\S\n]+)one(?=[^\S\n]+\p{L})(?![^\S\n]+(?:of|more|another|other|each)(?![\p{L}\p{N}]))`,
   'giu',
 );
+const A_AFTER_GOODS_VERB =
+  /(?<![\p{L}\p{N}])(sold|sell|sells|bought|buy|buys|purchased|ordered|order|orders)((?:[^\S\n]+(?:just|only))?[^\S\n]+)an?(?=[^\S\n]+\p{L})(?![^\S\n]+(?:discount|few|lot|bit|deposit)(?![\p{L}\p{N}]))/giu;
 /* A time, a count of parts or "ago" after number words: no amount ("paid two days ago", "in two
  * parts", "with two transfers"; independent review of #449 at a5eaadb). */
 const NOT_AN_AMOUNT =
