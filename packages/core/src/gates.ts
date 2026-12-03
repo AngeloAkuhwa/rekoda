@@ -1448,9 +1448,12 @@ const SAME_PAYER =
  * 100k"; Codex on #449 at a4fe7a4). A purpose, a party or anything else after it ("paid 6k for diesel",
  * "paid 6k on diesel", "paid the mechanic 6k", "paid 6k as well") is a record of its own. */
 const PAYMENT_ONLY = new RegExp(
-  String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?(?:\s+(?:cash|transfer|pos|already|in\s+full|today|yesterday|tonight|this\s+(?:morning|afternoon|evening|week)|last\s+(?:night|week)|(?:in|by|via|through|with)\s+(?:cash|transfer|bank\s+transfer|pos|bank|card)|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|orders?|sale))|(?:to|into)\s+(?:me|us|(?:my|our)\s+(?:own\s+)?(?:account|bank|acct|shop|business|store|pos|wallet)(?:\s+(?:account|bank|acct|wallet))?)))*(?:[\s,;-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?)?[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
+  String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?(?:\s+(?:cash|transfer|pos|already|in\s+full|today|yesterday|tonight|this\s+(?:morning|afternoon|evening|week)|last\s+(?:night|week)|(?:in|by|via|through|with)\s+(?:cash|transfer|bank\s+transfer|pos|bank|card)|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|orders?|sale))))*(?:[\s,;-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?)?[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
   'iu',
 );
+/* The merchant's own destination at the end of a payment, with what may close it. */
+const OWN_DESTINATION =
+  /\s(?:to|into)\s(?:me|us|(?:my|our)\s(?:own\s)?(?:account|bank|acct|shop|business|store|pos|wallet)(?:\s(?:account|bank|acct|wallet))?)([\s,.;!:&-]*)$/iu;
 /* How a payment was made, after its figure ("in cash", "by transfer"): no purpose or party. */
 const PAYMENT_METHOD_TAIL =
   /^(?:in|by|via|through|with)\s+(?:cash|transfer|bank\s+transfer|pos|card)$/iu;
@@ -1510,6 +1513,12 @@ function paysForStatedRecord(
     if (source && isParty(words, party) && !restatedElsewhere(message, words))
       paymentText = paymentText.slice(0, source.index) + source[2]!;
   }
+  /* The merchant's own destination ("paid 40k to me", "into my account") belongs to the record's
+   * payment only when that payment comes in to the merchant (a sale's, an order's; Codex on #449 at
+   * b5ee0fd). Beside an expense or a purchase, money into the merchant's account is a movement of its
+   * own and stays another record (independent review of #449 at ec2bc6a). */
+  if (ownPayment !== null && ownPayment !== MONEY_OUT && ownPayment !== NO_PAYMENT)
+    paymentText = paymentText.replace(OWN_DESTINATION, '$1');
   if (!(PAYMENT_VERB.test(segment.verb) || settles) || !PAYMENT_ONLY.test(paymentText))
     return false;
   if (ownPayment && (settles ? ownPayment === NO_PAYMENT : !ownPayment.test(segment.verb)))
