@@ -2743,7 +2743,7 @@ function joinTimeComma(text: string): string {
 
 /** Whether the words right after a corrected payment's correcting phrase name someone else as its
  * payer or payee ("I received 50k not 40k from Ada", "Bola paid 50k not 40k to Ada"; Codex on #449
- * at f95dd93). The merchant ("to me", "to my account"), the held customer and a pronoun are the
+ * at f95dd93). The merchant ("to me", "to my account"), the held customer paying ("from Bola") and a pronoun are the
  * record's own; a method ("by transfer") names nobody. */
 function partyAfterCorrection(
   tail: string,
@@ -2779,6 +2779,9 @@ function partyAfterCorrection(
       /^(?:her|him|them|customer|client|buyer)$/u.test(words[0]!)
     )
       return false;
+    /* The record's own payment comes in, so its customer is only ever the payer ("from Bola"):
+     * money paid "to Bola" goes out, a record of its own (Codex on #449 at 574c81d). */
+    if (!/^from\s/iu.test(mark[0])) return true;
     return !isParty(words, party) || restatedElsewhere(message, words);
   });
 }
