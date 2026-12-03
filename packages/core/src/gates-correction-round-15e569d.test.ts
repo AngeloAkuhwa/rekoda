@@ -299,3 +299,40 @@ describe('OD-79, Codex at 3c6a6a6', () => {
     expect(correctionCarriesAnotherRecord(text, capsToBola, ['Bola'])).toBe(false);
   });
 });
+
+/* Codex on #449 at 44d3808. */
+describe('OD-79, Codex at 44d3808', () => {
+  it.each([
+    ['an item to supply', 'No, Bola bought 4 caps not 3. Supply a cap to Ada'],
+    ['items to supply', 'No, Bola bought 4 caps not 3. Supply 3 caps to Ada'],
+    [
+      'a receipt from someone else yesterday',
+      'No, Bola bought 4 caps not 3. I received 40k from Ada yesterday',
+    ],
+  ])('%s is another record', (_label, text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBola, ['Bola'])).toBe(true);
+  });
+  it.each([
+    [
+      'a receipt from the held customer yesterday',
+      'No, Bola bought 4 caps not 3. I received 40k from Bola yesterday',
+    ],
+    [
+      'a receipt from the held customer by transfer',
+      'No, Bola bought 4 caps not 3. I received 40k from Bola by transfer',
+    ],
+  ])('%s stays one correction', (_label, text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBola, ['Bola'])).toBe(false);
+  });
+});
+describe('OD-79, Codex at 44d3808, a method after the source', () => {
+  it('a receipt from someone else by transfer is another record', () => {
+    expect(
+      correctionCarriesAnotherRecord(
+        'No, Bola bought 4 caps not 3. I received 40k from Ada via transfer',
+        capsToBola,
+        ['Bola'],
+      ),
+    ).toBe(true);
+  });
+});
