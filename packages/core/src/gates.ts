@@ -1414,7 +1414,7 @@ export function correctionHoldsOtherFigures(
 }
 
 /* A verb that states a record of its own: a sale, a payment, a purchase, an expense or an order. */
-const RECORD_VERBS = String.raw`(?:sold|sell|sells|selling|paid|pay|pays|bought|buy|buys|purchased|purchase|spent|spend|spends|ordered|order|orders|received|receive|receives|collected|collect|collects|charged|charge|invoiced|invoice|transferred|transfer|transfers|sent|send|sends|took|take|takes|gave|give|gives|got|get|gets|used|use|uses|refunded|refund|refunds|lent|lend|lends|borrowed|borrow|borrows|returned|return|returns|added|add|adds|removed|remove|removes|spending|paying|buying|receiving|collecting|settled|settles|settle|settling|cleared|clears|clear|clearing|supplied|supply|supplying|restocked|restock|restocks|transferring|sending)`;
+const RECORD_VERBS = String.raw`(?:sold|sell|sells|selling|paid|pay|pays|bought|buy|buys|purchased|purchase|spent|spend|spends|ordered|order|orders|received|receive|receives|collected|collect|collects|charged|charge|invoiced|invoice|transferred|transfer|transfers|sent|send|sends|took|take|takes|gave|give|gives|got|get|gets|used|use|uses|refunded|refund|refunds|lent|lend|lends|borrowed|borrow|borrows|returned|return|returns|added|add|adds|removed|remove|removes|spending|paying|buying|receiving|collecting|settled|settles|settle|settling|cleared|clears|clear|clearing|supplied|supply|supplying|restocked|restock|restocks|transferring|sending|refunding|giving|lending)`;
 const RECORD_VERB_AT = new RegExp(
   String.raw`(?<![\p{L}\p{N}])${RECORD_VERBS}(?![\p{L}\p{N}])`,
   'giu',
@@ -1730,16 +1730,18 @@ function restatedElsewhere(before: string, payer: readonly string[]): boolean {
     /(?<![\p{L}\p{N}])(?:sold|sell|sells|selling|charged|charge|charges|invoiced|invoice)(?![\p{L}\p{N}])[^.!?;\n]*/giu,
   )) {
     for (const to of sale[0].matchAll(/(?<![\p{L}\p{N}])to\s+/giu)) {
+      /* Read with its digits, as `heldRecord` and `payerSpan` read names ("Shop 3", "Shop3"; Codex on
+       * #449 at 6e5b8b1), up to an amount, which is no part of a name ("to Bola 40k"). */
       const words = (
         (
           sale[0]
             .slice(to.index + to[0].length)
             .split(
-              /[,:]|(?<![\p{L}\p{N}])(?:at|for|on|by|via|with|through|in|and|then|so|today|yesterday|cash|transfer|pos|card)(?![\p{L}\p{N}])/iu,
+              /[,:]|(?<![\p{L}\p{N}])(?:at|for|on|by|via|with|through|in|and|then|so|today|yesterday|cash|transfer|pos|card)(?![\p{L}\p{N}])|(?:₦|NGN)\s*\d|(?<![\p{L}\p{N}])\d[\d,.]*[km](?![\p{L}\p{N}])|(?<![\p{L}\p{N}])\d{1,3}(?:,\d{3})+|(?<![\p{L}\p{N}])\d{3,}/iu,
             )[0] ?? ''
         )
           .toLowerCase()
-          .match(/[\p{L}_]+/gu) ?? []
+          .match(/[\p{L}\p{N}_]+/gu) ?? []
       ).filter((w) => !/^(?:the|a|an|our|my)$/u.test(w));
       if (words.length === 0) continue;
       if (words.length === 1 && /^(?:her|him|them|customer|client|buyer)$/u.test(words[0]!))
@@ -2398,7 +2400,9 @@ function recordsStated(
      * given or lent ("Gave Musa the balance", "Lent Musa the rest"; Codex on #449 at a372066). */
     if (
       !/\d/u.test(segment.text) &&
-      /^(?:refund(?:ed|s)?|gave|give|gives|giving|lent|lend|lends|lending)$/iu.test(segment.verb) &&
+      /^(?:refund(?:ed|s|ing)?|gave|give|gives|giving|lent|lend|lends|lending)$/iu.test(
+        segment.verb,
+      ) &&
       RELATIVE_AMOUNT.test(segment.text) &&
       !/(?:(?<![\p{L}\p{N}])(?:not|never)|n['\u2019]t)(?:\s+(?:yet|fully|already))?\s*$/iu.test(
         text.slice(Math.max(0, segment.index - 40), segment.index),
@@ -3595,8 +3599,11 @@ const AMOUNT_ON =
 function countedOtherRecord(clause: string, held: HeldRecord): boolean {
   const content = (words: readonly string[]): string[] =>
     words.filter((w) => !NAME_JOINER.test(w) && !NOT_ANOTHER_ITEM.test(w) && !UNIT_WORDS.has(w));
+  /* Only the held goods, not a qualifier they share ("40k red shoes" beside red caps; Codex on #449
+   * at 6e5b8b1). */
+  const goodsWords = heldGoodsWords(held);
   const heldWord = (w: string): boolean =>
-    itemWordHeld(w, held.words) || held.descriptionWords.has(w);
+    itemWordHeld(w, goodsWords) || held.descriptionWords.has(w);
   const counted = COUNTED_FOR.exec(clause);
   if (counted) {
     const goods = content(counted[1]!.toLowerCase().split(/\s+/u));
@@ -3923,6 +3930,13 @@ export function correctionCarriesAnotherRecord(
    * 676c5ef). */
   if (record && verblessOtherItem(text.slice(phrases[0]!.index + phrases[0]![0].length), record))
     return true;
+  /* So is one in a whole clause before the first correcting phrase ("No, diesel 40k. Bola bought 4
+   * caps not 3"; Codex on #449 at 6e5b8b1). The clause holding the phrase is the correction's own. */
+  if (record) {
+    const before = text.slice(0, phrases[0]!.index);
+    const clauseEnd = Math.max(...[...before.matchAll(/[.;!?\n,]/gu)].map((m) => m.index + 1), 0);
+    if (clauseEnd > 0 && verblessOtherItem(before.slice(0, clauseEnd), record)) return true;
+  }
   const restated = paymentHead && held?.figures ? restatesDraft(opening, held) : false;
   /* The waiting record restated in the sentence just before its corrected payment ("Sorry, bought 10
    * phones for 50k. Paid 50k not 40k"; Codex on #449 at a903344). */
