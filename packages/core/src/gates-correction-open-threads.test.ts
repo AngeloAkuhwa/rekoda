@@ -175,3 +175,35 @@ describe('OD-79, a verbless other record after a correction', () => {
     expect(correctionCarriesAnotherRecord(text, draft, ['Bola'])).toBe(false);
   });
 });
+
+/* Delta review of #449 at 1bfa2d4: the common shapes of a verbless other record, and the draft's own
+ * words, customer and figure names that are no other record. */
+describe('OD-79, verbless clause shapes', () => {
+  const tenAnkara60k = {
+    intent: 'RecordPurchase',
+    productMention: 'ankara',
+    quantity: 10,
+    amount: 50_000,
+  };
+  const fuel5k = { intent: 'RecordExpense', description: 'fuel for generator', amount: 5_000 };
+  it.each([
+    ['a payment word after the amount', tenAnkara60k, 'No, 60k not 50k. Lace 60k cash'],
+    ['a label mark', tenAnkara60k, 'No, 60k not 50k. Lace: 60k'],
+    ['a dash label', tenAnkara60k, 'No, 60k not 50k. Lace - 60k'],
+    ['a leading count', tenAnkara60k, 'No, 60k not 50k. 10 lace for 60k'],
+    ['beside an expense', fuel5k, 'No, 6k not 5k. Diesel 6k cash'],
+  ])('%s is another record', (_label, draft, text) => {
+    expect(correctionCarriesAnotherRecord(text, draft, ['Bola'])).toBe(true);
+  });
+  it.each([
+    ["the draft's own customer", capsToBolaUnpaid, 'No, sold 3 caps at 50k not 40k. Bola 50k'],
+    ['a filler word', tenAnkara60k, 'No, 60k not 50k. Abeg 60k'],
+    ['a figure name', tenAnkara60k, 'No, 60k not 50k. Grand total 60k'],
+    ['a balance word', capsToBolaUnpaid, 'No, sold 3 caps at 50k not 40k. Remaining 10k'],
+    ['a payment channel', tenAnkara60k, 'No, 60k not 50k. Opay 60k'],
+    ['a qualifier on the held item', tenAnkara60k, 'No, 60k not 50k. Ankara fabric 60k'],
+    ["the expense's description", fuel5k, 'No, 6k not 5k. Fuel for generator 6k'],
+  ])('control: %s stays one correction', (_label, draft, text) => {
+    expect(correctionCarriesAnotherRecord(text, draft, ['Bola'])).toBe(false);
+  });
+});
