@@ -2032,6 +2032,9 @@ function relativeWrongWay(
 /* Where a share is paid when the merchant receives it ("to me", "to my account"). */
 const TO_MERCHANT =
   /^(?:me|us|(?:my|our)\s+(?:own\s+)?(?:account|bank|acct|shop|business|store|pos|wallet))(?![\p{L}\p{N}])/iu;
+/* Words straight after "fully paid" that are not a recipient: the merchant, or how, when or why. */
+const BARE_NOT_PAYEE =
+  /^(?:me|us|to|for|in|by|via|with|through|on|at|today|yesterday|already|now|just|also|too|and|then|so|cash|up|off|it|everything|all)$/iu;
 /** Whether a share with no figure, beside a record that receives money, is paid to someone other
  * than the merchant: a name before the share ("Bola paid Ada the rest") or "to" anyone but the
  * merchant after it ("Bola paid the rest to him", "to my brother"; independent review of #449 at
@@ -2054,6 +2057,16 @@ function relativePaidElsewhere(
     for (const to of rest.matchAll(/(?<![\p{L}\p{N}])to\s+(?=\p{L})/giu)) {
       if (!TO_MERCHANT.test(rest.slice(to.index + to[0].length))) return true;
     }
+    /* With the adverb before the verb, a bare recipient straight after it ("Bola has fully paid
+     * Ada", "fully paid my brother"; Codex on #449 at 304aa52). Only the merchant, or a word that
+     * says how or when, leaves the payment the record's own. */
+    const bare = /^\s+(\p{L}+)/u.exec(rest);
+    if (
+      bare &&
+      !/(?<![\p{L}\p{N}])(?:fully|completely)(?![\p{L}\p{N}])/iu.test(rest) &&
+      !BARE_NOT_PAYEE.test(bare[1]!)
+    )
+      return true;
     return false;
   }
   if (found.index < segment.verb.length) return false;
