@@ -336,3 +336,45 @@ describe('OD-79, Codex at 44d3808, a method after the source', () => {
     ).toBe(true);
   });
 });
+
+/* Codex on #449 at b5ee0fd (each failed closed). */
+describe('OD-79, Codex at b5ee0fd', () => {
+  const unpaidCaps = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Bola' },
+    items: [{ name: 'caps', quantity: 3, unitPrice: 50_000 }],
+  };
+  const okaforDiscount = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Bola Ige Okafor' },
+    items: [{ name: 'caps', quantity: 3, unitPrice: 50_000 }],
+    discount: 4_000,
+  };
+  it.each([
+    ['the own payment to me', capsToBola, 'No, 4 not 3. Bola paid 40k to me'],
+    ['the own payment into my account', capsToBola, 'No, 4 not 3. Bola paid 40k into my account'],
+    ['a payment denied', unpaidCaps, "No, 4 not 3. Bola hasn't paid 50k yet"],
+    [
+      'a three-word customer given the discount',
+      okaforDiscount,
+      'No, 4 not 3. I gave Bola Ige Okafor 4k discount',
+    ],
+  ])('%s stays one correction', (_label, draft, text) => {
+    expect(correctionCarriesAnotherRecord(text, draft, ['Bola Ige Okafor', 'Bola'])).toBe(false);
+  });
+  it.each([
+    [
+      'a payment to a business partner',
+      capsToBola,
+      'No, 4 not 3. Bola paid 40k to my business partner',
+    ],
+    ['a payment made', unpaidCaps, 'No, 4 not 3. Ada paid 50k yesterday'],
+    [
+      'a three-word stranger given a discount',
+      okaforDiscount,
+      'No, 4 not 3. I gave Ada Mary Ige 4k discount',
+    ],
+  ])('control: %s is another record', (_label, draft, text) => {
+    expect(correctionCarriesAnotherRecord(text, draft, ['Bola Ige Okafor', 'Bola'])).toBe(true);
+  });
+});
