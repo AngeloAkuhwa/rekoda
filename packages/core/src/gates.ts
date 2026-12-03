@@ -1675,9 +1675,24 @@ function restatedElsewhere(before: string, payer: readonly string[]): boolean {
         continue;
       named.push(words);
     }
+    /* A customer named straight after the verb, before the count ("sold Ada 3 caps") or before "for"
+     * after a verb that bills ("invoiced Ada for 3 caps"; Codex on #449 at bc7d768). */
+    const direct = DIRECT_CUSTOMER.exec(sale[0]);
+    if (direct && (/^\s*\d|^\s*(?:₦|NGN|N)\s*\d/iu.test(direct[2]!) || BILLS.test(sale[0]))) {
+      const words = direct[1]!.toLowerCase().match(/\p{L}+/gu) ?? [];
+      if (words.length > 0 && !words.some((w) => NOT_DIRECT_CUSTOMER.test(w))) named.push(words);
+    }
   }
   return named.length > 0 && !isParty(payer, named);
 }
+
+/* After a sale verb: a name of one to three words, then a figure, or "for" (see `restatedElsewhere`). */
+const DIRECT_CUSTOMER = /^\p{L}+\s+(\p{L}+(?:\s+\p{L}+){0,2})(\s+(?:(?:₦|NGN|N)\s*)?\d|\s+for\s)/iu;
+/* Verbs that bill a customer for something ("invoiced Ada for 3 caps"). */
+const BILLS = /^(?:charged|charge|charges|invoiced|invoice)(?![\p{L}\p{N}])/iu;
+/* Words straight after a sale verb that never name its customer. */
+const NOT_DIRECT_CUSTOMER =
+  /^(?:her|him|them|me|us|it|the|a|an|our|my|this|that|these|those|all|only|just|another|extra|about|over|around|more|some|customer|client|buyer)$/u;
 
 /** Whether a payment head's payer, given the text before its verb, is the held customer by name
  * while the message restates the sale to another customer (see `restatedElsewhere`). */
@@ -1862,7 +1877,10 @@ function recordSegments(
     .filter((m) => holdsDiscount && gaveDiscount(text, m, party, message))
     .map((m) => {
       const before = text.slice(0, m.index);
-      const breakAt = Math.max(...[...'.!?;,\n'].map((c) => before.lastIndexOf(c)));
+      /* A comma or point between digits is part of a figure ("paid 40,000 for diesel"), never the
+       * clause's boundary (Codex on #449 at bc7d768). */
+      const breaks = [...before.matchAll(/[!?;\n]|[.,](?!\d)|(?<!\d)[.,]/gu)];
+      const breakAt = breaks.length > 0 ? breaks.at(-1)!.index : -1;
       return breakAt >= 0 ? breakAt + 1 : m.index;
     });
   return at.map((m, i) => {
@@ -1974,7 +1992,9 @@ function paysShare(text: string, segment: { index: number; text: string }): bool
   return (
     RELATIVE_AMOUNT.test(segment.text) ||
     /(?<![\p{L}\p{N}])(?:fully|completely)\s+$/iu.test(text.slice(0, segment.index)) ||
-    /^\p{L}+(?:\s+\p{L}+){0,2}\s+(?:fully|completely)(?![\p{L}\p{N}])/iu.test(segment.text)
+    /* A recipient of up to five words before the adverb ("paid Ada Ige Okafor fully"; Codex on #449
+     * at bc7d768). */
+    /^\p{L}+(?:\s+\p{L}+){0,5}\s+(?:fully|completely)(?![\p{L}\p{N}])/iu.test(segment.text)
   );
 }
 /** Whether the subject before a payment verb is a named payer other than the held customer, the
@@ -2052,7 +2072,10 @@ function relativePaidElsewhere(
    * named straight after the verb ("paid Ada fully") or after "to" ("fully paid to Ada"; Codex on
    * #449 at 27da2d1). */
   if (!found) {
-    const payee = /^\s+(\p{L}+(?:\s+\p{L}+)?)\s+(?:fully|completely)(?![\p{L}\p{N}])/iu.exec(rest);
+    /* A recipient of up to five words ("paid Ada Ige Okafor fully"; Codex on #449 at bc7d768). */
+    const payee = /^\s+(\p{L}+(?:\s+\p{L}+){0,4})\s+(?:fully|completely)(?![\p{L}\p{N}])/iu.exec(
+      rest,
+    );
     if (payee && !/^(?:me|us)$/iu.test(payee[1]!)) return true;
     for (const to of rest.matchAll(/(?<![\p{L}\p{N}])to\s+(?=\p{L})/giu)) {
       if (!TO_MERCHANT.test(rest.slice(to.index + to[0].length))) return true;

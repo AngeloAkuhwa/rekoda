@@ -48,7 +48,11 @@ describe('OD-79, Codex on #449 at bc7d768', () => {
     ['a full payment to the merchant', 'No, sold 3 caps at 50k not 40k. Bola paid me fully'],
     [
       'the own payment with a thousands separator before a discount clause',
-      'No, sold 3 caps at 50k not 40k. Bola paid 40,000 and I gave her 4k discount',
+      'No, sold 3 caps at 50k not 40k. Bola paid 40,000, I gave her 4k discount',
+    ],
+    [
+      'the own payment with a thousands separator before a discount sentence',
+      'No, sold 3 caps at 50k not 40k. Bola paid 40,000. I gave her 4k discount',
     ],
     [
       'a sale restated to the held customer straight after "sold"',
