@@ -3249,23 +3249,26 @@ function withCorrectedCustomer(text: string, record: HeldRecord): HeldRecord {
 
 /* Words that name a figure of the waiting record, how or when it was paid, or nothing at all. */
 const NOT_ANOTHER_ITEM =
-  /^(?:cash|transfer|bank|pos|card|discount|total|amount|price|cost|rate|unit|units|each|per|balance|paid|payment|deposit|it|its|was|is|the|a|an|now|today|yesterday|naira|quantity|qty|make|should|be|sorry|no|yes|ok|okay|so|and|then|for|at|of|by|via|in|with|only|just|instead|change|changed|to|not|she|he|they|i|we|her|his|my|our)$/iu;
-/** Whether a clause after the correction is a verbless record of something the draft does not hold:
- * a few words then one amount, and nothing else ("Lace 60k", "transport for 5k"). */
+  /^(?:cash|transfer|bank|pos|card|opay|moniepoint|palmpay|kuda|discount|total|grand|subtotal|sum|figure|altogether|all|new|correct|actual|right|real|amount|price|cost|rate|unit|units|each|one|per|balance|remaining|outstanding|owing|owes|owe|left|paid|payment|deposit|it|its|was|is|the|a|an|now|today|yesterday|naira|quantity|qty|make|should|be|sorry|no|yes|ok|okay|so|and|then|for|at|of|by|via|in|with|only|just|instead|change|changed|to|not|she|he|they|i|we|her|his|my|our|na|abeg|pls|please|o|oh|thank|thanks|you|sir|ma|madam|boss)$/iu;
+/* One clause: an optional count, one to four words, an optional label mark, an amount, and at most
+ * how it was paid. */
+const VERBLESS_RECORD =
+  /^[^\S\n]*(?:\d+[^\S\n]+)?(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,3})[^\S\n]*(?:[:\-\u2013][^\S\n]*)?(?:(?:for|at|@)[^\S\n]+)?(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*[^\S\n]*[km]?(?:[^\S\n]+(?:cash|transfer|pos|card|(?:by|via|in|through|with)[^\S\n]+(?:cash|transfer|bank[^\S\n]+transfer|pos|card)))?[^\S\n]*$/iu;
+/** Whether a clause after the correction is a verbless record of something else ("Lace 60k", "Lace:
+ * 60k cash", "10 lace for 60k"; independent reviews of #449 at 676c5ef and 1bfa2d4): no word of it is
+ * the draft's own item, description or customer (a qualifier on the held item, "Ankara fabric 60k",
+ * is the draft's), and some word is neither a figure's name, a payment channel nor filler. */
 function verblessOtherItem(rest: string, held: HeldRecord): boolean {
+  const party = new Set(held.party.flat());
   return rest.split(/[.;!?\n]|,|(?<![\p{L}\p{N}])(?:and|plus)(?![\p{L}\p{N}])/iu).some((clause) => {
-    const m =
-      /^[^\S\n]*(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,3})[^\S\n]+(?:(?:for|at|@)[^\S\n]+)?(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*[^\S\n]*[km]?[^\S\n]*$/iu.exec(
-        clause,
-      );
+    const m = VERBLESS_RECORD.exec(clause);
     if (!m || recordSegments(clause).length > 0) return false;
-    return (m[1]!.toLowerCase().match(/\p{L}+/gu) ?? []).some(
-      (w) =>
-        !NOT_ANOTHER_ITEM.test(w) &&
-        !UNIT_WORDS.has(w) &&
-        !itemWordHeld(w, held.words) &&
-        !held.descriptionWords.has(w),
-    );
+    const words = m[1]!.toLowerCase().match(/\p{L}+/gu) ?? [];
+    if (
+      words.some((w) => party.has(w) || itemWordHeld(w, held.words) || held.descriptionWords.has(w))
+    )
+      return false;
+    return words.some((w) => !NOT_ANOTHER_ITEM.test(w) && !UNIT_WORDS.has(w));
   });
 }
 
