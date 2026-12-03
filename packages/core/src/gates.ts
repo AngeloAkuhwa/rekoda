@@ -1414,7 +1414,7 @@ export function correctionHoldsOtherFigures(
 }
 
 /* A verb that states a record of its own: a sale, a payment, a purchase, an expense or an order. */
-const RECORD_VERBS = String.raw`(?:sold|sell|sells|selling|paid|pay|pays|bought|buy|buys|purchased|purchase|spent|spend|spends|ordered|order|orders|received|receive|receives|collected|collect|collects|charged|charge|invoiced|invoice|transferred|transfer|transfers|sent|send|sends|took|take|takes|gave|give|gives|got|get|gets|used|use|uses|refunded|refund|refunds|lent|lend|lends|borrowed|borrow|borrows|returned|return|returns|added|add|adds|removed|remove|removes|spending|paying|buying|receiving|collecting|settled|settles|settle|settling|cleared|clears|clear|clearing|supplied|restocked|restock|restocks)`;
+const RECORD_VERBS = String.raw`(?:sold|sell|sells|selling|paid|pay|pays|bought|buy|buys|purchased|purchase|spent|spend|spends|ordered|order|orders|received|receive|receives|collected|collect|collects|charged|charge|invoiced|invoice|transferred|transfer|transfers|sent|send|sends|took|take|takes|gave|give|gives|got|get|gets|used|use|uses|refunded|refund|refunds|lent|lend|lends|borrowed|borrow|borrows|returned|return|returns|added|add|adds|removed|remove|removes|spending|paying|buying|receiving|collecting|settled|settles|settle|settling|cleared|clears|clear|clearing|supplied|supply|supplying|restocked|restock|restocks)`;
 const RECORD_VERB_AT = new RegExp(
   String.raw`(?<![\p{L}\p{N}])${RECORD_VERBS}(?![\p{L}\p{N}])`,
   'giu',
@@ -1500,7 +1500,12 @@ function paysForStatedRecord(
   /* The merchant's receipt may name the held customer as its source ("I received 40k from Bola";
    * Codex on #449 at 3c6a6a6); anyone else's stays another record. */
   if (MERCHANT_RECEIVES.test(segment.verb)) {
-    const source = /\sfrom\s(\p{L}+(?:\s\p{L}+){0,2})([\s,.;!:&-]*)$/iu.exec(paymentText);
+    /* The source's name stops at when or how it was paid ("from Bola yesterday", "from Bola by
+     * transfer"; Codex on #449 at 44d3808), which stay for \`PAYMENT_ONLY\` to read. */
+    const source =
+      /\sfrom\s(\p{L}+(?:\s(?!(?:today|yesterday|tonight|this|last|cash|transfer|pos|in|by|via|through|with|already)(?![\p{L}\p{N}]))\p{L}+){0,2})((?:\s(?:today|yesterday|tonight|this\s(?:morning|afternoon|evening|week)|last\s(?:night|week)|cash|transfer|pos|already|(?:in|by|via|through|with)\s(?:cash|transfer|bank\stransfer|pos|bank|card)))*[\s,.;!:&-]*)$/iu.exec(
+        paymentText,
+      );
     const words = source ? source[1]!.toLowerCase().split(' ') : [];
     if (source && isParty(words, party) && !restatedElsewhere(message, words))
       paymentText = paymentText.slice(0, source.index) + source[2]!;
@@ -1819,7 +1824,13 @@ function paymentMethodTransfer(before: string, after: string, tail: string | nul
       ownOpeningFigure(before, after, tail)
     );
   }
-  if (!/\d(?:\s*[km])?\s+(?:in|by|via|through|with)(?:\s+(?:a|bank))?\s*$/iu.test(before))
+  /* A receipt's source may stand between ("received 40k from Bola via transfer"; Codex on #449 at
+   * 44d3808); whose source it is, the receipt itself is checked for. */
+  if (
+    !/\d(?:\s*[km])?(?:\s+from\s+\p{L}+(?:\s+\p{L}+){0,2})?\s+(?:in|by|via|through|with)(?:\s+(?:a|bank))?\s*$/iu.test(
+      before,
+    )
+  )
     return false;
   const sentence = before.split(RECORD_SENTENCE_BREAK).at(-1) ?? '';
   return new RegExp(RECORD_VERB_AT.source, 'iu').test(sentence);
@@ -3527,6 +3538,9 @@ export function correctionCarriesAnotherRecord(
   /* A message this long is no plain correction: asked about at once, so no reader below runs on
    * unbounded text (Codex on #449 at 8ece022; a WhatsApp text is at most 4,096 characters). */
   if (text.length > MAX_OTHER_RECORD_TEXT) return true;
+  /* Read every run of space as one before any reader below, the customer-name readers included: a
+   * long run of spaces made them quadratic (CI on #449 at 44d3808). */
+  text = text.replace(/\s+/gu, (space) => (space.includes('\n') ? '\n' : ' '));
   const named = stored
     ? heldNamesWithVerbsFused(text, withCorrectedCustomer(text, heldRecord(stored, customerNames)))
     : null;
