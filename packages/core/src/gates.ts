@@ -1414,14 +1414,14 @@ export function correctionHoldsOtherFigures(
 }
 
 /* A verb that states a record of its own: a sale, a payment, a purchase, an expense or an order. */
-const RECORD_VERBS = String.raw`(?:sold|sell|sells|selling|paid|pay|pays|bought|buy|buys|purchased|purchase|spent|spend|spends|ordered|order|orders|received|receive|receives|collected|collect|collects|charged|charge|invoiced|invoice|transferred|transfer|transfers|sent|send|sends|took|take|takes|gave|give|gives|got|get|gets|used|use|uses|refunded|refund|refunds|lent|lend|lends|borrowed|borrow|borrows|returned|return|returns|added|add|adds|removed|remove|removes|spending|paying|buying|settled|settles|settle|cleared|clears|clear|supplied|restocked|restock|restocks)`;
+const RECORD_VERBS = String.raw`(?:sold|sell|sells|selling|paid|pay|pays|bought|buy|buys|purchased|purchase|spent|spend|spends|ordered|order|orders|received|receive|receives|collected|collect|collects|charged|charge|invoiced|invoice|transferred|transfer|transfers|sent|send|sends|took|take|takes|gave|give|gives|got|get|gets|used|use|uses|refunded|refund|refunds|lent|lend|lends|borrowed|borrow|borrows|returned|return|returns|added|add|adds|removed|remove|removes|spending|paying|buying|receiving|collecting|settled|settles|settle|cleared|clears|clear|supplied|restocked|restock|restocks)`;
 const RECORD_VERB_AT = new RegExp(
   String.raw`(?<![\p{L}\p{N}])${RECORD_VERBS}(?![\p{L}\p{N}])`,
   'giu',
 );
 /* The verbs that say money moved for a record already stated ("sold 3 wigs for 90k, she paid 50k"). */
 const PAYMENT_VERB =
-  /^(?:paid|pay|pays|paying|transferred|transfer|transfers|sent|send|sends|received|receive|receives|collected|collect|collects)$/iu;
+  /^(?:paid|pay|pays|paying|transferred|transfer|transfers|sent|send|sends|received|receive|receives|receiving|collected|collect|collects|collecting)$/iu;
 /* Words that may stand before a bare count or amount ("at 50", "for 90", "not 3"). */
 const FIGURE_LEAD =
   /^(?:at|for|of|is|was|were|be|not|paid|price|amount|total|each|x|now|only|just|about|around|plus|and|then|no|sorry|it|ngn|n|naira)$/iu;
@@ -1457,7 +1457,9 @@ const PAYMENT_METHOD_TAIL =
 /* The text ends with a balance figure ("balance 40k, "). */
 const BALANCE_BEFORE =
   /(?<![\p{L}\p{N}])(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?[\s,.;:&-]*(?:(?:and|then)[\s,]*)?$/iu;
-const MERCHANT_RECEIVES = /^(?:received|receive|receives|collected|collect|collects)$/iu;
+/* With the gerund ("I finished receiving the balance from Ada"; Codex on #449 at dbbe2ad). */
+const MERCHANT_RECEIVES =
+  /^(?:received|receive|receives|receiving|collected|collect|collects|collecting)$/iu;
 /* Words between a payer and the payment verb ("she has paid", "he had already paid"). */
 const PAYMENT_AUXILIARY = /^(?:has|have|had|already|just|did)$/iu;
 
@@ -2615,8 +2617,12 @@ function withoutTrailingJoiners(text: string): string {
  * is still read as its purpose or party. */
 const TIME_COMMA =
   /(?<![\p{L}\p{N}])(today|yesterday|tonight|this\s+morning|this\s+afternoon|this\s+evening|last\s+night|last\s+week|this\s+week|(?:on\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))\s*,/giu;
+/* A comma after the payment's method ("I paid 6k not 5k by cash, for diesel") keeps what follows in
+ * the same clause, like a time word's (Codex on #449 at dbbe2ad). */
+const METHOD_COMMA =
+  /(?<![\p{L}\p{N}])((?:in|by|via|through|with)\s+(?:cash|transfer|bank\s+transfer|pos|bank|card))\s*,/giu;
 function joinTimeComma(text: string): string {
-  return text.replace(TIME_COMMA, '$1 ');
+  return text.replace(TIME_COMMA, '$1 ').replace(METHOD_COMMA, '$1 ');
 }
 
 /** Whether the words right after a corrected payment's correcting phrase name someone else as its
