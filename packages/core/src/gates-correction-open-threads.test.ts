@@ -207,3 +207,37 @@ describe('OD-79, verbless clause shapes', () => {
     expect(correctionCarriesAnotherRecord(text, draft, ['Bola'])).toBe(false);
   });
 });
+
+/* Final review of #449 at c763a51 (BLOCKING, failing open): only a content word of the draft's own
+ * names, or its customer's whole name, makes a verbless clause the draft's own. */
+describe("OD-79, the draft's own words in a verbless clause", () => {
+  const fuel5k = { intent: 'RecordExpense', description: 'fuel for generator', amount: 5_000 };
+  const riceToMama = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Mama Ngozi' },
+    items: [{ name: 'bag of rice', quantity: 1, unitPrice: 50_000 }],
+    reportedPayment: null,
+  };
+  const shopGoods = {
+    intent: 'RecordPurchase',
+    description: 'goods for the shop',
+    productMention: null,
+    quantity: null,
+    amount: 50_000,
+  };
+  it.each([
+    ['a joining word of the description', fuel5k, 'No, 6k not 5k. Transport for 6k'],
+    ['"of" in the item name', riceToMama, 'No, 60k not 50k. Crate of eggs 60k'],
+    ["part of the customer's name", riceToMama, 'No, 60k not 50k. Mama Tunde 60k'],
+    ['"the" in the description', shopGoods, 'No, 60k not 50k. Transport for 60k'],
+  ])('%s is another record', (_label, draft, text) => {
+    expect(correctionCarriesAnotherRecord(text, draft, [])).toBe(true);
+  });
+  it.each([
+    ["the customer's whole name", riceToMama, 'No, 60k not 50k. Mama Ngozi 60k'],
+    ['the held item', riceToMama, 'No, 60k not 50k. Rice 60k'],
+    ['the description', fuel5k, 'No, 6k not 5k. Fuel for generator 6k'],
+  ])('control: %s stays one correction', (_label, draft, text) => {
+    expect(correctionCarriesAnotherRecord(text, draft, [])).toBe(false);
+  });
+});
