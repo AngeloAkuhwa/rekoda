@@ -1546,6 +1546,8 @@ function paysForStatedRecord(
     /* A receiver given as a label ("Ada: received 40k") is someone else unless it is "I" or "we"
      * (Codex on #449 at e6eb961). */
     if (token !== '' && /:$/u.test(last)) return /^(?:i|we)$/iu.test(token);
+    /* So is one labelled with a comma ("Ada, received 40k cash"; Codex on #449 at ba23d11). */
+    if (payerSpan(before).comma) return false;
     return (
       token === '' ||
       /[^\p{L}\p{N}]$/u.test(last) ||
@@ -1618,12 +1620,12 @@ const SUBJECT_FILLER = /^(?:has|have|had|already|just|did|then|so|fully|complete
 
 /* Words that open a clause without naming anyone ("Yes, paid 40k"). */
 const COMMA_LABEL_FILLER =
-  /^(?:yes|yeah|yea|also|well|please|abeg|hi|hello|ma|sir|boss|she|he|they|customer|her|him|them)$/iu;
+  /^(?:yes|yeah|yea|also|well|please|abeg|hi|hello|ma|sir|boss|she|he|they|customer|her|him|them|sorry|ok|okay|oh|no)$/iu;
 const COMMA_LABEL_VERB = new RegExp(String.raw`^${RECORD_VERBS}$`, 'iu');
 /** The payer named just before a payment verb, after any auxiliary: the words since the last
  * punctuation or "and"/"then"/"so", folded, and where they start. */
 const PAYER_BOUND = /(?:[,.;:!?\n]|(?<![\p{L}\p{N}])(?:and|then|so|to)(?![\p{L}\p{N}]))/giu;
-function payerSpan(before: string): { words: string[]; index: number } {
+function payerSpan(before: string): { words: string[]; index: number; comma?: true } {
   const trimmed = before.replace(/\s+$/u, '');
   let end = trimmed.length;
   for (;;) {
@@ -1651,7 +1653,11 @@ function payerSpan(before: string): { words: string[]; index: number } {
         (w) => HEAD_CONNECTOR.test(w) || COMMA_LABEL_FILLER.test(w) || COMMA_LABEL_VERB.test(w),
       )
     )
-      return { words, index: commaLabel.index + commaLabel[0].indexOf(commaLabel[1]!) };
+      return {
+        words,
+        index: commaLabel.index + commaLabel[0].indexOf(commaLabel[1]!),
+        comma: true,
+      };
   }
   /* The last boundary, found in one forward scan (Codex on #449 at 6cd8353: testing each one for
    * another after it was quadratic over repeated commas). */
@@ -2050,6 +2056,11 @@ function otherNamedPayer(
   if (words.length > 1 && /^[-\u2013\u2014]+$/u.test(words.at(-1) ?? '')) words.pop();
   const last = words.at(-1) ?? '';
   const token = last.replace(/[^\p{L}\p{N}]/gu, '');
+  /* A payer labelled with a comma is checked like any other ("Ada, paid the balance"; Codex on
+   * #449 at ba23d11). */
+  const commaLabelled = payerSpan(before);
+  if (commaLabelled.comma)
+    return !isParty(commaLabelled.words, party) || restatedElsewhere(message, commaLabelled.words);
   if (token === '' || (/[^\p{L}\p{N}]$/u.test(last) && !/:$/u.test(last))) return false;
   if (otherCustomer(words)) return true;
   if (SAME_PAYER.test(token) || HEAD_SUBJECT.test(token) || HEAD_CONNECTOR.test(token))
