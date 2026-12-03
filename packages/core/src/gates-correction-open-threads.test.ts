@@ -1,0 +1,144 @@
+/**
+ * The open Codex threads on #449 at 9ffd652 (OD-79, OWN-102(2)), addressed on the owner's
+ * instruction (3 Dec 2026: address every comment and make the PR merge-ready).
+ * - Failing open: a comma-labelled "I" paying beside a sale ("I, paid 50k not 40k") is the merchant
+ *   paying out, as it is without the comma.
+ * - Failing closed, each one correction of the waiting draft:
+ *   a purchase's own description; a restated sale completed by a customer change; a held product
+ *   name containing a verb; a goods or spending gerund; the expense's own description before a
+ *   share; a time word before a payment's correcting phrase; a leading numeric payment by the held
+ *   customer before a restated sale; the explicitly corrected customer paying.
+ */
+import { describe, expect, it } from 'vitest';
+import { correctionCarriesAnotherRecord } from './gates.js';
+
+const capsToBola = {
+  intent: 'RecordSale',
+  customer: { kind: 'mention', mention: 'Bola' },
+  items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
+  reportedPayment: 40_000,
+};
+const capsToBolaUnpaid = { ...capsToBola, reportedPayment: null };
+const orderBooksToBola = {
+  ...capsToBolaUnpaid,
+  items: [{ name: 'order books', quantity: 3, unitPrice: 40_000 }],
+};
+const transferPaperToBola = {
+  ...capsToBolaUnpaid,
+  items: [{ name: 'transfer paper', quantity: 3, unitPrice: 40_000 }],
+};
+const returnLabelsToBola = {
+  ...capsToBolaUnpaid,
+  items: [{ name: 'return labels', quantity: 3, unitPrice: 40_000 }],
+};
+const ankaraByDescription = {
+  intent: 'RecordPurchase',
+  description: 'ankara',
+  productMention: null,
+  quantity: null,
+  amount: 50_000,
+};
+const tenAnkara = {
+  intent: 'RecordPurchase',
+  productMention: 'ankara',
+  quantity: 10,
+  amount: 50_000,
+};
+const transport5k = { intent: 'RecordExpense', description: 'transport', amount: 5_000 };
+const bolaPaid40k = {
+  intent: 'RecordPayment',
+  customer: { kind: 'mention', mention: 'Bola' },
+  amount: 40_000,
+};
+
+describe('OD-79, open threads on #449 at 9ffd652', () => {
+  it.each([
+    [
+      'a comma-labelled "I" paying beside a sale',
+      capsToBola,
+      'No, Bola bought 3 caps at 50k not 40k. I, paid 50k not 40k',
+    ],
+    [
+      'control: "I" paying without the comma',
+      capsToBola,
+      'No, Bola bought 3 caps at 50k not 40k. I paid 50k not 40k',
+    ],
+    [
+      'control: another customer paying after a customer change',
+      capsToBola,
+      'No, it was Ada not Bola. Musa paid 40k cash',
+    ],
+    [
+      'control: a restated sale and another expense',
+      capsToBolaUnpaid,
+      'Sorry, sold 3 caps at 40k. Paid 5k for diesel',
+    ],
+    ['control: a different bill paid in full', transport5k, 'No, 6k not 5k. I paid diesel in full'],
+    [
+      'control: another customer paying before a restated sale',
+      capsToBola,
+      'Sorry, Ada paid 40k cash. Sold 3 caps at 50k to Bola',
+    ],
+    [
+      'control: a real order beside a sale',
+      orderBooksToBola,
+      'No, sold 3 order books at 50k not 40k. Ada ordered 2 caps',
+    ],
+  ])('%s is another record', (_label, draft, text) => {
+    expect(correctionCarriesAnotherRecord(text, draft, ['Bola'])).toBe(true);
+  });
+
+  it.each([
+    ["the purchase's own description", ankaraByDescription, 'No, bought ankara for 60k not 50k'],
+    [
+      'a restated sale completed by a customer change',
+      capsToBolaUnpaid,
+      'Sorry, sold 3 caps at 40k. Change customer to Ada',
+    ],
+    [
+      'a held product named with "order"',
+      orderBooksToBola,
+      'No, sold 3 order books at 50k not 40k',
+    ],
+    [
+      'a held product named with "transfer"',
+      transferPaperToBola,
+      'No, sold 3 transfer paper at 50k not 40k',
+    ],
+    [
+      'a held product named with "return"',
+      returnLabelsToBola,
+      'No, sold 3 return labels at 50k not 40k',
+    ],
+    ['a goods gerund', tenAnkara, 'No, I was buying 12 ankara not 10'],
+    [
+      "the expense's own description before a share",
+      transport5k,
+      'No, 6k not 5k. I paid transport in full',
+    ],
+    [
+      'a time word before the correcting phrase',
+      bolaPaid40k,
+      'No, Bola paid 50k yesterday, not 40k',
+    ],
+    [
+      'a leading numeric payment by the held customer before a restated sale',
+      capsToBola,
+      'Sorry, Bola paid 40k cash. Sold 3 caps at 50k to Bola',
+    ],
+    ['the corrected customer paying', capsToBola, 'No, it was Ada not Bola. Ada paid 40k cash'],
+    [
+      'control: a pronoun paying after a customer change',
+      capsToBola,
+      'No, it was Ada not Bola. She paid 40k cash',
+    ],
+  ])('%s stays one correction', (_label, draft, text) => {
+    expect(correctionCarriesAnotherRecord(text, draft, ['Bola'])).toBe(false);
+  });
+
+  it("a spending gerund is the expense's own verb", () => {
+    expect(
+      correctionCarriesAnotherRecord('No, I was spending 6k not 5k on transport', transport5k, []),
+    ).toBe(false);
+  });
+});
