@@ -5,6 +5,16 @@
 import { describe, expect, it } from 'vitest';
 import { correctionCarriesAnotherRecord } from './gates.js';
 
+/** Milliseconds a second run of `check` takes: the first run warms every pattern the inputs reach,
+ * so the clock measures how the gate scales with the input, not its first call (CI on #449 at
+ * 43ee09f and 89347bd). A pattern that backtracks super-linearly is as slow on the second run. */
+function warmTime(check: () => void): number {
+  check();
+  const start = performance.now();
+  check();
+  return performance.now() - start;
+}
+
 describe('money coming in beside an expense or a purchase (OD-79)', () => {
   const fuel5k = { intent: 'RecordExpense', description: 'fuel for generator', amount: 5_000 };
   const tenAnkara40k = {
@@ -205,22 +215,21 @@ describe('review of #449 at 25009bf (OD-79)', () => {
   /* Below the 2,000-character limit, so the transfer matching runs (CodeRabbit on #449 at
    * 92811e4); the early return above the limit is its own test below. */
   it('a long run of spaces after a transfer recipient is read in linear time', () => {
-    /* Warm the gate's patterns first: the clock measures the input, not the first call. */
-    correctionCarriesAnotherRecord('No, 6k not 5k', fuel5k);
-    const start = performance.now();
-    expect(
-      correctionCarriesAnotherRecord(
-        `Sorry, bought fuel for 6000 transfer to Ada${' '.repeat(1900)}x`,
-        fuel5k,
-      ),
-    ).toBe(false);
-    expect(
-      correctionCarriesAnotherRecord(
-        `Sorry, bought fuel for 6000 transfer to Ada${' '.repeat(1900)}6000`,
-        fuel5k,
-      ),
-    ).toBe(true);
-    expect(performance.now() - start).toBeLessThan(100);
+    const elapsed = warmTime(() => {
+      expect(
+        correctionCarriesAnotherRecord(
+          `Sorry, bought fuel for 6000 transfer to Ada${' '.repeat(1900)}x`,
+          fuel5k,
+        ),
+      ).toBe(false);
+      expect(
+        correctionCarriesAnotherRecord(
+          `Sorry, bought fuel for 6000 transfer to Ada${' '.repeat(1900)}6000`,
+          fuel5k,
+        ),
+      ).toBe(true);
+    });
+    expect(elapsed).toBeLessThan(100);
   });
   it('a message over the limit is asked about at once', () => {
     const text = `Sorry, bought fuel for 6000 transfer to Ada${' '.repeat(4096)}x`;
@@ -312,16 +321,18 @@ describe('review of #449 at 3444bd9 (OD-79)', () => {
     expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
   });
   it('a long run of spaces inside a correction head is read in linear time', () => {
-    /* Warm the gate's patterns first: the clock measures the input, not the first call. */
-    correctionCarriesAnotherRecord('No, 6k not 5k', fuel5k);
-    const start = performance.now();
-    expect(
-      correctionCarriesAnotherRecord(`No, sold 3 caps${' '.repeat(1900)}_ 50k not 40k`, bolaCaps),
-    ).toBe(true);
-    expect(
-      correctionCarriesAnotherRecord(`No, sold 3 caps${' '.repeat(1900)}at 50k not 40k`, bolaCaps),
-    ).toBe(false);
-    expect(performance.now() - start).toBeLessThan(100);
+    const elapsed = warmTime(() => {
+      expect(
+        correctionCarriesAnotherRecord(`No, sold 3 caps${' '.repeat(1900)}_ 50k not 40k`, bolaCaps),
+      ).toBe(true);
+      expect(
+        correctionCarriesAnotherRecord(
+          `No, sold 3 caps${' '.repeat(1900)}at 50k not 40k`,
+          bolaCaps,
+        ),
+      ).toBe(false);
+    });
+    expect(elapsed).toBeLessThan(100);
   });
 });
 
@@ -340,14 +351,13 @@ describe("the correction's own opening figure (OD-79)", () => {
     expect(correctionCarriesAnotherRecord(text, fuel5k)).toBe(true);
   });
   it('a long run of openers is read in linear time', () => {
-    /* Warm the gate's patterns first: the clock measures the input, not the first call. */
-    correctionCarriesAnotherRecord('No, 6k not 5k', fuel5k);
-    const start = performance.now();
-    expect(correctionCarriesAnotherRecord(`${'no  '.repeat(16)}x, 3k paid`, fuel5k)).toBe(true);
-    /* 450 openers stay below the 2,000-character limit, so the opener matching runs. */
-    expect(correctionCarriesAnotherRecord(`${'no, '.repeat(450)}x, 3k paid`, fuel5k)).toBe(true);
-    expect(correctionCarriesAnotherRecord(`${'no, '.repeat(450)}6k not 5k`, fuel5k)).toBe(false);
-    expect(performance.now() - start).toBeLessThan(100);
+    const elapsed = warmTime(() => {
+      expect(correctionCarriesAnotherRecord(`${'no  '.repeat(16)}x, 3k paid`, fuel5k)).toBe(true);
+      /* 450 openers stay below the 2,000-character limit, so the opener matching runs. */
+      expect(correctionCarriesAnotherRecord(`${'no, '.repeat(450)}x, 3k paid`, fuel5k)).toBe(true);
+      expect(correctionCarriesAnotherRecord(`${'no, '.repeat(450)}6k not 5k`, fuel5k)).toBe(false);
+    });
+    expect(elapsed).toBeLessThan(100);
   });
 });
 
@@ -454,17 +464,16 @@ describe('review of #449 at e6eb961 (OD-79)', () => {
 describe('a correcting phrase over a long run of spaces (OD-79)', () => {
   const fuel5k = { intent: 'RecordExpense', description: 'fuel for generator', amount: 5_000 };
   it('is read in linear time', () => {
-    /* Warm the gate's patterns first: the clock measures the input, not the first call. */
-    correctionCarriesAnotherRecord('No, 6k not 5k', fuel5k);
-    const start = performance.now();
-    expect(correctionCarriesAnotherRecord(`No, 6k transfer not${' '.repeat(1900)}x`, fuel5k)).toBe(
-      false,
-    );
-    expect(correctionCarriesAnotherRecord(`6k paid not${' '.repeat(1900)}x`, fuel5k)).toBe(false);
-    expect(correctionCarriesAnotherRecord(`No, 6k transfer not${' '.repeat(1900)}5k`, fuel5k)).toBe(
-      false,
-    );
-    expect(performance.now() - start).toBeLessThan(100);
+    const elapsed = warmTime(() => {
+      expect(
+        correctionCarriesAnotherRecord(`No, 6k transfer not${' '.repeat(1900)}x`, fuel5k),
+      ).toBe(false);
+      expect(correctionCarriesAnotherRecord(`6k paid not${' '.repeat(1900)}x`, fuel5k)).toBe(false);
+      expect(
+        correctionCarriesAnotherRecord(`No, 6k transfer not${' '.repeat(1900)}5k`, fuel5k),
+      ).toBe(false);
+    });
+    expect(elapsed).toBeLessThan(100);
     /* Over the limit: asked about at once. */
     expect(correctionCarriesAnotherRecord(`No, 6k transfer not${' '.repeat(16000)}x`, fuel5k)).toBe(
       true,
