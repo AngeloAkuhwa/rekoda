@@ -1448,7 +1448,7 @@ const SAME_PAYER =
  * 100k"; Codex on #449 at a4fe7a4). A purpose, a party or anything else after it ("paid 6k for diesel",
  * "paid 6k on diesel", "paid the mechanic 6k", "paid 6k as well") is a record of its own. */
 const PAYMENT_ONLY = new RegExp(
-  String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?(?:\s+(?:cash|transfer|pos|already|in\s+full|today|yesterday|tonight|this\s+(?:morning|afternoon|evening|week)|last\s+(?:night|week)|(?:in|by|via|through|with)\s+(?:cash|transfer|bank\s+transfer|pos|bank|card)|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|orders?|sale))))*(?:[\s,;-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?)?[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
+  String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?(?:\s+(?:cash|transfer|pos|already|in\s+full|today|yesterday|tonight|this\s+(?:morning|afternoon|evening|week)|last\s+(?:night|week)|(?:in|by|via|through|with)\s+(?:cash|transfer|bank\s+transfer|pos|bank|card)|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|orders?|sale))|(?:to|into)\s+(?:me|us|(?:my|our)\s+(?:own\s+)?(?:account|bank|acct|shop|business|store|pos|wallet)(?:\s+(?:account|bank|acct|wallet))?)))*(?:[\s,;-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?)?[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
   'iu',
 );
 /* How a payment was made, after its figure ("in cash", "by transfer"): no purpose or party. */
@@ -2093,7 +2093,7 @@ function ownOpeningFigure(before: string, after: string, tail: string | null): b
 /* What follows "gave" when it states a discount: at most a two-word recipient, then "a" and a figure
  * with "discount", or "a discount of" a figure, and nothing after. */
 const GAVE_DISCOUNT =
-  /^\s+(?:(\p{L}+(?:\s+\p{L}+)?)\s+)??(?:(?:a\s+)?(?:₦|n|ngn\s*)?\d[\d,.]*\s*(?:k|m|naira)?\s+discount|a\s+discount\s+of\s+(?:₦|n|ngn\s*)?\d[\d,.]*\s*(?:k|m|naira)?)\s*[.!]?\s*$/iu;
+  /^\s+(?:(\p{L}+(?:\s+\p{L}+){0,2})\s+)??(?:(?:a\s+)?(?:₦|n|ngn\s*)?\d[\d,.]*\s*(?:k|m|naira)?\s+discount|a\s+discount\s+of\s+(?:₦|n|ngn\s*)?\d[\d,.]*\s*(?:k|m|naira)?)\s*[.!]?\s*$/iu;
 /* Participles that describe an item after a bare count ("3 used phones", "4 returned bags"). */
 const ITEM_PARTICIPLE = /^(?:used|returned)$/iu;
 
@@ -2365,6 +2365,23 @@ function recordsStated(
       !/\d/u.test(segment.text) &&
       (PAYMENT_VERB.test(segment.verb) || SETTLES.test(segment.verb)) &&
       paysShare(text, segment) &&
+      /(?:(?<![\p{L}\p{N}])(?:not|never)|n['\u2019]t)(?:\s+(?:yet|fully|already))?\s*$/iu.test(
+        text.slice(Math.max(0, segment.index - 40), segment.index),
+      )
+    )
+      continue;
+    /* So does a figure someone has not paid ("Bola hasn't paid 50k yet"; Codex on #449 at b5ee0fd):
+     * denying a payment states no transaction. */
+    if (
+      /\d/u.test(segment.text) &&
+      PAYMENT_VERB.test(segment.verb) &&
+      !MERCHANT_RECEIVES.test(segment.verb) &&
+      PAYMENT_ONLY.test(
+        segment.text
+          .trim()
+          .replace(/\s+/gu, ' ')
+          .replace(/\s+yet(?=[\s,.;!:&-]*$)/iu, ''),
+      ) &&
       /(?:(?<![\p{L}\p{N}])(?:not|never)|n['\u2019]t)(?:\s+(?:yet|fully|already))?\s*$/iu.test(
         text.slice(Math.max(0, segment.index - 40), segment.index),
       )
