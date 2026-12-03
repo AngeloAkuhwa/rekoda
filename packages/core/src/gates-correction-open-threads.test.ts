@@ -142,3 +142,36 @@ describe('OD-79, open threads on #449 at 9ffd652', () => {
     ).toBe(false);
   });
 });
+
+/* Independent review of #449 at 676c5ef (IMPORTANT, failing open): a verbless record of something
+ * the draft does not hold, after the correcting phrase, whose figure is the corrected one, so no
+ * figure guard sees it. */
+describe('OD-79, a verbless other record after a correction', () => {
+  const tenAnkara60k = {
+    intent: 'RecordPurchase',
+    productMention: 'ankara',
+    quantity: 10,
+    amount: 50_000,
+  };
+  it.each([
+    [
+      'beside a described purchase',
+      ankaraByDescription,
+      'No, bought ankara for 60k not 50k. Lace 60k',
+    ],
+    ['joined by "and"', ankaraByDescription, 'No, bought ankara for 60k not 50k and lace for 60k'],
+    ['beside a counted purchase', tenAnkara60k, 'No, bought 10 ankara for 60k not 50k. Lace 60k'],
+    ['after a bare correction', tenAnkara60k, 'No, 60k not 50k. Lace 60k'],
+  ])('%s is another record', (_label, draft, text) => {
+    expect(correctionCarriesAnotherRecord(text, draft, [])).toBe(true);
+  });
+  it.each([
+    ['the held item again', tenAnkara60k, 'No, 60k not 50k. Ankara 60k'],
+    ['the total', tenAnkara60k, 'No, 60k not 50k. Total 60k'],
+    ['paid in cash', tenAnkara60k, 'No, 60k not 50k. Cash 60k'],
+    ['the description again', ankaraByDescription, 'No, 60k not 50k. Ankara for 60k'],
+    ['a discount', capsToBolaUnpaid, 'No, sold 3 caps at 50k not 40k. Discount 4k'],
+  ])('control: %s stays one correction', (_label, draft, text) => {
+    expect(correctionCarriesAnotherRecord(text, draft, ['Bola'])).toBe(false);
+  });
+});
