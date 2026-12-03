@@ -1414,14 +1414,14 @@ export function correctionHoldsOtherFigures(
 }
 
 /* A verb that states a record of its own: a sale, a payment, a purchase, an expense or an order. */
-const RECORD_VERBS = String.raw`(?:sold|sell|sells|selling|paid|pay|pays|bought|buy|buys|purchased|purchase|spent|spend|spends|ordered|order|orders|received|receive|collected|collect|charged|charge|invoiced|invoice|transferred|transfer|transfers|sent|send|sends|took|take|takes|gave|give|gives|got|get|gets|used|use|uses|refunded|refund|refunds|lent|lend|lends|borrowed|borrow|borrows|returned|return|returns|added|add|adds|removed|remove|removes|spending|paying|buying|settled|settles|settle|cleared|clears|clear|supplied|restocked|restock|restocks)`;
+const RECORD_VERBS = String.raw`(?:sold|sell|sells|selling|paid|pay|pays|bought|buy|buys|purchased|purchase|spent|spend|spends|ordered|order|orders|received|receive|receives|collected|collect|collects|charged|charge|invoiced|invoice|transferred|transfer|transfers|sent|send|sends|took|take|takes|gave|give|gives|got|get|gets|used|use|uses|refunded|refund|refunds|lent|lend|lends|borrowed|borrow|borrows|returned|return|returns|added|add|adds|removed|remove|removes|spending|paying|buying|settled|settles|settle|cleared|clears|clear|supplied|restocked|restock|restocks)`;
 const RECORD_VERB_AT = new RegExp(
   String.raw`(?<![\p{L}\p{N}])${RECORD_VERBS}(?![\p{L}\p{N}])`,
   'giu',
 );
 /* The verbs that say money moved for a record already stated ("sold 3 wigs for 90k, she paid 50k"). */
 const PAYMENT_VERB =
-  /^(?:paid|pay|pays|transferred|transfer|transfers|sent|send|sends|received|receive|collected|collect)$/iu;
+  /^(?:paid|pay|pays|transferred|transfer|transfers|sent|send|sends|received|receive|receives|collected|collect|collects)$/iu;
 /* Words that may stand before a bare count or amount ("at 50", "for 90", "not 3"). */
 const FIGURE_LEAD =
   /^(?:at|for|of|is|was|were|be|not|paid|price|amount|total|each|x|now|only|just|about|around|plus|and|then|no|sorry|it|ngn|n|naira)$/iu;
@@ -1457,7 +1457,7 @@ const PAYMENT_METHOD_TAIL =
 /* The text ends with a balance figure ("balance 40k, "). */
 const BALANCE_BEFORE =
   /(?<![\p{L}\p{N}])(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?[\s,.;:&-]*(?:(?:and|then)[\s,]*)?$/iu;
-const MERCHANT_RECEIVES = /^(?:received|receive|collected|collect)$/iu;
+const MERCHANT_RECEIVES = /^(?:received|receive|receives|collected|collect|collects)$/iu;
 /* Words between a payer and the payment verb ("she has paid", "he had already paid"). */
 const PAYMENT_AUXILIARY = /^(?:has|have|had|already|just|did)$/iu;
 
@@ -1780,16 +1780,7 @@ function recordSegments(
           text.slice(m.index + m[0].length),
         )
       ) &&
-      /* "Gave her 4k discount", "gave a discount of 4k" states the sale's own discount, a field,
-       * never a record (Codex on #449 at f95dd93; `discount-1` in the AI eval dataset). */
-      !(
-        /^(?:gave|give|gives)$/iu.test(m[0]) &&
-        GAVE_DISCOUNT.test(
-          (text.slice(m.index + m[0].length).split(RECORD_SENTENCE_BREAK)[0] ?? '').split(
-            /[,;\n]/u,
-          )[0] ?? '',
-        )
-      ) &&
+      !gaveDiscount(text, m) &&
       /* "For the order" is what a payment was for, the noun, never an order verb (Codex on #449 at
        * 3b30f3a), unless figures follow it before the next verb ("waiting for the order 5 caps at
        * 50k"; independent review of #449 at a8932dc). */
@@ -1799,11 +1790,30 @@ function recordSegments(
         !orderNounHasFigures(text, m.index + m[0].length)
       ),
   );
-  return at.map((m, i) => ({
-    verb: m[0],
-    index: m.index,
-    text: text.slice(m.index, i + 1 < at.length ? at[i + 1]!.index : text.length),
-  }));
+  /* A discount clause ends the segment before it, so it never becomes part of that record's text
+   * ("Bola paid 40k. I gave her 4k discount"; Codex on #449 at 4b63ca7). */
+  const cuts = [...text.matchAll(RECORD_VERB_AT)]
+    .filter((m) => gaveDiscount(text, m))
+    .map((m) => {
+      const before = text.slice(0, m.index);
+      const breakAt = Math.max(...[...'.!?;,\n'].map((c) => before.lastIndexOf(c)));
+      return breakAt >= 0 ? breakAt + 1 : m.index;
+    });
+  return at.map((m, i) => {
+    const next = i + 1 < at.length ? at[i + 1]!.index : text.length;
+    const cut = cuts.find((c) => c > m.index && c < next);
+    return { verb: m[0], index: m.index, text: text.slice(m.index, cut ?? next) };
+  });
+}
+
+/** Whether a "gave" states the sale's own discount ("gave her 4k discount", "gave a discount of
+ * 4k"), a field, never a record (Codex on #449 at f95dd93; `discount-1` in the AI eval dataset). */
+function gaveDiscount(text: string, m: RegExpExecArray | RegExpMatchArray): boolean {
+  if (!/^(?:gave|give|gives)$/iu.test(m[0])) return false;
+  const after = text.slice((m.index ?? 0) + m[0].length);
+  return GAVE_DISCOUNT.test(
+    (after.split(RECORD_SENTENCE_BREAK)[0] ?? '').split(/[,;\n]/u)[0] ?? '',
+  );
 }
 
 /* A figure, then a passive auxiliary and at most two words, before a record verb ("6k was spent",
@@ -2390,7 +2400,11 @@ function partyAfterCorrection(
   tail: string,
   party: readonly (readonly string[])[] | null | undefined,
 ): boolean {
-  const found = /^\s*(?:from|to)\s+([^,.;:!?\n]*)/iu.exec(tail);
+  /* After any method ("by transfer from Ada"; Codex on #449 at 4b63ca7). */
+  const found =
+    /^\s*(?:(?:(?:by|via|through|in|with)\s+)?(?:bank\s+)?(?:transfer|cash|pos|card)\s+)?(?:from|to)\s+([^,.;:!?\n]*)/iu.exec(
+      tail,
+    );
   if (!found) return false;
   const rest = found[1]!.split(
     /(?<![\p{L}\p{N}])(?:by|via|through|in|on|and|then)(?![\p{L}\p{N}])/iu,
