@@ -1871,6 +1871,15 @@ function recordSegments(
         /^purchases?$/iu.test(m[0]) &&
         /(?<![\p{L}\p{N}])(?:the|this|that|my|our)\s+$/iu.test(text.slice(0, m.index))
       ) &&
+      /* So is "the order" before what it was ("No, the order was 4 caps not 3"; Codex on #449 at
+       * 2702c24). */
+      !(
+        /^orders?$/iu.test(m[0]) &&
+        /(?<![\p{L}\p{N}])(?:the|this|that|my|our)\s+$/iu.test(text.slice(0, m.index)) &&
+        /^\s+(?:was|is|were|are|should|has|had)(?![\p{L}\p{N}])/iu.test(
+          text.slice(m.index + m[0].length),
+        )
+      ) &&
       /* "For the order" is what a payment was for, the noun, never an order verb (Codex on #449 at
        * 3b30f3a), unless figures follow it before the next verb ("waiting for the order 5 caps at
        * 50k"; independent review of #449 at a8932dc). */
@@ -2077,6 +2086,26 @@ function relativePaidElsewhere(
   segment: { verb: string; text: string },
   ownPayment: RegExp | null,
 ): boolean {
+  /* Beside a record that pays money out, a bare purpose before the share is another record's ("I
+   * paid the electricity bill in full" beside transport; Codex on #449 at 2702c24), as "for
+   * electricity" is (`OWN_PURPOSE`). */
+  if (ownPayment === MONEY_OUT && !MERCHANT_RECEIVES.test(segment.verb)) {
+    const after = segment.text.slice(segment.verb.length);
+    const share =
+      RELATIVE_AMOUNT.exec(after) ??
+      /(?<![\p{L}\p{N}])(?:fully|completely)(?![\p{L}\p{N}])/iu.exec(after);
+    if (!share) return false;
+    return (
+      (
+        after
+          .slice(0, share.index)
+          .toLowerCase()
+          .match(/\p{L}+/gu) ?? []
+      ).filter(
+        (w) => !/^(?:me|us|her|him|them|it|off|the|already|just|also|then|cash|up)$/u.test(w),
+      ).length > 0
+    );
+  }
   if (ownPayment !== PAYMENT_VERB || MERCHANT_RECEIVES.test(segment.verb)) return false;
   const rest = segment.text.slice(segment.verb.length);
   /* Matched with the verb still in front, so a bare share ("paid balance to Ada") is found and its
@@ -2953,6 +2982,9 @@ const WRITTEN_AMOUNT = new RegExp(
 function writtenAmountsAsFigures(
   text: string,
   parties: readonly (readonly string[])[] | null | undefined = null,
+  /* The waiting record's own words: a product named in number words ("Seven Up") is no amount
+   * (Codex on #449 at 2702c24). */
+  heldWords: ReadonlySet<string> | null | undefined = null,
 ): string {
   const names: [number, number][] = [];
   for (const words of parties ?? []) {
@@ -2968,12 +3000,15 @@ function writtenAmountsAsFigures(
    * at 7440a8c); elsewhere ("the one I sold") it is no figure. */
   text = text.replace(ONE_AFTER_VERB, (_one, verb: string, gap: string) => `${verb}${gap}1`);
   /* So does "a" or "an" after a verb that moves goods ("Bola ordered a cap"; Codex on #449 at
-   * 69253bc). */
+   * 69253bc), its gerund too ("finished buying a cap"; Codex on #449 at 2702c24). */
   text = text.replace(A_AFTER_GOODS_VERB, (_a, verb: string, gap: string) => `${verb}${gap}1`);
   return text.replace(WRITTEN_AMOUNT, (words, at: number) =>
     NOT_AN_AMOUNT.test(text.slice(at + words.length)) ||
     /^half$/iu.test(words) ||
-    names.some(([from, to]) => at < to && at + words.length > from)
+    names.some(([from, to]) => at < to && at + words.length > from) ||
+    (!!heldWords &&
+      (words.toLowerCase().match(/\p{L}+/gu) ?? []).every((w) => heldWords.has(w)) &&
+      !/^(?:one|a|and)$/iu.test(words))
       ? words
       : '1',
   );
@@ -2983,7 +3018,7 @@ const ONE_AFTER_VERB = new RegExp(
   'giu',
 );
 const A_AFTER_GOODS_VERB =
-  /(?<![\p{L}\p{N}])(sold|sell|sells|bought|buy|buys|purchased|ordered|order|orders)((?:[^\S\n]+(?:just|only))?[^\S\n]+)an?(?=[^\S\n]+\p{L})(?![^\S\n]+(?:discount|few|lot|bit|deposit)(?![\p{L}\p{N}]))/giu;
+  /(?<![\p{L}\p{N}])(sold|sell|sells|selling|bought|buy|buys|buying|purchased|ordered|order|orders)((?:[^\S\n]+(?:just|only))?[^\S\n]+)an?(?=[^\S\n]+\p{L})(?![^\S\n]+(?:discount|few|lot|bit|deposit)(?![\p{L}\p{N}]))/giu;
 /* A time, a count of parts or "ago" after number words: no amount ("paid two days ago", "in two
  * parts", "with two transfers"; independent review of #449 at a5eaadb). */
 const NOT_AN_AMOUNT =
@@ -3022,6 +3057,7 @@ export function correctionCarriesAnotherRecord(
   text = writtenAmountsAsFigures(
     text.replace(/\s+/gu, (space) => (space.includes('\n') ? '\n' : ' ')),
     record?.party,
+    record?.words,
   );
   /* A word that adds a record ("also sold 3 caps", "another 10") never restates the draft. */
   /* Its words always; its figures only where nothing says another record is added. */
