@@ -28,6 +28,18 @@ describe('OD-79, Codex on #449 at 882e69e', () => {
       'a share paid with no figure that opens the message, then an expense',
       'Sorry, Bola paid the balance. Spent 50k on diesel',
     ],
+    [
+      'a pronoun paying the rest first, then an expense',
+      'Sorry, she paid the rest. Spent 50k on diesel',
+    ],
+    [
+      'a share paid first, then a sale restated to another customer',
+      'Sorry, Bola paid the balance. Sold 3 caps at 50k to Ada',
+    ],
+    [
+      'a share paid first, the restated sale, then an expense',
+      'Sorry, Bola paid the balance. Sold 3 caps at 50k to Bola. Spent 50k on diesel',
+    ],
   ])('%s is another record', (_label, text) => {
     expect(correctionCarriesAnotherRecord(text, paidCapsToBola, ['Bola'])).toBe(true);
   });
@@ -39,6 +51,10 @@ describe('OD-79, Codex on #449 at 882e69e', () => {
       'No, sold 3 caps at 50k not 40k. I gave Bola 4k discount',
     ],
     ['a share alone', 'Sorry, Bola paid the balance'],
+    [
+      'a share paid first, then the restated sale',
+      'Sorry, Bola paid the balance. Sold 3 caps at 50k',
+    ],
     ['a share after the correction', 'No, 50k not 40k. Bola paid the balance'],
   ])('%s is one correction', (_label, text) => {
     expect(correctionCarriesAnotherRecord(text, paidCapsToBola, ['Bola'])).toBe(false);

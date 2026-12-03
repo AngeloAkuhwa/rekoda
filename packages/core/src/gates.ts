@@ -1772,13 +1772,15 @@ function recordSegments(
   /* Whether the waiting draft can carry a discount: beside one that cannot (an expense, a purchase),
    * "I gave a discount of 6k" is a record of its own (Codex on #449 at ea4f159). */
   holdsDiscount = true,
+  /* The whole message this text is read from (see `recordsStated`). */
+  context: string | null = null,
 ): { verb: string; text: string; index: number }[] {
   /* "Transfer" right after a figure, or after "by", "in", "via", "through" or "with", is how it was
    * paid ("6k transfer", "paid 50k by transfer"), never another record (Codex on #449 at ac271a9
    * and a4fe7a4). */
   /* The whole message this text is read from, where a sale restated to another customer may stand
    * (Codex on #449 at 66d2a82). */
-  const message = `${text}${tail ?? ''}`;
+  const message = context ?? `${text}${tail ?? ''}`;
   const at = [...text.matchAll(RECORD_VERB_AT)].filter(
     (m) =>
       !(
@@ -2090,14 +2092,21 @@ function recordsStated(
   } = { paid: false },
   /* When the text starts the message, the rest of the message after it (see `recordSegments`). */
   tail: string | null = null,
+  /* The whole message this text is part of, when it is a part: a sale restated to another customer
+   * before a correcting phrase still names the sale's customer for the parts after it ("No, sold 3
+   * caps at 50k not 40k to Ada. Bola paid 40k cash"; Codex on #449 at 882e69e). */
+  context: string | null = null,
 ): number {
   let records = 0;
-  const whole = `${text}${tail ?? ''}`;
+  /* Whether an opening share with no figure was counted as a record (see below). */
+  let openingShare = false;
+  const whole = context ?? `${text}${tail ?? ''}`;
   for (const segment of recordSegments(
     text,
     tail,
     denied?.party ?? payment.party ?? null,
     denied?.holdsDiscount ?? payment.holdsDiscount ?? true,
+    whole,
   )) {
     /* A share someone has not paid ("Bola has not paid the balance", "She hasn't paid the rest")
      * states no payment: neither a record nor the record's own payment (Codex on #449 at 717f688). */
@@ -2155,8 +2164,18 @@ function recordsStated(
       !/\d/u.test(segment.text) &&
       (PAYMENT_VERB.test(segment.verb) || SETTLES.test(segment.verb)) &&
       RELATIVE_AMOUNT.test(segment.text)
-    )
+    ) {
       payment.paid = true;
+      /* With no record stated before it, it is a record of its own, as a payment with a figure is
+       * ("Sorry, Bola paid the balance. Spent 50k on diesel"; Codex on #449 at 882e69e), unless a
+       * record in the draft's own verb follows, whose payment it then is ("Sorry, Bola paid the
+       * balance. Sold 3 caps at 50k to Bola"; Codex on #449 at ea4f159). */
+      if (!(records > 0 || afterRecord)) {
+        records += 1;
+        openingShare = true;
+        continue;
+      }
+    }
     /* A figure before a passive verb is that clause's own ("6k was spent on diesel"; Codex on #449
      * at f61e3b6). */
     /* So is a figure that alone opens the verb's clause ("3k paid to Musa", "and 3k transfer to
@@ -2200,6 +2219,17 @@ function recordsStated(
      * paid 60k cash. She paid 50k cash"; Codex on #449 at feaae82). */
     /* Settling counts as that payment too (Codex on #449 at 8ece022). */
     if (PAYMENT_VERB.test(segment.verb) || SETTLES.test(segment.verb)) payment.paid = true;
+    /* The first record in the draft's own verb after an opening share is the record that share
+     * paid: counted once between them. */
+    if (
+      openingShare &&
+      denied?.ownVerb?.test(segment.verb) &&
+      !(PAYMENT_VERB.test(segment.verb) || SETTLES.test(segment.verb))
+    ) {
+      openingShare = false;
+      continue;
+    }
+    openingShare = false;
     records += 1;
   }
   return records;
@@ -2976,7 +3006,7 @@ export function correctionCarriesAnotherRecord(
         if (PAYMENT_VERB.test(last.verb) || SETTLES.test(last.verb)) paymentHeads.add(i + 1);
       }
     }
-    if (recordsStated(slice, true, ownPayment, null, payment) > 0) return true;
+    if (recordsStated(slice, true, ownPayment, null, payment, null, text) > 0) return true;
   }
   /* Before the first one, a whole sentence that states a record. The sentence the correction itself
    * opens in may carry its own verb ("No, she paid 60k not 50k"), but no record before that one
@@ -3064,8 +3094,11 @@ export function correctionCarriesAnotherRecord(
         held,
         payment,
         openingStarts ? text.slice(opening.length) : null,
+        text,
       ) > 0) ||
-    sentences.some((sentence) => recordsStated(sentence, false, ownPayment, held, payment) > 0)
+    sentences.some(
+      (sentence) => recordsStated(sentence, false, ownPayment, held, payment, null, text) > 0,
+    )
   );
 }
 
