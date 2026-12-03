@@ -3247,9 +3247,10 @@ function withCorrectedCustomer(text: string, record: HeldRecord): HeldRecord {
   return { ...record, party: [...record.party, ...fresh] };
 }
 
-/* Words that name a figure of the waiting record, how or when it was paid, or nothing at all. */
+/* Words that name a figure of the waiting record, how or when it was paid, or nothing at all, and a
+ * customer's title or possessive ("Mr Bola 60k", "Bola's 60k"; review of #449 at ca67800). */
 const NOT_ANOTHER_ITEM =
-  /^(?:cash|transfer|bank|pos|card|opay|moniepoint|palmpay|kuda|discount|total|grand|subtotal|sum|figure|altogether|all|new|correct|actual|right|real|amount|price|cost|rate|unit|units|each|one|per|balance|remaining|outstanding|owing|owes|owe|left|paid|payment|deposit|it|its|was|is|the|a|an|now|today|yesterday|naira|quantity|qty|make|should|be|sorry|no|yes|ok|okay|so|and|then|for|at|of|by|via|in|with|only|just|instead|change|changed|to|not|she|he|they|i|we|her|his|my|our|na|abeg|pls|please|o|oh|thank|thanks|you|sir|ma|madam|boss)$/iu;
+  /^(?:cash|transfer|bank|pos|card|opay|moniepoint|palmpay|kuda|discount|total|grand|subtotal|sum|figure|altogether|all|new|correct|actual|right|real|amount|price|cost|rate|unit|units|each|one|per|balance|remaining|outstanding|owing|owes|owe|left|paid|payment|deposit|it|its|was|is|the|a|an|now|today|yesterday|naira|quantity|qty|make|should|be|sorry|no|yes|ok|okay|so|and|then|for|at|of|by|via|in|with|only|just|instead|change|changed|to|not|she|he|they|i|we|her|his|my|our|na|abeg|pls|please|o|oh|thank|thanks|you|sir|ma|madam|boss|s|mr|mrs|miss|ms|dr|chief|alhaji|alhaja|mama|papa|baba|aunty|auntie|uncle|oga|iya)$/iu;
 /* One clause: an optional count, one to four words, an optional label mark, an amount, and at most
  * how it was paid. */
 const VERBLESS_RECORD =
