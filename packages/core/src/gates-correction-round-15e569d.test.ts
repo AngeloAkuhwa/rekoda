@@ -447,3 +447,52 @@ describe('OD-79, Codex at c311a6d', () => {
     expect(correctionCarriesAnotherRecord(text, draft, ['Bola'])).toBe(false);
   });
 });
+
+/* Codex on #449 at 7bdfd2d (each failed closed). */
+describe('OD-79, Codex at 7bdfd2d', () => {
+  const capsTo = (mention: string) => ({ ...capsToBola, customer: { kind: 'mention', mention } });
+  const plusShirts = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Bola' },
+    items: [{ name: 'plus size shirts', quantity: 3, unitPrice: 40_000 }],
+  };
+  it.each([
+    ['a quantity written in words', capsToBola, ['Bola'], 'No, sold three caps at 50k not 40k'],
+    [
+      'a held name with an additive word',
+      plusShirts,
+      ['Bola'],
+      'No, sold 3 plus size shirts at 50k not 40k',
+    ],
+    [
+      'a receipt from a held customer named with a digit',
+      capsTo('Shop 3'),
+      ['Shop 3'],
+      'No, sold 3 caps at 50k not 40k. I received 40k from Shop 3',
+    ],
+  ])('%s stays one correction', (_label, draft, names, text) => {
+    expect(correctionCarriesAnotherRecord(text, draft, names)).toBe(false);
+  });
+  it.each([
+    [
+      'another count written in words',
+      capsToBola,
+      ['Bola'],
+      'No, sold three caps at 50k not 40k. Also sold two hats',
+    ],
+    [
+      'plus another item',
+      plusShirts,
+      ['Bola'],
+      'No, sold 3 plus size shirts at 50k not 40k, plus 2 caps at 5k',
+    ],
+    [
+      'a receipt from another numbered shop',
+      capsTo('Shop 3'),
+      ['Shop 3'],
+      'No, sold 3 caps at 50k not 40k. I received 40k from Shop 4',
+    ],
+  ])('control: %s is another record', (_label, draft, names, text) => {
+    expect(correctionCarriesAnotherRecord(text, draft, names)).toBe(true);
+  });
+});
