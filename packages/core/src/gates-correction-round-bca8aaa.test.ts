@@ -65,6 +65,7 @@ describe('OD-79, Codex on #449 at bca8aaa', () => {
     ],
     ['"for those repairs"', 'No, 6k not 5k. I paid the balance for those repairs'],
     ['"for this generator"', 'No, 6k not 5k. I paid the balance for this generator'],
+    ['"on this generator"', 'No, 6k not 5k. I paid the rest on this generator'],
   ])('a demonstrative introducing a different bill, %s, is another record', (_label, text) => {
     expect(correctionCarriesAnotherRecord(text, transport, [])).toBe(true);
   });
@@ -72,6 +73,8 @@ describe('OD-79, Codex on #449 at bca8aaa', () => {
     ['"for this"', 'No, 6k not 5k. I paid the balance for this'],
     ['"for that"', 'No, 6k not 5k. I paid the balance for that'],
     ['"for it"', 'No, 6k not 5k. I paid the balance for it'],
+    ['"on that"', 'No, 6k not 5k. I paid the rest on that'],
+    ['"for those items"', 'No, 6k not 5k. I paid the balance for those items'],
   ])('a standalone backward reference, %s, stays one correction (control)', (_label, text) => {
     expect(correctionCarriesAnotherRecord(text, transport, [])).toBe(false);
   });

@@ -1548,6 +1548,9 @@ function paysForStatedRecord(
     if (token !== '' && /:$/u.test(last)) return /^(?:i|we)$/iu.test(token);
     /* So is one labelled with a comma ("Ada, received 40k cash"; Codex on #449 at ba23d11). */
     if (payerSpan(before).comma) return false;
+    /* And a third person labelled with a comma, which `payerSpan` sets aside as a filler ("She,
+     * received 40k cash"; Codex on #449 at bca8aaa). */
+    if (pronounCommaLabel(before)) return false;
     return (
       token === '' ||
       /[^\p{L}\p{N}]$/u.test(last) ||
@@ -1620,6 +1623,19 @@ function payeeElsewhere(segment: string, ownPayment: RegExp | null): boolean {
  * 85c85ca). */
 const SUBJECT_FILLER =
   /^(?:has|have|had|already|just|did|then|so|fully|completely|finished|completed)$/iu;
+
+/** A third person labelled with a comma as the whole clause before the verb, after any auxiliary
+ * ("She, received the balance", "They, already received 40k"; Codex on #449 at 85c85ca and
+ * bca8aaa). `payerSpan` sets these aside as fillers, so a receipt checks them here. */
+function pronounCommaLabel(before: string): boolean {
+  let head = before.trimEnd();
+  for (;;) {
+    const aux = /(?<![\p{L}\p{N}])(\p{L}+)$/u.exec(head);
+    if (!aux || !SUBJECT_FILLER.test(aux[1]!)) break;
+    head = head.slice(0, aux.index).trimEnd();
+  }
+  return /(?:^|[.!?;\n])[^\S\n]*(?:she|he|they|(?:the[^\S\n]+)?customer)[^\S\n]*,$/iu.test(head);
+}
 
 /* Words that open a clause without naming anyone ("Yes, paid 40k"). */
 const COMMA_LABEL_FILLER =
@@ -1748,15 +1764,24 @@ function isParty(
   );
 }
 
+/* What points back at the record before it: "it", "them", the goods or the sale, or a
+ * demonstrative standing alone ("for this", "for that too"). A demonstrative that introduces a noun
+ * of its own names a different purpose ("for this month's electricity", "for those repairs"; Codex
+ * on #449 at bca8aaa). */
+const BACK_REFERENCE = String.raw`(?:it|them|(?:that|this|those|these)(?=[^\S\n]*(?:$|[^\p{L}\p{N}\s]|\n|(?:and|then|so|too|also|as|already|now|today|yesterday|tomorrow|cash|by|via|in|with|through|from|to|not|instead|because)(?![\p{L}\p{N}])))|(?:the|that|this|those|these)\s+(?:goods|items|orders?|sale))`;
 /* A payment that states its own purpose ("paid 6k for diesel") is its own record; "for it" or "for
  * them" points back at the record before it. */
-const OWN_PURPOSE =
-  /(?<![\p{L}\p{N}])for\s+(?!(?:it|them|that|this|those|these|the\s+(?:goods|items|orders?|sale))(?![\p{L}\p{N}]))\p{L}/iu;
+const OWN_PURPOSE = new RegExp(
+  String.raw`(?<![\p{L}\p{N}])for\s+(?!${BACK_REFERENCE}(?![\p{L}\p{N}]))\p{L}`,
+  'iu',
+);
 /* A share paid "on" something ("I paid the rest on diesel") is for a purpose of its own, as "paid 6k on
  * diesel" is; "on" a time ("on time", "on Monday") or on the record itself is not (Codex on #449 at
  * 7440a8c). */
-const ON_PURPOSE =
-  /(?<![\p{L}\p{N}])on\s+(?!(?:it|them|that|this|those|these|the\s+(?:goods|items|orders?|sale)|time|credit|delivery|arrival|collection|monday|tuesday|wednesday|thursday|friday|saturday|sunday|today|tomorrow|yesterday|the\s+(?:same\s+)?day|\d)(?![\p{L}\p{N}]))\p{L}/iu;
+const ON_PURPOSE = new RegExp(
+  String.raw`(?<![\p{L}\p{N}])on\s+(?!(?:${BACK_REFERENCE}|time|credit|delivery|arrival|collection|monday|tuesday|wednesday|thursday|friday|saturday|sunday|today|tomorrow|yesterday|the\s+(?:same\s+)?day|\d)(?![\p{L}\p{N}]))\p{L}`,
+  'iu',
+);
 /* A correcting phrase with the figure it names: "not 5k", "instead of the 3", "should be 60k",
  * "make it 5", "change the price to 60k". A "not" with no figure ("not paid yet", "not Ada") is no
  * correcting phrase. */
@@ -2222,12 +2247,7 @@ function relativeReceivedElsewhere(
   if (commaLabelled.comma) return !commaLabelled.words.every((w) => w === 'i' || w === 'we');
   /* So is a third person labelled with a comma ("She, received the balance"; Codex on #449 at
    * 85c85ca), which `payerSpan` sets aside as a filler. */
-  if (
-    /(?:^|[.!?;\n])[^\S\n]*(?:she|he|they|(?:the[^\S\n]+)?customer)[^\S\n]*,$/iu.test(
-      before.trimEnd(),
-    )
-  )
-    return true;
+  if (pronounCommaLabel(before)) return true;
   const last = words.at(-1) ?? '';
   const token = last.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
   if (token === '' || (/[^\p{L}\p{N}]$/u.test(last) && !/:$/u.test(last))) return false;
@@ -2548,6 +2568,9 @@ interface HeldRecord {
   /* Null after a correcting phrase: there, no figure is the draft's to repeat. */
   readonly figures: DraftFigures | null;
   readonly words: ReadonlySet<string>;
+  /* Each of its item names as words in order (["seven", "up"]), so a name is matched whole rather
+   * than from words of different items (Codex on #449 at bca8aaa). */
+  readonly names: readonly (readonly string[])[];
   /* The verbs that state this kind of record, if known. */
   readonly ownVerb: RegExp | null;
   /* The payment verbs its own payment may use. */
@@ -2598,6 +2621,9 @@ function heldRecord(
     holdsDiscount: kind === null || kind === 'RecordSale',
     figures: draftFigures(command),
     words,
+    names: names
+      .map((name) => name.toLowerCase().match(/\p{L}+/gu) ?? [])
+      .filter((ws) => ws.length > 0),
     ownVerb: kind ? ownVerbsOf(kind, command) : null,
     paymentVerb: kind ? (OWN_PAYMENT_VERBS[kind] ?? null) : null,
   };
@@ -3028,6 +3054,7 @@ function writtenAmountsAsFigures(
   /* The waiting record's own words: a product named in number words ("Seven Up") is no amount
    * (Codex on #449 at 2702c24). */
   heldWords: ReadonlySet<string> | null | undefined = null,
+  heldNames: readonly (readonly string[])[] = [],
 ): string {
   const names: [number, number][] = [];
   for (const words of parties ?? []) {
@@ -3058,20 +3085,33 @@ function writtenAmountsAsFigures(
     (!!heldWords &&
       (words.toLowerCase().match(/\p{L}+/gu) ?? []).every((w) => heldWords.has(w)) &&
       !/^(?:one|a|and)$/iu.test(words) &&
-      inHeldName(text, at, at + words.length, heldWords))
+      inHeldName(text, at, at + words.length, heldNames))
       ? words
       : '1',
   );
 }
-/* The number words sit inside the held product's name: a held word that is no number word right
- * beside them ("Seven Up"). "Ordered seven caps" beside a held "Seven Up" counts caps (Codex on
- * #449 at 4584dfe). */
-function inHeldName(text: string, from: number, to: number, heldWords: ReadonlySet<string>) {
-  const next = /^(?:[^\S\n]+|-)(\p{L}+)/u.exec(text.slice(to))?.[1];
-  const previous = /(\p{L}+)(?:[^\S\n]+|-)$/u.exec(text.slice(0, from))?.[1];
-  return [next, previous].some(
-    (w) => !!w && heldWords.has(w.toLowerCase()) && !new RegExp(`^${NUMBER_WORD}$`, 'iu').test(w),
-  );
+/* The number words sit inside one held product's whole name, which has a word that is no number
+ * word ("Seven Up"). "Ordered seven caps" beside a held "Seven Up" counts caps (Codex on #449 at
+ * 4584dfe), and so it does when the draft also holds caps: the words of different items never
+ * make a name (Codex on #449 at bca8aaa). */
+function inHeldName(
+  text: string,
+  from: number,
+  to: number,
+  heldNames: readonly (readonly string[])[],
+): boolean {
+  const numberWord = new RegExp(`^${NUMBER_WORD}$`, 'iu');
+  return heldNames.some((name) => {
+    if (name.every((w) => numberWord.test(w))) return false;
+    const whole = new RegExp(
+      String.raw`(?<![\p{L}\p{N}])${name.join(String.raw`(?:[^\S\n]+|-)`)}(?![\p{L}\p{N}])`,
+      'giu',
+    );
+    for (const m of text.matchAll(whole)) {
+      if (m.index <= from && m.index + m[0].length >= to) return true;
+    }
+    return false;
+  });
 }
 const ONE_AFTER_VERB = new RegExp(
   String.raw`(?<![\p{L}\p{N}])(${RECORD_VERBS})((?:[^\S\n]+(?:just|only))?[^\S\n]+)one(?=[^\S\n]+\p{L})(?![^\S\n]+(?:of|more|another|other|each)(?![\p{L}\p{N}]))`,
@@ -3120,6 +3160,7 @@ export function correctionCarriesAnotherRecord(
     text.replace(/\s+/gu, (space) => (space.includes('\n') ? '\n' : ' ')),
     record?.party,
     record?.words,
+    record?.names,
   );
   /* A word that adds a record ("also sold 3 caps", "another 10") never restates the draft. */
   /* Its words always; its figures only where nothing says another record is added. */
