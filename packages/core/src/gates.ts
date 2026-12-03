@@ -1616,6 +1616,10 @@ function payeeElsewhere(segment: string, ownPayment: RegExp | null): boolean {
  * adverbs of a full payment among them ("Ada has fully paid"; Codex on #449 at 6e33f44). */
 const SUBJECT_FILLER = /^(?:has|have|had|already|just|did|then|so|fully|completely)$/iu;
 
+/* Words that open a clause without naming anyone ("Yes, paid 40k"). */
+const COMMA_LABEL_FILLER =
+  /^(?:yes|yeah|yea|also|well|please|abeg|hi|hello|ma|sir|boss|she|he|they|customer|her|him|them)$/iu;
+const COMMA_LABEL_VERB = new RegExp(String.raw`^${RECORD_VERBS}$`, 'iu');
 /** The payer named just before a payment verb, after any auxiliary: the words since the last
  * punctuation or "and"/"then"/"so", folded, and where they start. */
 const PAYER_BOUND = /(?:[,.;:!?\n]|(?<![\p{L}\p{N}])(?:and|then|so|to)(?![\p{L}\p{N}]))/giu;
@@ -1636,6 +1640,19 @@ function payerSpan(before: string): { words: string[]; index: number } {
     );
   if (label)
     return { words: label[1]!.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? [], index: label.index };
+  /* Or with a comma, when the name is the whole clause ("Ada, paid 40k cash"; Codex on #449 at
+   * 4584dfe). "Sorry, paid 50k" names nobody; "sold 3 caps to Bola, paid 50k" is no label. */
+  const commaLabel =
+    /(?:^|[.!?;\n])[^\S\n]*([\p{L}\p{N}_]+(?:[^\S\n]+[\p{L}\p{N}_]+){0,2})[^\S\n]*,$/u.exec(head);
+  if (commaLabel) {
+    const words = commaLabel[1]!.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? [];
+    if (
+      !words.some(
+        (w) => HEAD_CONNECTOR.test(w) || COMMA_LABEL_FILLER.test(w) || COMMA_LABEL_VERB.test(w),
+      )
+    )
+      return { words, index: commaLabel.index + commaLabel[0].indexOf(commaLabel[1]!) };
+  }
   /* The last boundary, found in one forward scan (Codex on #449 at 6cd8353: testing each one for
    * another after it was quadratic over repeated commas). */
   let bound: RegExpExecArray | null = null;
@@ -2999,6 +3016,12 @@ function writtenAmountsAsFigures(
   /* "One" right after a record verb counts that record's goods ("Bola ordered one cap"; Codex on #449
    * at 7440a8c); elsewhere ("the one I sold") it is no figure. */
   text = text.replace(ONE_AFTER_VERB, (_one, verb: string, gap: string) => `${verb}${gap}1`);
+  /* "Half" right after a verb that moves goods counts that record's goods ("Sold half a bag of rice
+   * to Ada"; Codex on #449 at 4584dfe); elsewhere ("paid half now") it is a share. */
+  text = text.replace(
+    HALF_AFTER_GOODS_VERB,
+    (_half, verb: string, gap: string) => `${verb}${gap}1`,
+  );
   /* So does "a" or "an" after a verb that moves goods ("Bola ordered a cap"; Codex on #449 at
    * 69253bc), its gerund too ("finished buying a cap"; Codex on #449 at 2702c24). */
   text = text.replace(A_AFTER_GOODS_VERB, (_a, verb: string, gap: string) => `${verb}${gap}1`);
@@ -3008,15 +3031,28 @@ function writtenAmountsAsFigures(
     names.some(([from, to]) => at < to && at + words.length > from) ||
     (!!heldWords &&
       (words.toLowerCase().match(/\p{L}+/gu) ?? []).every((w) => heldWords.has(w)) &&
-      !/^(?:one|a|and)$/iu.test(words))
+      !/^(?:one|a|and)$/iu.test(words) &&
+      inHeldName(text, at, at + words.length, heldWords))
       ? words
       : '1',
+  );
+}
+/* The number words sit inside the held product's name: a held word that is no number word right
+ * beside them ("Seven Up"). "Ordered seven caps" beside a held "Seven Up" counts caps (Codex on
+ * #449 at 4584dfe). */
+function inHeldName(text: string, from: number, to: number, heldWords: ReadonlySet<string>) {
+  const next = /^(?:[^\S\n]+|-)(\p{L}+)/u.exec(text.slice(to))?.[1];
+  const previous = /(\p{L}+)(?:[^\S\n]+|-)$/u.exec(text.slice(0, from))?.[1];
+  return [next, previous].some(
+    (w) => !!w && heldWords.has(w.toLowerCase()) && !new RegExp(`^${NUMBER_WORD}$`, 'iu').test(w),
   );
 }
 const ONE_AFTER_VERB = new RegExp(
   String.raw`(?<![\p{L}\p{N}])(${RECORD_VERBS})((?:[^\S\n]+(?:just|only))?[^\S\n]+)one(?=[^\S\n]+\p{L})(?![^\S\n]+(?:of|more|another|other|each)(?![\p{L}\p{N}]))`,
   'giu',
 );
+const HALF_AFTER_GOODS_VERB =
+  /(?<![\p{L}\p{N}])(sold|sell|sells|selling|bought|buy|buys|buying|purchased|ordered|order|orders)((?:[^\S\n]+(?:just|only))?[^\S\n]+)half(?=[^\S\n]+\p{L})/giu;
 const A_AFTER_GOODS_VERB =
   /(?<![\p{L}\p{N}])(sold|sell|sells|selling|bought|buy|buys|buying|purchased|ordered|order|orders)((?:[^\S\n]+(?:just|only))?[^\S\n]+)an?(?=[^\S\n]+\p{L})(?![^\S\n]+(?:discount|few|lot|bit|deposit)(?![\p{L}\p{N}]))/giu;
 /* A time, a count of parts or "ago" after number words: no amount ("paid two days ago", "in two

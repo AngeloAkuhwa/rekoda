@@ -39,6 +39,15 @@ describe('OD-79, Codex on #449 at 4584dfe', () => {
     expect(correctionCarriesAnotherRecord(text, capsToBola, ['Bola'])).toBe(true);
   });
   it.each([
+    [
+      'the held customer labelled with a comma',
+      'No, Bola bought 4 caps not 3. Bola, paid 40k cash',
+    ],
+    ['a filler word before the comma', 'No, Bola bought 4 caps not 3. Yes, paid 40k cash'],
+  ])('%s is one correction', (_label, text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBola, ['Bola'])).toBe(false);
+  });
+  it.each([
     ['half a bag', 'No, Bola bought 4 caps not 3. Sold half a bag of rice to Ada as well'],
     ['a half bag', 'No, Bola bought 4 caps not 3. Sold a half bag of rice to Ada'],
   ])('a sale counted with %s is another record', (_label, text) => {
