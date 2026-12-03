@@ -1948,7 +1948,9 @@ function otherNamedPayer(before: string, party: readonly (readonly string[])[] |
     return false;
   if (figureBeforeVerb(words)) return false;
   const payer = payerSpan(before).words;
-  return payer.length > 0 && !isParty(payer, party);
+  /* The held customer paying beside a sale restated to another customer pays for a record of their
+   * own ("Sorry, sold 3 caps at 50k to Ada. Bola paid the balance"; Codex on #449 at 3ae789f). */
+  return payer.length > 0 && (!isParty(payer, party) || restatedElsewhere(before, payer));
 }
 
 /** Whether a share paid with no figure goes the other way from the record's own payment ("Customer
@@ -2034,7 +2036,7 @@ function relativeReceivedElsewhere(
     const named = source.filter((w) => !/^(?:the|our|my)$/u.test(w));
     if (named.length === 0) continue;
     if (named.length === 1 && /^(?:her|him|them|customer|buyer|client)$/u.test(named[0]!)) continue;
-    if (!isParty(named, party)) return true;
+    if (!isParty(named, party) || restatedElsewhere(before, named)) return true;
   }
   const words = before.trim().split(/\s+/u);
   while (words.length > 1 && SUBJECT_FILLER.test(words.at(-1) ?? '')) words.pop();
@@ -2454,6 +2456,9 @@ function partyAfterCorrection(
   tail: string,
   party: readonly (readonly string[])[] | null | undefined,
 ): boolean {
+  /* A comma closing the correcting phrase ("received 50k, not 40k, from Ada") opens the same clause
+   * (Codex on #449 at 3ae789f). */
+  tail = tail.replace(/^\s*,/u, '');
   /* After any method ("by transfer from Ada"; Codex on #449 at 4b63ca7). */
   const found =
     /^\s*(?:(?:(?:by|via|through|in|with)\s+)?(?:bank\s+)?(?:transfer|cash|pos|card)\s+)?(?:from|to)\s+([^,.;:!?\n]*)/iu.exec(
@@ -2481,7 +2486,9 @@ function purposeAfterCorrection(tail: string, held: HeldRecord | null): boolean 
   /* Anywhere in the payment's own clause, not only right after the correcting phrase: a time or a
    * method before the purpose ("I paid 6k not 5k today for diesel") does not hide it (Codex on #449
    * at 4ed1a27). Each "for" or "on" is read up to the next one. */
-  const own = tail.split(/[,.;:!?\n]/u)[0] ?? '';
+  /* A comma closing the correcting phrase ("I paid 6k, not 5k, for diesel") opens the same clause
+   * (Codex on #449 at 3ae789f). */
+  const own = tail.replace(/^\s*,/u, '').split(/[,.;:!?\n]/u)[0] ?? '';
   const marks = [...own.matchAll(/(?<![\p{L}\p{N}])(?:for|on)\s+/giu)];
   return marks.some((mark, i) => {
     const clause = own.slice(mark.index, marks[i + 1]?.index ?? own.length);
