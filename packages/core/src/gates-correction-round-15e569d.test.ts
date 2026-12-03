@@ -243,3 +243,34 @@ describe('OD-79, Codex at 174f3f9', () => {
     expect(correctionCarriesAnotherRecord(text, draft, ['Bola'])).toBe(true);
   });
 });
+
+/* Codex on #449 at 89347bd: names of three words. */
+describe('OD-79, Codex at 89347bd', () => {
+  const capsToBolaAdeIge = {
+    ...capsToBola,
+    customer: { kind: 'mention', mention: 'Bola Ade Ige' },
+  };
+  it.each([
+    [
+      'a three-word previous customer paying',
+      capsToBolaAdeIge,
+      'No, it was Ada not Bola Ade Ige. Bola Ade Ige paid 40k cash',
+    ],
+    [
+      'an item after a three-word recipient',
+      capsToBola,
+      'No, Bola bought 4 caps not 3. Sold Ada Mary Ige a cap',
+    ],
+  ])('%s is another record', (_label, draft, text) => {
+    expect(correctionCarriesAnotherRecord(text, draft, ['Bola Ade Ige'])).toBe(true);
+  });
+  it.each([
+    [
+      'the corrected customer paying beside a three-word previous one',
+      capsToBolaAdeIge,
+      'No, it was Ada not Bola Ade Ige. Ada paid 40k cash',
+    ],
+  ])('%s stays one correction', (_label, draft, text) => {
+    expect(correctionCarriesAnotherRecord(text, draft, ['Bola Ade Ige'])).toBe(false);
+  });
+});
