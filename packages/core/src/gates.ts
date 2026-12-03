@@ -1421,7 +1421,7 @@ const RECORD_VERB_AT = new RegExp(
 );
 /* The verbs that say money moved for a record already stated ("sold 3 wigs for 90k, she paid 50k"). */
 const PAYMENT_VERB =
-  /^(?:paid|pay|pays|transferred|transfer|transfers|sent|send|sends|received|receive|receives|collected|collect|collects)$/iu;
+  /^(?:paid|pay|pays|paying|transferred|transfer|transfers|sent|send|sends|received|receive|receives|collected|collect|collects)$/iu;
 /* Words that may stand before a bare count or amount ("at 50", "for 90", "not 3"). */
 const FIGURE_LEAD =
   /^(?:at|for|of|is|was|were|be|not|paid|price|amount|total|each|x|now|only|just|about|around|plus|and|then|no|sorry|it|ngn|n|naira)$/iu;
@@ -2607,6 +2607,15 @@ function withoutTrailingJoiners(text: string): string {
   }
 }
 
+/* A comma straight after a time word ("today, for diesel", "yesterday, from Ada") does not close the
+ * payment's own clause (Codex on #449 at 3e1a2a2): the time qualifies the payment, so what follows
+ * is still read as its purpose or party. */
+const TIME_COMMA =
+  /(?<![\p{L}\p{N}])(today|yesterday|tonight|this\s+morning|this\s+afternoon|this\s+evening|last\s+night|last\s+week|this\s+week|(?:on\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))\s*,/giu;
+function joinTimeComma(text: string): string {
+  return text.replace(TIME_COMMA, '$1 ');
+}
+
 /** Whether the words right after a corrected payment's correcting phrase name someone else as its
  * payer or payee ("I received 50k not 40k from Ada", "Bola paid 50k not 40k to Ada"; Codex on #449
  * at f95dd93). The merchant ("to me", "to my account"), the held customer and a pronoun are the
@@ -2625,7 +2634,7 @@ function partyAfterCorrection(
    * ("by transfer from Ada"; Codex on #449 at 4b63ca7): a time or a method before the party ("I
    * received 50k not 40k today from Ada") does not hide it (Codex on #449 at ea4f159). Each "from" or
    * "to" is read up to the next one. */
-  const clause = tail.split(/[,.;:!?\n]/u)[0] ?? '';
+  const clause = joinTimeComma(tail).split(/[,.;:!?\n]/u)[0] ?? '';
   const marks = [...clause.matchAll(/(?<![\p{L}\p{N}])(?:from|to)\s+/giu)];
   return marks.some((mark, i) => {
     const span = clause.slice(mark.index + mark[0].length, marks[i + 1]?.index ?? clause.length);
@@ -2653,7 +2662,7 @@ function purposeAfterCorrection(tail: string, held: HeldRecord | null): boolean 
    * at 4ed1a27). Each "for" or "on" is read up to the next one. */
   /* A comma closing the correcting phrase ("I paid 6k, not 5k, for diesel") opens the same clause
    * (Codex on #449 at 3ae789f). */
-  const own = tail.replace(/^\s*,/u, '').split(/[,.;:!?\n]/u)[0] ?? '';
+  const own = joinTimeComma(tail.replace(/^\s*,/u, '')).split(/[,.;:!?\n]/u)[0] ?? '';
   const marks = [...own.matchAll(/(?<![\p{L}\p{N}])(?:for|on)\s+/giu)];
   return marks.some((mark, i) => {
     const clause = own.slice(mark.index, marks[i + 1]?.index ?? own.length);
