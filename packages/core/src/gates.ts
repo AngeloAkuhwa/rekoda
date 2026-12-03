@@ -2299,12 +2299,7 @@ function recordsStated(
      * 9e8baf0). */
     if (
       (PAYMENT_VERB.test(segment.verb) || SETTLES.test(segment.verb)) &&
-      !(
-        denied &&
-        COLLECTS.test(segment.verb) &&
-        denied.ownVerb === OWN_VERBS['RecordPurchase'] &&
-        !collectsOtherThanGoods(segment.verb, segment.text, denied)
-      )
+      !collectsHeldGoods(segment.verb, segment.text, denied)
     )
       payment.paid = true;
     /* The first record in the draft's own verb after an opening share is the record that share
@@ -2397,6 +2392,16 @@ const OWN_VERBS: Readonly<Record<string, RegExp>> = {
 /* Collecting is a purchase's own verb only for the held goods: "collected 60k" beside a purchase is
  * money coming in, and "collected 10 lace" other goods. */
 const COLLECTS = /^(?:collected|collect|collects)$/iu;
+/** Whether a segment collects the held purchase's own goods: the purchase itself, never its payment
+ * (Codex on #449 at 9e8baf0 and dbbe2ad). */
+function collectsHeldGoods(verb: string, body: string, held: HeldRecord | null): boolean {
+  return (
+    held !== null &&
+    COLLECTS.test(verb) &&
+    held.ownVerb === OWN_VERBS['RecordPurchase'] &&
+    !collectsOtherThanGoods(verb, body, held)
+  );
+}
 /** Whether a purchase's head or restatement collects something other than the held goods: no word
  * after the verb is one of the draft's item words. */
 function collectsOtherThanGoods(verb: string, body: string, held: HeldRecord): boolean {
@@ -3062,6 +3067,9 @@ export function correctionCarriesAnotherRecord(
     const head = recordSegments(text.slice(start, phrases[i]!.index)).at(-1);
     /* A settled head is that payment too ("Bola settled 50k not 40k"; Codex on #449 at 637ad46). */
     if (!head || !(PAYMENT_VERB.test(head.verb) || SETTLES.test(head.verb))) continue;
+    /* Collecting the held goods is the purchase itself, never its payment, at a corrected head too
+     * ("No, collected 10 ankara for 60k not 50k. I paid 50k not 40k"; Codex on #449 at dbbe2ad). */
+    if (collectsHeldGoods(head.verb, head.text, held)) continue;
     /* A second corrected payment head is a second payment ("No, Bola paid 60k not 50k. Then paid
      * 50k not 40k"; Codex on #449 at 3cbdce6). */
     if (payment.paid) return true;
