@@ -496,3 +496,66 @@ describe('OD-79, Codex at 7bdfd2d', () => {
     expect(correctionCarriesAnotherRecord(text, draft, names)).toBe(true);
   });
 });
+
+/* Independent review of #449 at 2c6342c: a verbless record after a restated correction head. */
+describe('OD-79, review of 2c6342c', () => {
+  const caps5k = { ...capsToBola, items: [{ name: 'caps', quantity: 3, unitPrice: 5_000 }] };
+  const plusShirts = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Bola' },
+    items: [{ name: 'plus size shirts', quantity: 3, unitPrice: 40_000 }],
+  };
+  const ankara3 = {
+    intent: 'RecordPurchase',
+    items: [{ name: 'ankara', quantity: 3, unitCost: 5_000 }],
+  };
+  it.each([
+    ['held goods for someone else', capsToBola, 'No, sold 3 caps at 50k not 40k. 2 caps for Ada'],
+    ['other goods for someone else', capsToBola, 'No, sold 3 caps at 50k not 40k. 3 hats for Ada'],
+    [
+      'an amount spent on something else',
+      capsToBola,
+      'No, sold 3 caps at 50k not 40k. 50k on diesel',
+    ],
+    ['goods after a bare correction', capsToBola, 'No, 50k not 40k. 2 hats for Ada'],
+    ['the same goods for someone else', caps5k, 'No, sold 3 caps at 6k not 5k. 3 caps for Ada'],
+    [
+      'goods for someone else with a price',
+      capsToBola,
+      'No, sold 3 caps at 50k not 40k. 3 caps for Ada at 50k',
+    ],
+    [
+      'written goods for someone else',
+      capsToBola,
+      'No, sold three caps at 50k not 40k. Two caps for Ada',
+    ],
+    ['written other goods', capsToBola, 'No, sold three caps at 50k not 40k. Three hats for Ada'],
+    [
+      'a written amount on something else',
+      capsToBola,
+      'No, sold three caps at 50k not 40k. Fifty thousand on diesel',
+    ],
+    [
+      'purchased goods for someone else',
+      ankara3,
+      'No, bought 3 ankara for 6k not 5k. 3 ankara for Kemi',
+    ],
+    [
+      'held name goods for someone else',
+      plusShirts,
+      'No, sold 3 plus size shirts at 50k not 40k. 3 plus size shirts for Ada',
+    ],
+  ])('%s is another record', (_label, draft, text) => {
+    expect(correctionCarriesAnotherRecord(text, draft, ['Bola'])).toBe(true);
+  });
+  it.each([
+    ['the held goods restated', capsToBola, 'No, sold 3 caps at 50k not 40k. 3 caps for Bola'],
+    [
+      'an amount on the held item',
+      { intent: 'RecordExpense', description: 'fuel for generator', amount: 5_000 },
+      'No, 6k not 5k. 6k on fuel',
+    ],
+  ])('control: %s stays one correction', (_label, draft, text) => {
+    expect(correctionCarriesAnotherRecord(text, draft, ['Bola'])).toBe(false);
+  });
+});
