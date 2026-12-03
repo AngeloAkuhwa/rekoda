@@ -2368,6 +2368,29 @@ function withoutTrailingJoiners(text: string): string {
   }
 }
 
+/** Whether the words right after a corrected payment's correcting phrase name someone else as its
+ * payer or payee ("I received 50k not 40k from Ada", "Bola paid 50k not 40k to Ada"; Codex on #449
+ * at f95dd93). The merchant ("to me", "to my account"), the held customer and a pronoun are the
+ * record's own; a method ("by transfer") names nobody. */
+function partyAfterCorrection(
+  tail: string,
+  party: readonly (readonly string[])[] | null | undefined,
+): boolean {
+  const found = /^\s*(?:from|to)\s+([^,.;:!?\n]*)/iu.exec(tail);
+  if (!found) return false;
+  const rest = found[1]!.split(
+    /(?<![\p{L}\p{N}])(?:by|via|through|in|on|and|then)(?![\p{L}\p{N}])/iu,
+  )[0]!;
+  if (TO_MERCHANT.test(rest.trim())) return false;
+  const words = (rest.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? []).filter(
+    (w) => !/^(?:the|a|cash|transfer|pos)$/u.test(w),
+  );
+  if (words.length === 0) return false;
+  if (words.length === 1 && /^(?:her|him|them|customer|client|buyer)$/u.test(words[0]!))
+    return false;
+  return !isParty(words, party);
+}
+
 /** Whether the text from a record verb up to the next correcting phrase is that correction's own
  * head ("she paid 50k" before "not 40k", "sold 4 wigs" before ", not 3"): one replacement figure, in
  * the same sentence, with at most one word after it (the item it counts); any figure before it must be
@@ -2751,10 +2774,18 @@ export function correctionCarriesAnotherRecord(
     payment.paid = true;
   /* After each correcting phrase, up to the next one or the end. Before a next one, the last verb
    * may open that correction ("price 60k not 50k, she paid 50k not 40k", Codex on #449 at a90eef3). */
+  /* The correcting phrases whose head was taken as the record's own corrected payment. */
+  const paymentHeads = new Set<number>();
   for (let i = 0; i < phrases.length; i += 1) {
     const from = phrases[i]!.index + phrases[i]![0].length;
     const to = i + 1 < phrases.length ? phrases[i + 1]!.index : text.length;
     let slice = text.slice(from, to);
+    if (
+      paymentHeads.has(i) &&
+      ownPayment === PAYMENT_VERB &&
+      partyAfterCorrection(slice, record?.party)
+    )
+      return true;
     if (i + 1 < phrases.length) {
       const last = recordSegments(slice).at(-1);
       /* Only a record restated before the first correcting phrase may repeat the draft's figures;
@@ -2772,8 +2803,10 @@ export function correctionCarriesAnotherRecord(
           wordsOnly,
           customerSubject(slice.slice(0, slice.length - last.text.length), record),
         )
-      )
+      ) {
         slice = slice.slice(0, slice.length - last.text.length);
+        if (PAYMENT_VERB.test(last.verb) || SETTLES.test(last.verb)) paymentHeads.add(i + 1);
+      }
     }
     if (recordsStated(slice, true, ownPayment, null, payment) > 0) return true;
   }
@@ -2817,6 +2850,17 @@ export function correctionCarriesAnotherRecord(
     if (opening === before && !merchantPays && isParty(named.words, held?.party))
       opening = before.slice(0, named.index);
   }
+  /* Its payer or payee may follow the correcting phrase too ("No, I received 50k not 40k from Ada";
+   * Codex on #449 at f95dd93). */
+  if (
+    paymentHead &&
+    ownPayment === PAYMENT_VERB &&
+    partyAfterCorrection(
+      text.slice(phrases[0]!.index + phrases[0]![0].length, phrases[1]?.index ?? text.length),
+      record?.party,
+    )
+  )
+    return true;
   const restated = paymentHead && held?.figures ? restatesDraft(opening, held) : false;
   /* The waiting record restated in the sentence just before its corrected payment ("Sorry, bought 10
    * phones for 50k. Paid 50k not 40k"; Codex on #449 at a903344). */
