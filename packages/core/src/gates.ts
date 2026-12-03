@@ -2213,6 +2213,10 @@ function relativeReceivedElsewhere(
   while (words.length > 1 && SUBJECT_FILLER.test(words.at(-1) ?? '')) words.pop();
   /* A receiver labelled with a dash ("Bola \u2014 received the balance"; Codex on #449 at 6761911). */
   if (words.length > 1 && /^[-\u2013\u2014]+$/u.test(words.at(-1) ?? '')) words.pop();
+  /* A receiver labelled with a comma is someone other than the merchant unless it is "I" or "we"
+   * ("Bola, received the balance"; Codex on #449 at 995cc9c), as with a figure. */
+  const commaLabelled = payerSpan(before);
+  if (commaLabelled.comma) return !commaLabelled.words.every((w) => w === 'i' || w === 'we');
   const last = words.at(-1) ?? '';
   const token = last.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
   if (token === '' || (/[^\p{L}\p{N}]$/u.test(last) && !/:$/u.test(last))) return false;
