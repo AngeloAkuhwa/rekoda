@@ -1780,6 +1780,16 @@ function recordSegments(
           text.slice(m.index + m[0].length),
         )
       ) &&
+      /* "Gave her 4k discount", "gave a discount of 4k" states the sale's own discount, a field,
+       * never a record (Codex on #449 at f95dd93; `discount-1` in the AI eval dataset). */
+      !(
+        /^(?:gave|give|gives)$/iu.test(m[0]) &&
+        GAVE_DISCOUNT.test(
+          (text.slice(m.index + m[0].length).split(RECORD_SENTENCE_BREAK)[0] ?? '').split(
+            /[,;\n]/u,
+          )[0] ?? '',
+        )
+      ) &&
       /* "For the order" is what a payment was for, the noun, never an order verb (Codex on #449 at
        * 3b30f3a), unless figures follow it before the next verb ("waiting for the order 5 caps at
        * 50k"; independent review of #449 at a8932dc). */
@@ -1838,6 +1848,10 @@ function ownOpeningFigure(before: string, after: string, tail: string | null): b
   return !/\d/u.test(`${after}${tail}`.replace(CORRECTING_PHRASE, ' '));
 }
 
+/* What follows "gave" when it states a discount: at most a two-word recipient, then "a" and a figure
+ * with "discount", or "a discount of" a figure, and nothing after. */
+const GAVE_DISCOUNT =
+  /^\s+(?:\p{L}+(?:\s+\p{L}+)?\s+)??(?:(?:a\s+)?(?:₦|n|ngn\s*)?\d[\d,.]*\s*(?:k|m|naira)?\s+discount|a\s+discount\s+of\s+(?:₦|n|ngn\s*)?\d[\d,.]*\s*(?:k|m|naira)?)\s*[.!]?\s*$/iu;
 /* Participles that describe an item after a bare count ("3 used phones", "4 returned bags"). */
 const ITEM_PARTICIPLE = /^(?:used|returned)$/iu;
 
