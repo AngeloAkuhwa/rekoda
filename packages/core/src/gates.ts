@@ -1837,14 +1837,38 @@ const ORDER_BALANCE_ONLY =
  * then it is a transfer of its own ("6k transfer 6k to Ada", "6k transfer to Musa & Sons 6000"),
  * whatever its recipient's name looks like (Codex on #449 at 3cbdce6 and 806223a; independent
  * review at 02656c3 and 1228206). Linear in the text. */
-function transferHasOwnAmount(rest: string): boolean {
+function transferHasOwnAmount(rest: string, before = ''): boolean {
   /* The balance a payment leaves ("by transfer, balance 100k") is the payment's own (Codex on #449
    * at 919da72). */
   /* So is the record's own total in a clause of its own after it ("by transfer. Total 6k"; CodeRabbit
    * on #449 at 92811e4). */
-  return /\d/u.test(
-    rest.replace(CORRECTING_PHRASE, ' ').replace(BALANCE_FIGURE, ' ').replace(TRAILING_TOTAL, ' '),
+  /* Only a total the record already states: any other ("by transfer. Total 9k" beside 6k) is a
+   * figure of its own (independent review of #449 at cd5c906). */
+  const stated = new Set(
+    [...before.matchAll(NAIRA_FIGURE)].map((f) => nairaValue(f[0])).filter((v) => v !== null),
   );
+  return /\d/u.test(
+    rest
+      .replace(CORRECTING_PHRASE, ' ')
+      .replace(BALANCE_FIGURE, ' ')
+      .replace(TRAILING_TOTAL, (total) => {
+        const figure = NAIRA_FIGURE.exec(total.replace(/^[^\d]*/u, ''));
+        NAIRA_FIGURE.lastIndex = 0;
+        const value = figure ? nairaValue(figure[0]) : null;
+        return value !== null && stated.has(value) ? ' ' : total;
+      }),
+  );
+}
+/* A figure as written ("6k", "6,000", "1.5m"). */
+const NAIRA_FIGURE = /\d[\d,]*(?:\.\d+)?(?:\s*[km](?![\p{L}\p{N}]))?/giu;
+/** The naira value of a written figure, or null when it cannot be read. */
+function nairaValue(written: string): number | null {
+  const m = /^(\d[\d,]*(?:\.\d+)?)\s*([km])?$/iu.exec(written.trim());
+  if (!m) return null;
+  const base = Number(m[1]!.replace(/,/gu, ''));
+  if (!Number.isFinite(base)) return null;
+  const scale = m[2] ? (m[2].toLowerCase() === 'k' ? 1_000 : 1_000_000) : 1;
+  return Math.round(base * scale);
 }
 /* The record's total, opening a clause or sentence of its own; a figure after it is its own. */
 const TRAILING_TOTAL =
@@ -1882,7 +1906,7 @@ function recordSegments(
         paymentMethodTransfer(text.slice(0, m.index), text.slice(m.index + m[0].length), tail) &&
         /* With any figure of its own after it ("6k transfer 6k to Ada", "6k transfer to Ada 6k") it
          * is a transfer of its own. */
-        !transferHasOwnAmount(text.slice(m.index + m[0].length))
+        !transferHasOwnAmount(text.slice(m.index + m[0].length), text.slice(0, m.index))
       ) &&
       /* A participle right after a bare count describes the item ("3 used phones", "4 returned
        * bags"), never another record (Codex on #449 at e307508). On the same line only: a verb that
@@ -1984,13 +2008,15 @@ function gaveDiscount(
 ): boolean {
   if (!/^(?:gave|give|gives)$/iu.test(m[0])) return false;
   const after = text.slice((m.index ?? 0) + m[0].length);
-  const found = GAVE_DISCOUNT.exec(
-    /* A comma inside a figure ("4,000 discount") is no clause break (CodeRabbit on #449 at
-     * 92811e4). */
-    (after.split(RECORD_SENTENCE_BREAK)[0] ?? '').split(/[;\n]|,(?!\d{3}(?!\d))|(?<!\d),/u)[0] ??
-      '',
-  );
+  const sentence = after.split(RECORD_SENTENCE_BREAK)[0] ?? '';
+  /* A comma inside a figure ("4,000 discount") is no clause break (CodeRabbit on #449 at 92811e4). */
+  const clause = sentence.split(/[;\n]|,(?!\d{3}(?!\d))|(?<!\d),/u)[0] ?? '';
+  const found = GAVE_DISCOUNT.exec(clause);
   if (!found) return false;
+  /* A figure in a later clause of the same sentence ("I gave her 4,000 discount, 2,000 transport")
+   * is no part of the discount: the "gave" is then read as a record and asked about (independent
+   * review of #449 at cd5c906). */
+  if (/\d/u.test(sentence.slice(clause.length))) return false;
   /* Only the sale's own customer receives its discount: no recipient, "her", "him", "them", "the
    * customer", or the held customer by name. Anyone else's discount ("I gave Ada 4k discount" beside
    * Bola's sale) is a record of its own (Codex on #449 at 4ed1a27). */
