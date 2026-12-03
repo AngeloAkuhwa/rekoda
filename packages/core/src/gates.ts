@@ -1883,6 +1883,10 @@ function recordSegments(
        * clause's boundary (Codex on #449 at bc7d768). */
       const breaks = [...before.matchAll(/[!?;\n]|[.,](?!\d)|(?<!\d)[.,]/gu)];
       const breakAt = breaks.length > 0 ? breaks.at(-1)!.index : -1;
+      /* Or the clause's own conjunction and subject ("Bola paid 40k and I gave her 4k discount"),
+       * when it comes after the last break (Codex on #449 at 7046dfc). */
+      const joined = /(?<![\p{L}\p{N}])(?:and|then)\s+(?:(?:i|we)\s+)?(?:also\s+)?$/iu.exec(before);
+      if (joined && joined.index > breakAt) return joined.index;
       return breakAt >= 0 ? breakAt + 1 : m.index;
     });
   return at.map((m, i) => {
@@ -1984,9 +1988,10 @@ const STOCK_WORD = new RegExp(
  * settling verb ("Ada paid balance", "cleared off balance"; Codex on #449 at 8fde975), or a
  * receiving one ("I received balance from Ada"; Codex on #449 at d951051). A debt cleared with a
  * possessive or an article ("Ada cleared her debt", "settled the debt") is a share too (Codex on #449
- * at 64db4bd). */
+ * at 64db4bd). A qualifier before the share ("the full balance", "her entire balance", "full balance")
+ * keeps it one (Codex on #449 at 7046dfc). */
 const RELATIVE_AMOUNT =
-  /(?<![\p{L}\p{N}])(?:(?:the|her|his|their|its|your|my|our)\s+(?:rest|balance|remainder|remaining|outstanding|difference|debts?)|(?:remaining|outstanding)\s+(?:balance|amount|debt)|in\s+full|everything|half|(?<=(?<![\p{L}\p{N}])(?:paid|pay|pays|paying|transferred|transfer|transfers|sent|send|sends|settled|settle|settles|settling|cleared|clear|clears|clearing|received|receive|receives|receiving|collected|collect|collects|collecting)(?:\s+off)?\s+)(?:balance|remainder|difference))(?![\p{L}\p{N}])/iu;
+  /(?<![\p{L}\p{N}])(?:(?:the|her|his|their|its|your|my|our)\s+(?:(?:full|entire|whole|total|complete)\s+)?(?:rest|balance|remainder|remaining|outstanding|difference|debts?)|(?:remaining|outstanding)\s+(?:balance|amount|debt)|(?:full|entire|whole)\s+(?:balance|debt)|in\s+full|everything|half|(?<=(?<![\p{L}\p{N}])(?:paid|pay|pays|paying|transferred|transfer|transfers|sent|send|sends|settled|settle|settles|settling|cleared|clear|clears|clearing|received|receive|receives|receiving|collected|collect|collects|collecting)(?:\s+off)?\s+)(?:balance|remainder|difference))(?![\p{L}\p{N}])/iu;
 /** Whether a payment segment pays a share with no figure (`RELATIVE_AMOUNT`), or pays in full
  * worded with "fully" or "completely" ("Ada has fully paid", "Ada paid fully"; Codex on #449 at
  * 6e33f44). */
@@ -2661,7 +2666,13 @@ function partyAfterCorrection(
       (w) => !/^(?:the|a|cash|transfer|pos)$/u.test(w),
     );
     if (words.length === 0) return false;
-    if (words.length === 1 && /^(?:her|him|them|customer|client|buyer)$/u.test(words[0]!))
+    /* A pronoun is the customer paying ("from her"); money paid "to her" goes to someone other than
+     * the merchant (Codex on #449 at 7046dfc). */
+    if (
+      words.length === 1 &&
+      /^from\s/iu.test(mark[0]) &&
+      /^(?:her|him|them|customer|client|buyer)$/u.test(words[0]!)
+    )
       return false;
     return !isParty(words, party) || restatedElsewhere(message, words);
   });
@@ -2727,8 +2738,9 @@ function opensNextCorrection(
     !(customerBuys && held.ownVerb === OWN_VERBS['RecordSale'] && CUSTOMER_BUYS.test(verb)) &&
     /* Settlement wording for a payment coming in: a waiting payment's own ("Bola cleared 50k not
      * 40k"; Codex on #449 at d8295da, `credit-3` in the AI eval set) or a sale's own payment ("Bola
-     * settled 50k not 40k"; Codex on #449 at d951051). Who settled is checked as for "paid". */
-    !(held.paymentVerb === PAYMENT_VERB && SETTLES.test(verb))
+     * settled 50k not 40k"; Codex on #449 at d951051), or money the merchant pays out ("I settled 6k
+     * not 5k" beside an expense; Codex on #449 at 7046dfc). Who settled is checked as for "paid". */
+    !((held.paymentVerb === PAYMENT_VERB || held.paymentVerb === MONEY_OUT) && SETTLES.test(verb))
   )
     return false;
   if (held && collectsOtherThanGoods(verb, head, held)) return false;
@@ -2905,7 +2917,7 @@ function headSubject(before: string, held: HeldRecord | null, verb: string): boo
   /* Beside a record that pays money out, the customer's payment is money coming in (independent
    * review of #449 at 5f51a5f). */
   if (
-    PAYMENT_VERB.test(verb) &&
+    (PAYMENT_VERB.test(verb) || SETTLES.test(verb)) &&
     held?.paymentVerb === MONEY_OUT &&
     /^(?:she|he|they|customer|you)$/iu.test(token)
   )
