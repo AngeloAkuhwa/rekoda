@@ -1,0 +1,146 @@
+/**
+ * CodeRabbit on #449 at 92811e4 and Codex on #449 at 15e569d (OD-79, OWN-102(2)).
+ *
+ * Failing open (another record was waved through as the draft's own correction):
+ * - a payment to "my business partner" is someone else's, not the merchant's ("my business");
+ * - the previous customer paying after a customer correction ("it was Ada not Bola. Bola paid 40k")
+ *   is another record: the payment belongs to the corrected sale's customer only;
+ * - a verbless clause that shares one description word with the draft but names another item
+ *   ("Diesel for generator 6k" beside "fuel for generator");
+ * - a verbless clause after a correction with no correcting phrase ("No, fuel was 6k. Diesel 6k");
+ * - a goods quantity after an intervening recipient ("Sold Ada one cap", "Sold Ada a cap").
+ *
+ * Failing closed (a single correction was asked about):
+ * - a total after the record's own transfer ("by transfer. Total 6k");
+ * - a discount with a thousands separator ("I gave her 4,000 discount");
+ * - a two-word corrected customer in the "customer is" form paying;
+ * - the merchant's own receipt labelled with a comma ("I, received 40k cash").
+ */
+import { describe, expect, it } from 'vitest';
+import { correctionCarriesAnotherRecord } from './gates.js';
+
+const capsToBola = {
+  intent: 'RecordSale',
+  customer: { kind: 'mention', mention: 'Bola' },
+  items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
+  reportedPayment: 40_000,
+};
+const fuel5k = { intent: 'RecordExpense', description: 'fuel for generator', amount: 5_000 };
+
+describe('OD-79, CodeRabbit at 92811e4 and Codex at 15e569d', () => {
+  it.each([
+    [
+      'a balance paid to a business partner',
+      capsToBola,
+      'No, sold 3 caps at 50k not 40k. Bola paid the balance to my business partner',
+    ],
+    [
+      'a corrected payment to a business partner',
+      capsToBola,
+      'No, Bola paid 50k not 40k to my business partner',
+    ],
+    ['the previous customer paying', capsToBola, 'No, it was Ada not Bola. Bola paid 40k cash'],
+    [
+      'the previous customer paying, "customer is" form',
+      capsToBola,
+      'No, customer is Ada. Bola paid 40k cash',
+    ],
+    ['another item sharing a description word', fuel5k, 'No, 6k not 5k. Diesel for generator 6k'],
+    ['a verbless record with no correcting phrase', fuel5k, 'No, fuel was 6k. Diesel 6k cash'],
+    ['one item after a recipient', capsToBola, 'No, Bola bought 4 caps not 3. Sold Ada one cap'],
+    ['an item after a recipient', capsToBola, 'No, Bola bought 4 caps not 3. Sold Ada a cap'],
+    [
+      'half an item after a recipient',
+      capsToBola,
+      'No, Bola bought 4 caps not 3. Sold Ada half a bag of rice',
+    ],
+  ])('%s is another record', (_label, draft, text) => {
+    expect(correctionCarriesAnotherRecord(text, draft, ['Bola'])).toBe(true);
+  });
+
+  it.each([
+    ['a total after the own transfer', fuel5k, 'Sorry, bought fuel for 6k by transfer. Total 6k'],
+    [
+      'a discount with a thousands separator',
+      capsToBola,
+      'No, sold 3 caps at 50k not 40k. I gave her 4,000 discount',
+    ],
+    [
+      'a two-word corrected customer paying, "customer is" form',
+      capsToBola,
+      'No, customer is Ada Ige. Ada Ige paid 40k cash',
+    ],
+    [
+      'the merchant receiving, comma-labelled',
+      capsToBola,
+      'No, Bola bought 4 caps not 3. I, received 40k cash',
+    ],
+    [
+      'the merchant collecting, comma-labelled',
+      capsToBola,
+      'No, Bola bought 4 caps not 3. We, collected 40k cash',
+    ],
+  ])('%s stays one correction', (_label, draft, text) => {
+    expect(correctionCarriesAnotherRecord(text, draft, ['Bola'])).toBe(false);
+  });
+
+  /* Controls: the shapes these fixes must keep. */
+  it.each([
+    [
+      'a balance paid to my business',
+      capsToBola,
+      'No, sold 3 caps at 50k not 40k. Bola paid the balance to my business',
+    ],
+    [
+      'a balance paid to my business by transfer',
+      capsToBola,
+      'No, sold 3 caps at 50k not 40k. Bola paid the balance to my business by transfer',
+    ],
+    [
+      'a balance paid to my account',
+      capsToBola,
+      'No, sold 3 caps at 50k not 40k. Bola paid the balance to my account',
+    ],
+    [
+      'a corrected payment to my business account',
+      capsToBola,
+      'No, Bola paid 50k not 40k to my business account',
+    ],
+    ['a corrected payment to me', capsToBola, 'No, Bola paid 50k not 40k to me'],
+    ['the corrected customer paying', capsToBola, 'No, it was Ada not Bola. Ada paid 40k cash'],
+    ['the draft restated', fuel5k, 'No, 6k not 5k. Fuel for generator 6k'],
+    ['the correction alone', fuel5k, 'No, fuel was 6k'],
+    [
+      'a discount written short',
+      capsToBola,
+      'No, sold 3 caps at 50k not 40k. I gave her 4k discount',
+    ],
+    ['a transfer completed on the next line', fuel5k, 'Sorry, bought fuel for 6k by transfer'],
+  ])('control: %s stays one correction', (_label, draft, text) => {
+    expect(correctionCarriesAnotherRecord(text, draft, ['Bola'])).toBe(false);
+  });
+  it.each([
+    [
+      'a transfer to someone with its own amount',
+      fuel5k,
+      'Sorry, bought fuel for 6000 transfer to Ada\n6000',
+    ],
+    [
+      'a discount clause then another record',
+      capsToBola,
+      'No, sold 3 caps at 50k not 40k. I gave her 4,000 discount, sold Ada 2 caps',
+    ],
+    [
+      'someone else after "customer is"',
+      capsToBola,
+      'No, customer is Ada Ige. Musa Ige paid 40k cash',
+    ],
+    [
+      'a third party comma-labelled',
+      capsToBola,
+      'No, Bola bought 4 caps not 3. Ada, received 40k cash',
+    ],
+  ])('control: %s is another record', (_label, draft, text) => {
+    expect(correctionCarriesAnotherRecord(text, draft, ['Bola'])).toBe(true);
+  });
+});
