@@ -3140,9 +3140,10 @@ const ONE_AFTER_VERB = new RegExp(
 const HALF_AFTER_GOODS_VERB =
   /(?<![\p{L}\p{N}])(sold|sell|sells|selling|bought|buy|buys|buying|purchased|ordered|order|orders)((?:[^\S\n]+(?:just|only))?[^\S\n]+)half(?=[^\S\n]+\p{L})/giu;
 /* A stock movement counts its goods the same way ("Remove a cap from stock"; Codex on #449 at
- * b9003e0). */
+ * b9003e0), after every stock verb the gate reads ("Took a cap from stock"; Codex on #449 at
+ * 07ee47d). */
 const A_AFTER_GOODS_VERB =
-  /(?<![\p{L}\p{N}])(sold|sell|sells|selling|bought|buy|buys|buying|purchased|ordered|order|orders|added|add|adds|removed|remove|removes|restocked|restock|restocks)((?:[^\S\n]+(?:just|only))?[^\S\n]+)an?(?=[^\S\n]+\p{L})(?![^\S\n]+(?:discount|few|lot|bit|deposit)(?![\p{L}\p{N}]))/giu;
+  /(?<![\p{L}\p{N}])(sold|sell|sells|selling|bought|buy|buys|buying|purchased|ordered|order|orders|added|add|adds|removed|remove|removes|restocked|restock|restocks|took|take|takes|used|use|uses)((?:[^\S\n]+(?:just|only))?[^\S\n]+)an?(?=[^\S\n]+\p{L})(?![^\S\n]+(?:discount|few|lot|bit|deposit|while|moment|look|break)(?![\p{L}\p{N}]))/giu;
 /* A time, a count of parts or "ago" after number words: no amount ("paid two days ago", "in two
  * parts", "with two transfers"; independent review of #449 at a5eaadb). */
 const NOT_AN_AMOUNT =
