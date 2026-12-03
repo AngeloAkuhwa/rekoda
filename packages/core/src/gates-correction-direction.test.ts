@@ -202,12 +202,28 @@ describe('review of #449 at 25009bf (OD-79)', () => {
   ])('a transfer recipient with %s is another record', (_label, text) => {
     expect(correctionCarriesAnotherRecord(text, fuel5k)).toBe(true);
   });
+  /* Below the 2,000-character limit, so the transfer matching runs (CodeRabbit on #449 at
+   * 92811e4); the early return above the limit is its own test below. */
   it('a long run of spaces after a transfer recipient is read in linear time', () => {
-    const text = `Sorry, bought fuel for 6000 transfer to Ada${' '.repeat(4096)}x`;
     const start = performance.now();
-    correctionCarriesAnotherRecord(text, fuel5k);
-    correctionCarriesAnotherRecord(`${text}${' '.repeat(4096)}`, fuel5k);
+    expect(
+      correctionCarriesAnotherRecord(
+        `Sorry, bought fuel for 6000 transfer to Ada${' '.repeat(1900)}x`,
+        fuel5k,
+      ),
+    ).toBe(false);
+    expect(
+      correctionCarriesAnotherRecord(
+        `Sorry, bought fuel for 6000 transfer to Ada${' '.repeat(1900)}6000`,
+        fuel5k,
+      ),
+    ).toBe(true);
     expect(performance.now() - start).toBeLessThan(100);
+  });
+  it('a message over the limit is asked about at once', () => {
+    const text = `Sorry, bought fuel for 6000 transfer to Ada${' '.repeat(4096)}x`;
+    expect(text.length).toBeGreaterThan(2_000);
+    expect(correctionCarriesAnotherRecord(text, fuel5k)).toBe(true);
   });
 });
 
@@ -254,13 +270,13 @@ describe('review of #449 at 3444bd9 (OD-79)', () => {
     intent: 'RecordSale',
     customer: { kind: 'mention', mention: 'Bola' },
     items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
-    amountPaid: 40_000,
+    reportedPayment: 40_000,
   };
   const bolaCaps50k = {
     intent: 'RecordSale',
     customer: { kind: 'mention', mention: 'Bola' },
     items: [{ name: 'caps', quantity: 3, unitPrice: 50_000 }],
-    amountPaid: 50_000,
+    reportedPayment: 50_000,
   };
   it.each([
     [
@@ -294,9 +310,13 @@ describe('review of #449 at 3444bd9 (OD-79)', () => {
     expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
   });
   it('a long run of spaces inside a correction head is read in linear time', () => {
-    const text = `No, sold 3 caps${' '.repeat(8000)}_ 50k not 40k`;
     const start = performance.now();
-    correctionCarriesAnotherRecord(text, bolaCaps);
+    expect(
+      correctionCarriesAnotherRecord(`No, sold 3 caps${' '.repeat(1900)}_ 50k not 40k`, bolaCaps),
+    ).toBe(true);
+    expect(
+      correctionCarriesAnotherRecord(`No, sold 3 caps${' '.repeat(1900)}at 50k not 40k`, bolaCaps),
+    ).toBe(false);
     expect(performance.now() - start).toBeLessThan(100);
   });
 });
@@ -316,10 +336,11 @@ describe("the correction's own opening figure (OD-79)", () => {
     expect(correctionCarriesAnotherRecord(text, fuel5k)).toBe(true);
   });
   it('a long run of openers is read in linear time', () => {
-    const text = `${'no  '.repeat(16)}x, 3k paid`;
     const start = performance.now();
-    correctionCarriesAnotherRecord(text, fuel5k);
-    correctionCarriesAnotherRecord(`${'no, '.repeat(500)}x, 3k paid`, fuel5k);
+    expect(correctionCarriesAnotherRecord(`${'no  '.repeat(16)}x, 3k paid`, fuel5k)).toBe(true);
+    /* 450 openers stay below the 2,000-character limit, so the opener matching runs. */
+    expect(correctionCarriesAnotherRecord(`${'no, '.repeat(450)}x, 3k paid`, fuel5k)).toBe(true);
+    expect(correctionCarriesAnotherRecord(`${'no, '.repeat(450)}6k not 5k`, fuel5k)).toBe(false);
     expect(performance.now() - start).toBeLessThan(100);
   });
 });
@@ -346,9 +367,9 @@ describe('review of #449 at 919da72 (OD-79)', () => {
     intent: 'RecordSale',
     customer: { kind: 'mention', mention: 'Bola' },
     items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
-    amountPaid: 40_000,
+    reportedPayment: 40_000,
   };
-  const bola50kPaid = { ...bola40k, amountPaid: 50_000 };
+  const bola50kPaid = { ...bola40k, reportedPayment: 50_000 };
   it.each([
     ['a separate amount opening its clause', fuel5k, 'No, 6k not 5k. Separately 6k sent to Musa'],
     [
@@ -382,7 +403,7 @@ describe('review of #449 at e6eb961 (OD-79)', () => {
     intent: 'RecordSale',
     customer: { kind: 'mention', mention: 'Bola' },
     items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
-    amountPaid: 40_000,
+    reportedPayment: 40_000,
   };
   const removeCaps = { intent: 'AdjustInventory', productMention: 'caps', quantityDelta: -3 };
   it.each([
@@ -428,9 +449,17 @@ describe('a correcting phrase over a long run of spaces (OD-79)', () => {
   const fuel5k = { intent: 'RecordExpense', description: 'fuel for generator', amount: 5_000 };
   it('is read in linear time', () => {
     const start = performance.now();
-    correctionCarriesAnotherRecord(`No, 6k transfer not${' '.repeat(4070)}x`, fuel5k);
-    correctionCarriesAnotherRecord(`6k paid not${' '.repeat(4080)}x`, fuel5k);
-    correctionCarriesAnotherRecord(`No, 6k transfer not${' '.repeat(16000)}x`, fuel5k);
+    expect(correctionCarriesAnotherRecord(`No, 6k transfer not${' '.repeat(1900)}x`, fuel5k)).toBe(
+      false,
+    );
+    expect(correctionCarriesAnotherRecord(`6k paid not${' '.repeat(1900)}x`, fuel5k)).toBe(false);
+    expect(correctionCarriesAnotherRecord(`No, 6k transfer not${' '.repeat(1900)}5k`, fuel5k)).toBe(
+      false,
+    );
     expect(performance.now() - start).toBeLessThan(100);
+    /* Over the limit: asked about at once. */
+    expect(correctionCarriesAnotherRecord(`No, 6k transfer not${' '.repeat(16000)}x`, fuel5k)).toBe(
+      true,
+    );
   });
 });

@@ -144,3 +144,12 @@ describe('OD-79, CodeRabbit at 92811e4 and Codex at 15e569d', () => {
     expect(correctionCarriesAnotherRecord(text, draft, ['Bola'])).toBe(true);
   });
 });
+
+describe('OD-79, the item of a verbless clause', () => {
+  it.each([
+    ['a figure name before "for"', 'No, 6k not 5k. Total for generator 6k'],
+    ['the item before "for"', 'No, 6k not 5k. Fuel for the generator 6k'],
+  ])('%s stays one correction', (_label, text) => {
+    expect(correctionCarriesAnotherRecord(text, fuel5k)).toBe(false);
+  });
+});
