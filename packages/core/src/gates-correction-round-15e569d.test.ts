@@ -153,3 +153,58 @@ describe('OD-79, the item of a verbless clause', () => {
     expect(correctionCarriesAnotherRecord(text, fuel5k)).toBe(false);
   });
 });
+
+/* Independent review of #449 at cd5c906: the total after a transfer is set aside only when it is a
+ * figure the record already states, and a figure clause after a discount is another record. */
+describe('OD-79, review of cd5c906', () => {
+  it.each([
+    [
+      'a larger total after the transfer',
+      fuel5k,
+      'Sorry, bought fuel for 6k by transfer. Total 9k',
+    ],
+    [
+      'a total that adds another item',
+      fuel5k,
+      'Sorry, bought fuel for 6k by transfer and diesel. Total 9k',
+    ],
+    [
+      'a smaller total after a transfer to someone',
+      fuel5k,
+      'Sorry, bought fuel for 6000 by transfer to Ada. Total 3000',
+    ],
+    [
+      'a total after a transfer to someone, comma',
+      fuel5k,
+      'Sorry, bought fuel for 6000 transfer to Ada, total 3000',
+    ],
+    [
+      'a figure clause after a discount',
+      capsToBola,
+      'No, 50k not 40k. I gave her 4,000 discount, 2,000 transport',
+    ],
+    [
+      'a figure to someone after a discount',
+      capsToBola,
+      'No, 50k not 40k. I gave her 4,000 discount,2,000 to Ada',
+    ],
+    [
+      'a figure to someone after a plain discount',
+      capsToBola,
+      'No, 50k not 40k. I gave her 4000 discount, 2,000 to Ada',
+    ],
+  ])('%s is another record', (_label, draft, text) => {
+    expect(correctionCarriesAnotherRecord(text, draft, ['Bola'])).toBe(true);
+  });
+  it.each([
+    [
+      'the same total after the transfer',
+      fuel5k,
+      'Sorry, bought fuel for 6k by transfer. Total 6k',
+    ],
+    ['the same total in full', fuel5k, 'Sorry, bought fuel for 6,000 by transfer. Total 6000'],
+    ['the discount alone', capsToBola, 'No, sold 3 caps at 50k not 40k. I gave her 4,000 discount'],
+  ])('%s stays one correction', (_label, draft, text) => {
+    expect(correctionCarriesAnotherRecord(text, draft, ['Bola'])).toBe(false);
+  });
+});
