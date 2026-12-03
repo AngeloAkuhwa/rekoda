@@ -3285,10 +3285,10 @@ const HALF_AFTER_GOODS_VERB =
  * 07ee47d). */
 const A_AFTER_GOODS_VERB =
   /(?<![\p{L}\p{N}])(sold|sell|sells|selling|bought|buy|buys|buying|purchased|ordered|order|orders|added|add|adds|removed|remove|removes|restocked|restock|restocks|took|take|takes|used|use|uses)((?:[^\S\n]+(?:just|only))?[^\S\n]+)an?(?=[^\S\n]+\p{L})(?![^\S\n]+(?:discount|few|lot|bit|deposit|while|moment|look|break)(?![\p{L}\p{N}]))/giu;
-/* A verb that hands goods to someone, a recipient of one or two words, then "one", "half", "a" or
+/* A verb that hands goods to someone, a recipient of one to three words (Codex on #449 at 89347bd), then "one", "half", "a" or
  * "an" before the goods. */
 const QUANTITY_AFTER_RECIPIENT =
-  /(?<![\p{L}\p{N}])(sold|sell|sells|selling|ordered|order|orders)([^\S\n]+(?!(?:a|an|one|half|the|it|this|that|some|more|another|just|only|to|for|at|of|and|then|me|us|by|on|in|with)(?![\p{L}\p{N}]))\p{L}+(?:[^\S\n]+(?!(?:a|an|one|half|just|only)(?![\p{L}\p{N}]))\p{L}+)?(?:[^\S\n]+(?:just|only))?[^\S\n]+)(?:one|half|an?)(?=[^\S\n]+\p{L})(?![^\S\n]+(?:of|more|another|other|each|discount|few|lot|bit|deposit|while|moment|look|break)(?![\p{L}\p{N}]))/giu;
+  /(?<![\p{L}\p{N}])(sold|sell|sells|selling|ordered|order|orders)([^\S\n]+(?!(?:a|an|one|half|the|it|this|that|some|more|another|just|only|to|for|at|of|and|then|me|us|by|on|in|with)(?![\p{L}\p{N}]))\p{L}+(?:[^\S\n]+(?!(?:a|an|one|half|just|only)(?![\p{L}\p{N}]))\p{L}+){0,2}(?:[^\S\n]+(?:just|only))?[^\S\n]+)(?:one|half|an?)(?=[^\S\n]+\p{L})(?![^\S\n]+(?:of|more|another|other|each|discount|few|lot|bit|deposit|while|moment|look|break)(?![\p{L}\p{N}]))/giu;
 /* A time, a count of parts or "ago" after number words: no amount ("paid two days ago", "in two
  * parts", "with two transfers"; independent review of #449 at a5eaadb). */
 const NOT_AN_AMOUNT =
@@ -3311,10 +3311,10 @@ function withCorrectedCustomer(text: string, record: HeldRecord): HeldRecord {
   /* The corrected name whole, of up to three words ("it was Ada Ige not Bola"; Codex on #449 at
    * 92811e4), without the words that introduce it. */
   for (const m of text.matchAll(
-    /(?<![\p{L}\p{N}])(\p{L}+(?:[^\S\n]+\p{L}+){0,2})[^\S\n]*,?[^\S\n]+not[^\S\n]+(\p{L}+(?:[^\S\n]+\p{L}+)?)(?![\p{L}\p{N}])/giu,
+    /(?<![\p{L}\p{N}])(\p{L}+(?:[^\S\n]+\p{L}+){0,2})[^\S\n]*,?[^\S\n]+not[^\S\n]+(\p{L}+(?:[^\S\n]+\p{L}+){0,2})(?![\p{L}\p{N}])/giu,
   )) {
-    const from = m[2]!.toLowerCase().split(/\s+/u);
-    if (!(heldNames.has(from.join(' ')) || heldNames.has(from[0]!))) continue;
+    /* The held name whole, of up to three words ("Ada not Bola Ade Ige"; Codex on #449 at 89347bd). */
+    if (heldNamePrefix(m[2]!, heldNames) === null) continue;
     const name = m[1]!.toLowerCase().split(/\s+/u);
     while (
       name.length > 0 &&
@@ -3347,6 +3347,23 @@ function withCorrectedCustomer(text: string, record: HeldRecord): HeldRecord {
   return { ...record, party: [...record.party, ...fresh], heldParty: record.party };
 }
 
+/** The longest run of the first one to three words of `spoken` that is a held customer name, with
+ * where it ends in `spoken`, or null. */
+function heldNamePrefix(
+  spoken: string,
+  heldNames: ReadonlySet<string>,
+): { name: string; end: number } | null {
+  const words = [...spoken.matchAll(/\p{L}+/gu)].slice(0, 3);
+  for (let k = words.length; k > 0; k -= 1) {
+    const name = words
+      .slice(0, k)
+      .map((w) => w[0].toLowerCase())
+      .join(' ');
+    if (heldNames.has(name)) return { name, end: words[k - 1]!.index + words[k - 1]![0].length };
+  }
+  return null;
+}
+
 /** Whether the customer a message corrects away from pays after that correction ("No, it was Ada not
  * Bola. Bola paid 40k cash", "customer is Ada. Bola paid 40k"; CodeRabbit on #449 at 92811e4): the
  * corrected sale is Ada's, so Bola's payment is not its own and is asked about. The held name still
@@ -3357,11 +3374,13 @@ function replacedCustomerPays(text: string, record: HeldRecord): boolean {
   const heldNames = new Set(party.map((name) => name.join(' ')));
   const replaced: { name: string; from: number }[] = [];
   for (const m of text.matchAll(
-    /(?<![\p{L}\p{N}])not[^\S\n]+(\p{L}+(?:[^\S\n]+\p{L}+)?)(?![\p{L}\p{N}])/giu,
+    /(?<![\p{L}\p{N}])not[^\S\n]+(\p{L}+(?:[^\S\n]+\p{L}+){0,2})(?![\p{L}\p{N}])/giu,
   )) {
-    const words = m[1]!.toLowerCase().split(/\s+/u);
-    const name = heldNames.has(words.join(' ')) ? words.join(' ') : words[0]!;
-    if (heldNames.has(name)) replaced.push({ name, from: m.index + m[0].length });
+    const held = heldNamePrefix(m[1]!, heldNames);
+    if (held === null) continue;
+    /* Read on from the end of the held name, not of the words captured after it. */
+    const groupStart = m.index + m[0].length - m[1]!.length;
+    replaced.push({ name: held.name, from: groupStart + held.end });
   }
   for (const m of text.matchAll(
     /(?<![\p{L}\p{N}])(?:(?:change|changed|switch|make)[^\S\n]+(?:the[^\S\n]+|it[^\S\n]+)?(?:customer|buyer|client|name|payer)?[^\S\n]*to|(?:customer|buyer|client|payer)[^\S\n]+(?:should[^\S\n]+be|is|was))[^\S\n]+(\p{L}+(?:[^\S\n]+\p{L}+){0,2})(?![\p{L}\p{N}])/giu,
