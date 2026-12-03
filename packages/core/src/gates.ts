@@ -2931,7 +2931,9 @@ function partyAfterCorrection(
     const rest = span.split(
       /(?<![\p{L}\p{N}])(?:by|via|through|in|on|and|then|today|yesterday)(?![\p{L}\p{N}])/iu,
     )[0]!;
-    if (TO_MERCHANT.test(rest.trim())) return false;
+    /* Only money going to the merchant ("to me", "into my account") is the merchant's own; money
+     * "from my wallet" comes from the merchant, never the customer (Codex on #449 at c311a6d). */
+    if (TO_MERCHANT.test(rest.trim())) return /^from\s/iu.test(mark[0]);
     const words = (rest.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? []).filter(
       (w) => !/^(?:the|a|cash|transfer|pos)$/u.test(w),
     );
@@ -3322,12 +3324,12 @@ const ONE_AFTER_VERB = new RegExp(
   'giu',
 );
 const HALF_AFTER_GOODS_VERB =
-  /(?<![\p{L}\p{N}])(sold|sell|sells|selling|bought|buy|buys|buying|purchased|purchase|purchases|purchasing|supplied|supply|supplies|ordered|order|orders)((?:[^\S\n]+(?:just|only))?[^\S\n]+)half(?=[^\S\n]+\p{L})/giu;
+  /(?<![\p{L}\p{N}])(sold|sell|sells|selling|bought|buy|buys|buying|purchased|purchase|purchases|purchasing|supplied|supply|supplies|collected|collect|collects|collecting|ordered|order|orders)((?:[^\S\n]+(?:just|only))?[^\S\n]+)half(?=[^\S\n]+\p{L})/giu;
 /* A stock movement counts its goods the same way ("Remove a cap from stock"; Codex on #449 at
  * b9003e0), after every stock verb the gate reads ("Took a cap from stock"; Codex on #449 at
  * 07ee47d). */
 const A_AFTER_GOODS_VERB =
-  /(?<![\p{L}\p{N}])(sold|sell|sells|selling|bought|buy|buys|buying|purchased|purchase|purchases|purchasing|supplied|supply|supplies|ordered|order|orders|added|add|adds|removed|remove|removes|restocked|restock|restocks|took|take|takes|used|use|uses)((?:[^\S\n]+(?:just|only))?[^\S\n]+)an?(?=[^\S\n]+\p{L})(?![^\S\n]+(?:discount|few|lot|bit|deposit|while|moment|look|break)(?![\p{L}\p{N}]))/giu;
+  /(?<![\p{L}\p{N}])(sold|sell|sells|selling|bought|buy|buys|buying|purchased|purchase|purchases|purchasing|supplied|supply|supplies|collected|collect|collects|collecting|ordered|order|orders|added|add|adds|removed|remove|removes|restocked|restock|restocks|took|take|takes|used|use|uses)((?:[^\S\n]+(?:just|only))?[^\S\n]+)an?(?=[^\S\n]+\p{L})(?![^\S\n]+(?:discount|few|lot|bit|deposit|while|moment|look|break)(?![\p{L}\p{N}]))/giu;
 /* A verb that hands goods to someone, a recipient of one to three words (Codex on #449 at 89347bd), then "one", "half", "a" or
  * "an" before the goods. */
 const QUANTITY_AFTER_RECIPIENT =
@@ -3453,6 +3455,14 @@ function replacedCustomerPays(text: string, record: HeldRecord): boolean {
       'iu',
     ).test(text.slice(from));
   if (replaced.some(fromReplaced)) return true;
+  /* So is a discount given to that customer ("it was Ada not Bola. I gave Bola 4k discount"; Codex
+   * on #449 at c311a6d). */
+  const discountToReplaced = ({ name, from }: { name: string; from: number }): boolean =>
+    new RegExp(
+      String.raw`(?<![\p{L}\p{N}])(?:gave|give|gives|giving)[^\S\n]+${name.split(' ').join(String.raw`[^\S\n]+`)}(?![\p{L}\p{N}])`,
+      'iu',
+    ).test(text.slice(from));
+  if (replaced.some(discountToReplaced)) return true;
   return replaced.some(({ name, from }) =>
     new RegExp(
       String.raw`(?<![\p{L}\p{N}])${name.split(' ').join(String.raw`[^\S\n]+`)}[^\S\n]*[,:]?(?:[^\S\n]+(?:has|have|had|just|already|also|fully|completely|finally))*[^\S\n]+(?:paid|pays|pay|paying|sent|send|sends|transferred|transfers|settled|settles|cleared|clears|deposited)(?![\p{L}\p{N}])`,
