@@ -1517,7 +1517,9 @@ function paysForStatedRecord(
     if (figureBeforeVerb(words)) return true;
     if (MERCHANT_RECEIVES.test(segment.verb))
       return /^(?:i|we)$/iu.test((words.at(-1) ?? '').replace(/[^\p{L}]/gu, ''));
-    return isParty(payerSpan(before).words, party);
+    return (
+      isParty(payerSpan(before).words, party) && !restatedElsewhere(before, payerSpan(before).words)
+    );
   }
   const token = (words.at(-1) ?? '').replace(/[^\p{L}\p{N}]/gu, '');
   /* A numbered payer ("Customer 10 paid 40k") is that payer, never a figure that ends the record
@@ -1559,6 +1561,10 @@ function paysForStatedRecord(
    * is another payer; Codex on #449 at feaae82). */
   const payer = payerSpan(before).words;
   if (payer.length === 0) return true;
+  /* A sale this text restates to another customer is not the held customer's: their payment beside
+   * it is a record of its own ("Sorry, sold 3 caps at 50k to Ada. Bola paid 40k cash" beside Bola's
+   * sale; Codex on #449 at 4ed1a27). */
+  if (restatedElsewhere(before, payer)) return false;
   if (isParty(payer, party)) return true;
   const named = new RegExp(
     String.raw`(?<![\p{L}\p{N}])to\s+${payer.map((w) => w.replace(/[^\p{L}\p{N}_]/gu, '')).join(String.raw`\s+`)}(?![\p{L}\p{N}])`,
@@ -1635,6 +1641,35 @@ function payerSpan(before: string): { words: string[]; index: number } {
     words,
     index: index + (head.slice(index).length - head.slice(index).trimStart().length),
   };
+}
+
+/** Whether the text restates a sale to a named customer ("sold 3 caps at 50k to Ada") and none of
+ * those customers is this payer (Codex on #449 at 4ed1a27). "To her", "to him", "to them" or "to the
+ * customer" names nobody new. */
+function restatedElsewhere(before: string, payer: readonly string[]): boolean {
+  const named: string[][] = [];
+  for (const sale of before.matchAll(
+    /(?<![\p{L}\p{N}])(?:sold|sell|sells|selling)(?![\p{L}\p{N}])[^.!?;\n]*/giu,
+  )) {
+    for (const to of sale[0].matchAll(/(?<![\p{L}\p{N}])to\s+/giu)) {
+      const words = (
+        (
+          sale[0]
+            .slice(to.index + to[0].length)
+            .split(
+              /[,:]|(?<![\p{L}\p{N}])(?:at|for|on|by|via|with|through|in|and|then|so|today|yesterday|cash|transfer|pos|card)(?![\p{L}\p{N}])/iu,
+            )[0] ?? ''
+        )
+          .toLowerCase()
+          .match(/[\p{L}_]+/gu) ?? []
+      ).filter((w) => !/^(?:the|a|an|our|my)$/u.test(w));
+      if (words.length === 0) continue;
+      if (words.length === 1 && /^(?:her|him|them|customer|client|buyer)$/u.test(words[0]!))
+        continue;
+      named.push(words);
+    }
+  }
+  return named.length > 0 && !isParty(payer, named);
 }
 
 /** Whether the words are the held customer's whole name ("Bola Ige", never "Ada Ige"; Codex on #449
@@ -1726,6 +1761,9 @@ function recordSegments(
   /* When the text starts the message, the rest of the message after it: then its opening figure may
    * be the correction's own. */
   tail: string | null = '',
+  /* The waiting draft's customer, when known: a discount "gave" to anyone else is a record of its
+   * own (Codex on #449 at 4ed1a27). */
+  party: readonly (readonly string[])[] | null = null,
 ): { verb: string; text: string; index: number }[] {
   /* "Transfer" right after a figure, or after "by", "in", "via", "through" or "with", is how it was
    * paid ("6k transfer", "paid 50k by transfer"), never another record (Codex on #449 at ac271a9
@@ -1780,7 +1818,7 @@ function recordSegments(
           text.slice(m.index + m[0].length),
         )
       ) &&
-      !gaveDiscount(text, m) &&
+      !gaveDiscount(text, m, party) &&
       /* "For the order" is what a payment was for, the noun, never an order verb (Codex on #449 at
        * 3b30f3a), unless figures follow it before the next verb ("waiting for the order 5 caps at
        * 50k"; independent review of #449 at a8932dc). */
@@ -1793,7 +1831,7 @@ function recordSegments(
   /* A discount clause ends the segment before it, so it never becomes part of that record's text
    * ("Bola paid 40k. I gave her 4k discount"; Codex on #449 at 4b63ca7). */
   const cuts = [...text.matchAll(RECORD_VERB_AT)]
-    .filter((m) => gaveDiscount(text, m))
+    .filter((m) => gaveDiscount(text, m, party))
     .map((m) => {
       const before = text.slice(0, m.index);
       const breakAt = Math.max(...[...'.!?;,\n'].map((c) => before.lastIndexOf(c)));
@@ -1808,12 +1846,26 @@ function recordSegments(
 
 /** Whether a "gave" states the sale's own discount ("gave her 4k discount", "gave a discount of
  * 4k"), a field, never a record (Codex on #449 at f95dd93; `discount-1` in the AI eval dataset). */
-function gaveDiscount(text: string, m: RegExpExecArray | RegExpMatchArray): boolean {
+function gaveDiscount(
+  text: string,
+  m: RegExpExecArray | RegExpMatchArray,
+  party: readonly (readonly string[])[] | null = null,
+): boolean {
   if (!/^(?:gave|give|gives)$/iu.test(m[0])) return false;
   const after = text.slice((m.index ?? 0) + m[0].length);
-  return GAVE_DISCOUNT.test(
+  const found = GAVE_DISCOUNT.exec(
     (after.split(RECORD_SENTENCE_BREAK)[0] ?? '').split(/[,;\n]/u)[0] ?? '',
   );
+  if (!found) return false;
+  /* Only the sale's own customer receives its discount: no recipient, "her", "him", "them", "the
+   * customer", or the held customer by name. Anyone else's discount ("I gave Ada 4k discount" beside
+   * Bola's sale) is a record of its own (Codex on #449 at 4ed1a27). */
+  const recipient = (found[1] ?? '').toLowerCase().match(/\p{L}+/gu) ?? [];
+  const named = recipient.filter((w) => !/^(?:the|our|my|this|that)$/u.test(w));
+  if (named.length === 0) return true;
+  if (named.length === 1 && /^(?:her|him|them|customer|client|buyer)$/u.test(named[0]!))
+    return true;
+  return isParty(named, party);
 }
 
 /* A figure, then a passive auxiliary and at most two words, before a record verb ("6k was spent",
@@ -1861,7 +1913,7 @@ function ownOpeningFigure(before: string, after: string, tail: string | null): b
 /* What follows "gave" when it states a discount: at most a two-word recipient, then "a" and a figure
  * with "discount", or "a discount of" a figure, and nothing after. */
 const GAVE_DISCOUNT =
-  /^\s+(?:\p{L}+(?:\s+\p{L}+)?\s+)??(?:(?:a\s+)?(?:₦|n|ngn\s*)?\d[\d,.]*\s*(?:k|m|naira)?\s+discount|a\s+discount\s+of\s+(?:₦|n|ngn\s*)?\d[\d,.]*\s*(?:k|m|naira)?)\s*[.!]?\s*$/iu;
+  /^\s+(?:(\p{L}+(?:\s+\p{L}+)?)\s+)??(?:(?:a\s+)?(?:₦|n|ngn\s*)?\d[\d,.]*\s*(?:k|m|naira)?\s+discount|a\s+discount\s+of\s+(?:₦|n|ngn\s*)?\d[\d,.]*\s*(?:k|m|naira)?)\s*[.!]?\s*$/iu;
 /* Participles that describe an item after a bare count ("3 used phones", "4 returned bags"). */
 const ITEM_PARTICIPLE = /^(?:used|returned)$/iu;
 
@@ -2011,7 +2063,7 @@ function recordsStated(
   tail: string | null = null,
 ): number {
   let records = 0;
-  for (const segment of recordSegments(text, tail)) {
+  for (const segment of recordSegments(text, tail, denied?.party ?? payment.party ?? null)) {
     /* A share someone has not paid ("Bola has not paid the balance", "She hasn't paid the rest")
      * states no payment: neither a record nor the record's own payment (Codex on #449 at 717f688). */
     if (
@@ -2426,21 +2478,23 @@ function partyAfterCorrection(
  * on #449 at 64db4bd): then the payment is for a record of its own. A time ("on Monday") or the
  * record itself ("for it") is no purpose (`OWN_PURPOSE`, `ON_PURPOSE`). */
 function purposeAfterCorrection(tail: string, held: HeldRecord | null): boolean {
-  const found =
-    /^\s*(?:(?:(?:by|via|through|in|with)\s+)?(?:bank\s+)?(?:transfer|cash|pos|card)\s+)?((?:for|on)\s+[^,.;:!?\n]*)/iu.exec(
-      tail,
-    );
-  if (!found) return false;
-  const clause = found[1]!;
-  if (!OWN_PURPOSE.test(clause) && !ON_PURPOSE.test(clause)) return false;
-  const words = (
-    clause
-      .replace(/^(?:for|on)\s+/iu, '')
-      .toLowerCase()
-      .match(/\p{L}+/gu) ?? []
-  ).filter((w) => !/^(?:the|a|an|my|our|his|her|their)$/u.test(w));
-  if (words.length === 0) return false;
-  return !(held && itemWordsHeld(words.join(' '), held.words));
+  /* Anywhere in the payment's own clause, not only right after the correcting phrase: a time or a
+   * method before the purpose ("I paid 6k not 5k today for diesel") does not hide it (Codex on #449
+   * at 4ed1a27). Each "for" or "on" is read up to the next one. */
+  const own = tail.split(/[,.;:!?\n]/u)[0] ?? '';
+  const marks = [...own.matchAll(/(?<![\p{L}\p{N}])(?:for|on)\s+/giu)];
+  return marks.some((mark, i) => {
+    const clause = own.slice(mark.index, marks[i + 1]?.index ?? own.length);
+    if (!OWN_PURPOSE.test(clause) && !ON_PURPOSE.test(clause)) return false;
+    const words = (
+      clause
+        .replace(/^(?:for|on)\s+/iu, '')
+        .toLowerCase()
+        .match(/\p{L}+/gu) ?? []
+    ).filter((w) => !/^(?:the|a|an|my|our|his|her|their)$/u.test(w));
+    if (words.length === 0) return false;
+    return !(held && itemWordsHeld(words.join(' '), held.words));
+  });
 }
 
 /** Whether the text from a record verb up to the next correcting phrase is that correction's own
