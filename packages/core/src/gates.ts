@@ -2300,6 +2300,19 @@ function recordsStated(
       )
     )
       continue;
+    /* A refund of a share with no figure ("Refunded Ada the balance") is money going out: always
+     * a record of its own, as a refund with a figure is (Codex on #449 at b9003e0). */
+    if (
+      !/\d/u.test(segment.text) &&
+      /^refund(?:ed|s)?$/iu.test(segment.verb) &&
+      RELATIVE_AMOUNT.test(segment.text) &&
+      !/(?:(?<![\p{L}\p{N}])(?:not|never)|n['\u2019]t)(?:\s+(?:yet|fully|already))?\s*$/iu.test(
+        text.slice(Math.max(0, segment.index - 40), segment.index),
+      )
+    ) {
+      records += 1;
+      continue;
+    }
     /* Someone else paying a share with no figure ("Ada paid the rest") is a payment of its own
      * (Codex on #449 at 6cd8353; `RecordPayment.relativeAmount`). The held customer or a pronoun
      * paying the rest is left to the record's own payment. */
@@ -3002,6 +3015,10 @@ function headSubject(before: string, held: HeldRecord | null, verb: string): boo
   /* "A different customer paid 50k not 40k" is not the held customer's head (Codex on #449 at
    * 30952eb). */
   if (otherCustomer(words)) return false;
+  /* A receiver labelled with a comma ("She, received 50k not 40k") is resolved as it is without
+   * the comma: only the merchant receives (Codex on #449 at b9003e0). */
+  if (token !== '' && /,$/u.test(last) && MERCHANT_RECEIVES.test(verb))
+    return HEAD_CONNECTOR.test(token) || /^(?:i|we)$/iu.test(token);
   /* A payer named with a digit ("Shop 3 paid 50k not 40k") is a payer of their own (Codex on #449 at
    * db2bc8a). */
   if (token === '' || /[^\p{L}\p{N}]$/u.test(last) || figureBeforeVerb(words)) return true;
@@ -3122,8 +3139,10 @@ const ONE_AFTER_VERB = new RegExp(
 );
 const HALF_AFTER_GOODS_VERB =
   /(?<![\p{L}\p{N}])(sold|sell|sells|selling|bought|buy|buys|buying|purchased|ordered|order|orders)((?:[^\S\n]+(?:just|only))?[^\S\n]+)half(?=[^\S\n]+\p{L})/giu;
+/* A stock movement counts its goods the same way ("Remove a cap from stock"; Codex on #449 at
+ * b9003e0). */
 const A_AFTER_GOODS_VERB =
-  /(?<![\p{L}\p{N}])(sold|sell|sells|selling|bought|buy|buys|buying|purchased|ordered|order|orders)((?:[^\S\n]+(?:just|only))?[^\S\n]+)an?(?=[^\S\n]+\p{L})(?![^\S\n]+(?:discount|few|lot|bit|deposit)(?![\p{L}\p{N}]))/giu;
+  /(?<![\p{L}\p{N}])(sold|sell|sells|selling|bought|buy|buys|buying|purchased|ordered|order|orders|added|add|adds|removed|remove|removes|restocked|restock|restocks)((?:[^\S\n]+(?:just|only))?[^\S\n]+)an?(?=[^\S\n]+\p{L})(?![^\S\n]+(?:discount|few|lot|bit|deposit)(?![\p{L}\p{N}]))/giu;
 /* A time, a count of parts or "ago" after number words: no amount ("paid two days ago", "in two
  * parts", "with two transfers"; independent review of #449 at a5eaadb). */
 const NOT_AN_AMOUNT =
