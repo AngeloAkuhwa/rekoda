@@ -33,6 +33,7 @@ describe('OD-79, Codex on #449 at 5fba889', () => {
       'a connector before the payment',
       'No, Bola bought 3 caps at 50k not 40k. So, paid 50k not 40k',
     ],
+    ['"yes" before the payment', 'No, Bola bought 3 caps at 50k not 40k. Yes, paid 50k not 40k'],
   ])('control: %s stays one correction', (_label, text) => {
     expect(correctionCarriesAnotherRecord(text, capsToBola, ['Bola'])).toBe(false);
   });

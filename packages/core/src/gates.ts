@@ -3019,6 +3019,16 @@ function headSubject(before: string, held: HeldRecord | null, verb: string): boo
    * the comma: only the merchant receives (Codex on #449 at b9003e0). */
   if (token !== '' && /,$/u.test(last) && MERCHANT_RECEIVES.test(verb))
     return HEAD_CONNECTOR.test(token) || /^(?:i|we)$/iu.test(token);
+  /* A payer labelled with a comma ("Ada, paid 50k not 40k") is resolved as it is without the comma
+   * or with a colon (Codex on #449 at 5fba889); a connector or a pronoun is still the head's own. */
+  if (
+    token !== '' &&
+    /,$/u.test(last) &&
+    !figureBeforeVerb(words) &&
+    !HEAD_SUBJECT.test(token) &&
+    !HEAD_CONNECTOR.test(token)
+  )
+    return isParty(payerSpan(before).words, held?.party);
   /* A payer named with a digit ("Shop 3 paid 50k not 40k") is a payer of their own (Codex on #449 at
    * db2bc8a). */
   if (token === '' || /[^\p{L}\p{N}]$/u.test(last) || figureBeforeVerb(words)) return true;
@@ -3052,7 +3062,7 @@ function headSubject(before: string, held: HeldRecord | null, verb: string): boo
 }
 const HEAD_SUBJECT = /^(?:i|we|she|he|they|customer)$/iu;
 const HEAD_CONNECTOR =
-  /^(?:and|then|so|ok|okay|no+|nope|nah|sorry|correction|oh|actually|it|was)$/iu;
+  /^(?:and|then|so|ok|okay|yes|yeah|well|no+|nope|nah|sorry|correction|oh|actually|it|was)$/iu;
 
 /* Number words, "one" and "a" only before a scale ("one thousand", "a hundred"): "the one I sold"
  * and "a bag" state no amount. "Half" alone is a share, not an amount ("paid half now"). */
