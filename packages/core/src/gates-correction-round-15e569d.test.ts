@@ -274,3 +274,28 @@ describe('OD-79, Codex at 89347bd', () => {
     expect(correctionCarriesAnotherRecord(text, draft, ['Bola Ade Ige'])).toBe(false);
   });
 });
+
+/* Codex on #449 at 3c6a6a6. */
+describe('OD-79, Codex at 3c6a6a6', () => {
+  it.each([
+    ['a purchase of an item', 'No, Bola bought 4 caps not 3. Purchase a bag of rice'],
+    ['an item supplied', 'No, Bola bought 4 caps not 3. Supplied a cap to Ada'],
+    [
+      'a receipt from the replaced customer',
+      'No, it was Ada not Bola. I received the balance from Bola',
+    ],
+    [
+      'a numeric receipt from the replaced customer',
+      'No, it was Ada not Bola. I received 40k from Bola',
+    ],
+    ['a receipt from someone else', 'No, Bola bought 4 caps not 3. I received 40k from Ada'],
+  ])('%s is another record', (_label, text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBola, ['Bola'])).toBe(true);
+  });
+  it.each([
+    ['a receipt from the held customer', 'No, Bola bought 4 caps not 3. I received 40k from Bola'],
+    ['a receipt from the corrected customer', 'No, it was Ada not Bola. I received 40k from Ada'],
+  ])('%s stays one correction', (_label, text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBola, ['Bola'])).toBe(false);
+  });
+});
