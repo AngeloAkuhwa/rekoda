@@ -409,3 +409,41 @@ describe('OD-79, review of ec2bc6a', () => {
     expect(correctionCarriesAnotherRecord(text, draft)).toBe(true);
   });
 });
+
+/* Codex on #449 at c311a6d (each failed open). */
+describe('OD-79, Codex at c311a6d', () => {
+  const capsDiscount = { ...capsToBola, discount: 4_000 };
+  it.each([
+    [
+      'goods collected',
+      capsToBola,
+      'No, Bola bought 4 caps not 3. Collected a bag of rice from Musa',
+    ],
+    [
+      'a discount to the replaced customer',
+      capsDiscount,
+      'No, it was Ada not Bola. I gave Bola 4k discount',
+    ],
+    [
+      'a corrected receipt from my wallet',
+      capsToBola,
+      'No, sold 3 caps at 50k not 40k. I received 50k not 40k from my wallet',
+    ],
+  ])('%s is another record', (_label, draft, text) => {
+    expect(correctionCarriesAnotherRecord(text, draft, ['Bola'])).toBe(true);
+  });
+  it.each([
+    [
+      'a discount to the corrected customer',
+      capsDiscount,
+      'No, it was Ada not Bola. I gave her 4k discount',
+    ],
+    [
+      'a corrected receipt into my account',
+      capsToBola,
+      'No, sold 3 caps at 50k not 40k. I received 50k not 40k into my account',
+    ],
+  ])('control: %s stays one correction', (_label, draft, text) => {
+    expect(correctionCarriesAnotherRecord(text, draft, ['Bola'])).toBe(false);
+  });
+});
