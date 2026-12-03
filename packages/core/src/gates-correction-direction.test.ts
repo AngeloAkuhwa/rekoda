@@ -205,6 +205,8 @@ describe('review of #449 at 25009bf (OD-79)', () => {
   /* Below the 2,000-character limit, so the transfer matching runs (CodeRabbit on #449 at
    * 92811e4); the early return above the limit is its own test below. */
   it('a long run of spaces after a transfer recipient is read in linear time', () => {
+    /* Warm the gate's patterns first: the clock measures the input, not the first call. */
+    correctionCarriesAnotherRecord('No, 6k not 5k', fuel5k);
     const start = performance.now();
     expect(
       correctionCarriesAnotherRecord(
@@ -310,6 +312,8 @@ describe('review of #449 at 3444bd9 (OD-79)', () => {
     expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
   });
   it('a long run of spaces inside a correction head is read in linear time', () => {
+    /* Warm the gate's patterns first: the clock measures the input, not the first call. */
+    correctionCarriesAnotherRecord('No, 6k not 5k', fuel5k);
     const start = performance.now();
     expect(
       correctionCarriesAnotherRecord(`No, sold 3 caps${' '.repeat(1900)}_ 50k not 40k`, bolaCaps),
@@ -336,6 +340,8 @@ describe("the correction's own opening figure (OD-79)", () => {
     expect(correctionCarriesAnotherRecord(text, fuel5k)).toBe(true);
   });
   it('a long run of openers is read in linear time', () => {
+    /* Warm the gate's patterns first: the clock measures the input, not the first call. */
+    correctionCarriesAnotherRecord('No, 6k not 5k', fuel5k);
     const start = performance.now();
     expect(correctionCarriesAnotherRecord(`${'no  '.repeat(16)}x, 3k paid`, fuel5k)).toBe(true);
     /* 450 openers stay below the 2,000-character limit, so the opener matching runs. */
@@ -448,6 +454,8 @@ describe('review of #449 at e6eb961 (OD-79)', () => {
 describe('a correcting phrase over a long run of spaces (OD-79)', () => {
   const fuel5k = { intent: 'RecordExpense', description: 'fuel for generator', amount: 5_000 };
   it('is read in linear time', () => {
+    /* Warm the gate's patterns first: the clock measures the input, not the first call. */
+    correctionCarriesAnotherRecord('No, 6k not 5k', fuel5k);
     const start = performance.now();
     expect(correctionCarriesAnotherRecord(`No, 6k transfer not${' '.repeat(1900)}x`, fuel5k)).toBe(
       false,
