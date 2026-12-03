@@ -258,6 +258,9 @@ describe("OD-79, the customer's name beside another item", () => {
   });
   it.each([
     ['the customer alone', capsToBolaUnpaid, 'No, 60k not 50k. Bola 60k'],
+    ["the customer's possessive", capsToBolaUnpaid, "No, 60k not 50k. Bola's 60k"],
+    ['the customer with a title', capsToBolaUnpaid, 'No, 60k not 50k. Mr Bola 60k'],
+    ['the customer with "Aunty"', capsToBolaUnpaid, 'No, 60k not 50k. Aunty Bola 60k'],
     ['the held item for the customer', capsToBolaUnpaid, 'No, 60k not 50k. Caps for Bola 60k'],
     ['a held item named with a place word', shelfToBola, 'No, 60k not 50k. Shelf 60k'],
     ['a stock movement restated', removeCaps, 'No, 4 not 3. Stock 4'],
