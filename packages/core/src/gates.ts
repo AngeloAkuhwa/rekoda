@@ -2141,6 +2141,9 @@ const BARE_NOT_PAYEE =
 function relativePaidElsewhere(
   segment: { verb: string; text: string },
   ownPayment: RegExp | null,
+  /* The waiting record's own words: its own description before the share is no other purpose ("I
+   * paid transport in full" beside transport; Codex on #449 at 9ffd652). */
+  heldWords: ReadonlySet<string> | null = null,
 ): boolean {
   /* Beside a record that pays money out, a bare purpose before the share is another record's ("I
    * paid the electricity bill in full" beside transport; Codex on #449 at 2702c24), as "for
@@ -2158,7 +2161,9 @@ function relativePaidElsewhere(
           .toLowerCase()
           .match(/\p{L}+/gu) ?? []
       ).filter(
-        (w) => !/^(?:me|us|her|him|them|it|off|the|already|just|also|then|cash|up)$/u.test(w),
+        (w) =>
+          !/^(?:me|us|her|him|them|it|off|the|already|just|also|then|cash|up)$/u.test(w) &&
+          !(heldWords && !UNIT_WORDS.has(w) && itemWordHeld(w, heldWords)),
       ).length > 0
     );
   }
@@ -2270,6 +2275,8 @@ function recordsStated(
     paid: boolean;
     party?: readonly (readonly string[])[] | null;
     holdsDiscount?: boolean;
+    /* The waiting record's own words, read by `relativePaidElsewhere`. */
+    words?: ReadonlySet<string> | null;
   } = { paid: false },
   /* When the text starts the message, the rest of the message after it (see `recordSegments`). */
   tail: string | null = null,
@@ -2329,7 +2336,7 @@ function recordsStated(
         relativeWrongWay(text.slice(0, segment.index), segment, ownPayment) ||
         /* Or paid to someone else ("Bola paid him the rest"; Codex on #449 at dcde349). */
         payeeElsewhere(segment.text, ownPayment) ||
-        relativePaidElsewhere(segment, ownPayment) ||
+        relativePaidElsewhere(segment, ownPayment, denied?.words ?? payment.words ?? null) ||
         relativeReceivedElsewhere(
           text.slice(0, segment.index),
           segment,
@@ -2430,9 +2437,47 @@ function recordsStated(
       continue;
     }
     openingShare = false;
+    /* An opening payment with a figure, by the held customer and into the business, is the payment
+     * of the record in the draft's own verb that follows, as an opening share is ("Sorry, Bola paid
+     * 40k cash. Sold 3 caps at 50k to Bola"; Codex on #449 at 9ffd652). Anyone else paying ("Sorry,
+     * Ada paid 40k cash") is a record of its own. */
+    if (
+      records === 0 &&
+      !afterRecord &&
+      openingOwnPayment(text.slice(0, segment.index), segment, ownPayment, denied, whole)
+    ) {
+      records += 1;
+      openingShare = true;
+      continue;
+    }
     records += 1;
   }
   return records;
+}
+
+/** Whether a message opens with the held customer's own payment of a figure, with at most how it
+ * was paid after it ("Bola paid 40k cash"), into the business. */
+function openingOwnPayment(
+  before: string,
+  segment: { verb: string; text: string },
+  ownPayment: RegExp | null,
+  held: HeldRecord | null,
+  /* The whole message: a sale it restates to another customer is not the one this pays (Codex on
+   * #449 at ea4f159). */
+  message: string,
+): boolean {
+  return (
+    held !== null &&
+    ownPayment === PAYMENT_VERB &&
+    !heldPayerRestatedElsewhere(before, segment.verb, held, message) &&
+    PAYMENT_VERB.test(segment.verb) &&
+    !MERCHANT_RECEIVES.test(segment.verb) &&
+    isParty(payerSpan(before).words, held.party) &&
+    !payeeElsewhere(segment.text, ownPayment) &&
+    /^\p{L}+\s+(?:₦|NGN|N)?\s*\d[\d,.]*\s*[km]?(?:\s+(?:cash|transfer|pos|(?:by|via|in|through|with)\s+(?:cash|transfer|bank\s+transfer|pos|card)))?[\s.,;:!?]*$/iu.test(
+      segment.text,
+    )
+  );
 }
 
 /* Between two figures of one restated record: at most an item word, then "at", "for" or "@". */
@@ -2501,8 +2546,10 @@ const OWN_VERBS: Readonly<Record<string, RegExp>> = {
   RecordOrder: /^(?:ordered|order|orders)$/iu,
   /* Goods collected from a supplier (`supply-1` in the AI eval set; Codex on #449 at dcde349), only
    * with the held goods named (`collectsOtherThanGoods`). */
-  RecordPurchase: /^(?:bought|buy|buys|purchased|purchase|collected|collect|collects)$/iu,
-  RecordExpense: /^(?:spent|spend|spends|bought|buy|buys)$/iu,
+  /* The progressive forms the gate reads as record verbs are the record's own too ("I was buying 12
+   * ankara not 10"; Codex on #449 at 9ffd652). */
+  RecordPurchase: /^(?:bought|buy|buys|buying|purchased|purchase|collected|collect|collects)$/iu,
+  RecordExpense: /^(?:spent|spend|spends|spending|bought|buy|buys|buying)$/iu,
   /* Stock used or taken out (Codex on #449 at b01e9ee). */
   AdjustInventory: /^(?:used|use|uses|took|take|takes|added|add|adds|removed|remove|removes)$/iu,
 };
@@ -2592,6 +2639,11 @@ interface HeldRecord {
   readonly party: readonly (readonly string[])[];
   /* Whether it can carry a discount the merchant gives: only a sale (or a draft of unknown kind). */
   readonly holdsDiscount: boolean;
+  /* A purchase's description words ("ankara"), the draft's own only in a head before the first
+   * correcting phrase, where its figures are still checked: after one, "bought diesel 20k not 10k"
+   * is another record (independent review of #449 at 1228206; Codex on #449 at 8510f8e and
+   * 9ffd652). */
+  readonly descriptionWords: ReadonlySet<string>;
 }
 
 /** The words naming what a draft records: its items' names and a purchase's product. */
@@ -2629,7 +2681,13 @@ function heldRecord(
     .map((name) => name.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? [])
     .filter((words) => words.length > 0);
   const kind = draftKind(command);
+  const descriptionWords = new Set<string>(
+    kind === 'RecordPurchase' && typeof command['description'] === 'string'
+      ? (command['description'].toLowerCase().match(/\p{L}+/gu) ?? [])
+      : [],
+  );
   return {
+    descriptionWords,
     party,
     holdsDiscount: kind === null || kind === 'RecordSale',
     figures: draftFigures(command),
@@ -2875,7 +2933,11 @@ function opensNextCorrection(
    * something else. */
   const ownWords =
     /^(\p{L}+(?:[-'’]\p{L}+)*(?:\s+\p{L}+(?:[-'’]\p{L}+)*)*?)(?:\s+(?:for|at)|\s*@)?$/iu.exec(lead);
-  const leadIsOwnItem = !!held && !!ownWords && itemWordsHeld(ownWords[1], held.words);
+  const leadIsOwnItem =
+    !!held &&
+    !!ownWords &&
+    (itemWordsHeld(ownWords[1], held.words) ||
+      (held.figures !== null && itemWordsHeld(ownWords[1], held.descriptionWords)));
   if (lead !== '' && !pronoun.test(lead) && !leadIsOwnItem) return false;
   const heldFigures = held?.figures ?? null;
   if (figures.length > 1 && !heldFigures) return false;
@@ -2893,7 +2955,10 @@ function opensNextCorrection(
   if (
     after === '' ||
     PAYMENT_METHOD_TAIL.test(after) ||
-    /^(?:cash|transfer|pos|each|naira)$/iu.test(after)
+    /^(?:cash|transfer|pos|each|naira)$/iu.test(after) ||
+    /* When it happened, before the correcting phrase as after it ("No, Bola paid 50k yesterday,
+     * not 40k"; Codex on #449 at 9ffd652). */
+    HEAD_TIME_TAIL.test(after)
   )
     return true;
   /* One word after the figure is the item it counts, so it must be the draft's own ("paid 6k
@@ -2902,6 +2967,10 @@ function opensNextCorrection(
   if (!held) return /^\p{L}+$/u.test(after);
   return HELD_WORDS.test(after) && itemWordsHeld(after, held.words);
 }
+
+/* A time qualifier alone after a head's last figure, with an optional payment method before it. */
+const HEAD_TIME_TAIL =
+  /^(?:(?:cash|transfer|pos|(?:in|by|via|through|with)\s+(?:cash|transfer|bank\s+transfer|pos|card))\s+)?(?:today|yesterday|tonight|this\s+(?:morning|afternoon|evening|week)|last\s+(?:night|week))$/iu;
 
 /* The payer, with any auxiliary ("I have", "she has"; Codex on #449 at 35f24f9), that may stand at
  * the end of a restated record, before its corrected payment's verb. */
@@ -3015,23 +3084,14 @@ function headSubject(before: string, held: HeldRecord | null, verb: string): boo
   /* "A different customer paid 50k not 40k" is not the held customer's head (Codex on #449 at
    * 30952eb). */
   if (otherCustomer(words)) return false;
-  /* A receiver labelled with a comma ("She, received 50k not 40k") is resolved as it is without
-   * the comma: only the merchant receives (Codex on #449 at b9003e0). */
-  if (token !== '' && /,$/u.test(last) && MERCHANT_RECEIVES.test(verb))
-    return HEAD_CONNECTOR.test(token) || /^(?:i|we)$/iu.test(token);
-  /* A payer labelled with a comma ("Ada, paid 50k not 40k") is resolved as it is without the comma
-   * or with a colon (Codex on #449 at 5fba889); a connector or a pronoun is still the head's own. */
-  if (
-    token !== '' &&
-    /,$/u.test(last) &&
-    !figureBeforeVerb(words) &&
-    !HEAD_SUBJECT.test(token) &&
-    !HEAD_CONNECTOR.test(token)
-  )
-    return isParty(payerSpan(before).words, held?.party);
+  /* A subject labelled with a comma ("She, received 50k not 40k", "Ada, paid 50k not 40k", "I,
+   * paid 50k not 40k") is resolved as it is without the comma: its payer and its direction are
+   * checked (Codex on #449 at b9003e0, 5fba889 and 9ffd652). */
+  const commaLabel = token !== '' && /,$/u.test(last) && !/[^\p{L}\p{N}],$/u.test(last);
   /* A payer named with a digit ("Shop 3 paid 50k not 40k") is a payer of their own (Codex on #449 at
    * db2bc8a). */
-  if (token === '' || /[^\p{L}\p{N}]$/u.test(last) || figureBeforeVerb(words)) return true;
+  if (token === '' || (!commaLabel && /[^\p{L}\p{N}]$/u.test(last)) || figureBeforeVerb(words))
+    return true;
   /* Only the merchant receives, whatever the held customer's name holds ("Shop 3 received 50k not
    * 40k"; Codex on #449 at ce02569). */
   if (/\d/u.test(token))
@@ -3159,6 +3219,61 @@ const A_AFTER_GOODS_VERB =
 const NOT_AN_AMOUNT =
   /^[^\S\n]+(?:(?:days?|weeks?|months?|years?|hours?|minutes?|mins?|times?|parts?|instal{1,2}ments?|payments?|transfers?|ago)(?![\p{L}\p{N}])|(?:of\s+them))/iu;
 
+/** The waiting draft with the customer this message corrects it to added to its parties ("it was
+ * Ada not Bola", "change customer to Ada", "customer is Ada"), so the corrected customer paying is
+ * the record's own payment, as "she" is (Codex on #449 at 9ffd652). "X not Y" counts only when Y is
+ * the held customer; anyone else paying stays another record. */
+function withCorrectedCustomer(text: string, record: HeldRecord): HeldRecord {
+  if (record.party.length === 0) return record;
+  const heldNames = new Set(record.party.map((name) => name.join(' ')));
+  const corrected: string[][] = [];
+  for (const m of text.matchAll(
+    /(?<![\p{L}\p{N}])(\p{L}+)[^\S\n]*,?[^\S\n]+not[^\S\n]+(\p{L}+(?:[^\S\n]+\p{L}+)?)(?![\p{L}\p{N}])/giu,
+  )) {
+    const from = m[2]!.toLowerCase().split(/\s+/u);
+    if (heldNames.has(from.join(' ')) || heldNames.has(from[0]!))
+      corrected.push([m[1]!.toLowerCase()]);
+  }
+  for (const m of text.matchAll(
+    /(?<![\p{L}\p{N}])(?:(?:change|changed|switch|make)[^\S\n]+(?:the[^\S\n]+|it[^\S\n]+)?(?:customer|buyer|client|name|payer)?[^\S\n]*to|(?:customer|buyer|client|payer)[^\S\n]+(?:should[^\S\n]+be|is|was))[^\S\n]+(\p{L}+)(?![\p{L}\p{N}])/giu,
+  ))
+    corrected.push([m[1]!.toLowerCase()]);
+  const fresh = corrected.filter(
+    (name) =>
+      !/^(?:it|her|him|them|me|us|the|a|an|my|our|not|no|yes|be)$/u.test(name[0]!) &&
+      !RECORD_VERB_WORD.test(name[0]!),
+  );
+  if (fresh.length === 0) return record;
+  return { ...record, party: [...record.party, ...fresh] };
+}
+
+/* A word that states a record when it stands alone. */
+const RECORD_VERB_WORD = new RegExp(String.raw`^${RECORD_VERBS}$`, 'iu');
+/** The waiting draft's own product names that hold a record verb ("order books", "transfer paper",
+ * "return labels") fused into one word wherever the message names them whole, and that word added
+ * to the draft's item words, so the name is never read as another record's verb (Codex on #449 at
+ * 9ffd652). A verb outside the held name ("Ada ordered 2 caps") is still read. */
+function heldNamesWithVerbsFused(
+  text: string,
+  record: HeldRecord,
+): { text: string; record: HeldRecord } {
+  const fused = new Set<string>();
+  for (const name of record.names) {
+    if (name.length < 2 || !name.some((w) => RECORD_VERB_WORD.test(w))) continue;
+    const whole = new RegExp(
+      String.raw`(?<![\p{L}\p{N}])${name.join(String.raw`[^\S\n]+`)}(?:e?s)?(?![\p{L}\p{N}])`,
+      'giu',
+    );
+    const joined = name.join('');
+    text = text.replace(whole, () => {
+      fused.add(joined);
+      return joined;
+    });
+  }
+  if (fused.size === 0) return { text, record };
+  return { text, record: { ...record, words: new Set([...record.words, ...fused]) } };
+}
+
 /**
  * Whether a correction also states another record (OD-79; owner ruling OWN-102(2): a correction
  * mixed with another instruction is asked about). The replacement would show only the corrected
@@ -3188,7 +3303,11 @@ export function correctionCarriesAnotherRecord(
   /* A message this long is no plain correction: asked about at once, so no reader below runs on
    * unbounded text (Codex on #449 at 8ece022; a WhatsApp text is at most 4,096 characters). */
   if (text.length > MAX_OTHER_RECORD_TEXT) return true;
-  const record = stored ? heldRecord(stored, customerNames) : null;
+  const named = stored
+    ? heldNamesWithVerbsFused(text, withCorrectedCustomer(text, heldRecord(stored, customerNames)))
+    : null;
+  const record = named?.record ?? null;
+  if (named) text = named.text;
   text = writtenAmountsAsFigures(
     text.replace(/\s+/gu, (space) => (space.includes('\n') ? '\n' : ' ')),
     record?.party,
@@ -3212,6 +3331,18 @@ export function correctionCarriesAnotherRecord(
    * another record ("No, quantity was 4000. Paid 3000 cash"; CodeRabbit on #449 at 46023f2). */
   const ownPayment = record ? (record.paymentVerb ?? (record.ownVerb ? NO_PAYMENT : null)) : null;
   if (phrases.length === 0) {
+    /* The waiting draft restated whole, then its customer changed in a clause of its own ("Sorry,
+     * sold 3 caps at 40k. Change customer to Ada"): one correction (Codex on #449 at 9ffd652). Any
+     * other record before the change ("Sorry, spent 40k on diesel. Change customer to Ada") is not
+     * the draft restated, and stays counted below. */
+    if (held?.figures && trailingNameCorrection(text)) {
+      const withoutChange = text
+        .split(/(?<=[.;,!?\n])/u)
+        .filter((clause) => !(NAME_CORRECTION.test(clause) && recordSegments(clause).length === 0))
+        .join('');
+      if (withoutChange !== text && restatesDraft(withoutChange.replace(/[\s.,;:!?]+$/u, ''), held))
+        return false;
+    }
     /* A figure before the first record verb, not that verb's own passive figure, is the correction's
      * own clause ("No, fuel was 6k. Paid 6k for diesel as well"; Codex on #449 at a903344). */
     const first = recordSegments(text)[0];
@@ -3258,6 +3389,7 @@ export function correctionCarriesAnotherRecord(
     paid: false,
     party: record?.party ?? null,
     holdsDiscount: record?.holdsDiscount ?? true,
+    words: record?.words ?? null,
   };
   for (let i = 0; i < phrases.length; i += 1) {
     const start = i === 0 ? 0 : phrases[i - 1]!.index + phrases[i - 1]![0].length;

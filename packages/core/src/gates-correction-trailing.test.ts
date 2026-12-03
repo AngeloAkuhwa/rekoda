@@ -69,13 +69,14 @@ describe('trailing corrections, shares with a purpose, orders and purchase descr
   ])('%s is one correction', (_label, stored, text) => {
     expect(correctionCarriesAnotherRecord(text, stored)).toBe(false);
   });
-  /* A purchase with no product keeps no description words, so a correction naming only its
-   * description is asked about once (fail closed). Kept by the independent review of #449 at
-   * 1228206: read as the draft's own, the description would wave a second record through
-   * ("No, 60k not 50k. bought diesel 20k not 10k"). Codex P2 at 8510f8e, deferred as MINOR. */
-  it('a purchase corrected by its description alone is asked about (fail closed)', () => {
+  /* A purchase with no product is corrected by its description in a head before the first
+   * correcting phrase, where its figures are still checked (Codex P2 at 8510f8e, deferred as MINOR,
+   * fixed on the owner's instruction at 9ffd652). After a correcting phrase the description is not
+   * the draft's own: "No, 60k not 50k. bought diesel 20k not 10k" stays another record (independent
+   * review of #449 at 1228206; `gates-correction-direction.test.ts`). */
+  it('a purchase corrected by its description alone is one correction', () => {
     expect(
       correctionCarriesAnotherRecord('No, bought ankara for 60k not 50k', ankaraPurchase),
-    ).toBe(true);
+    ).toBe(false);
   });
 });
