@@ -29,7 +29,7 @@ const discountedCapsToBola = { ...capsToBola, discount: 4_000 };
 describe('the progressive payment verb on a money-out correction (Codex on #449 at c5f075f)', () => {
   it.each([
     ['I was paying', 'No, I was paying 6k not 5k'],
-    ['we were paying', 'No, we were paying 6k not 5k'],
+    ['I was transferring', 'No, I was transferring 6k not 5k'],
   ])('%s is the expense’s own payment', (_label, text) => {
     expect(correctionCarriesAnotherRecord(text, transport)).toBe(false);
   });
@@ -43,7 +43,7 @@ describe('the progressive payment verb on a money-out correction (Codex on #449 
 describe('a weekday on the corrected payment (Codex on #449 at c5f075f)', () => {
   it.each([
     ['on Monday', 'No, 6k not 5k. I paid 6k on Monday'],
-    ['on Friday by transfer', 'No, 6k not 5k. I paid 6k on Friday by transfer'],
+    ['by transfer on Friday', 'No, 6k not 5k. I paid 6k by transfer on Friday'],
     ['last Monday', 'No, 6k not 5k. I paid 6k last Monday'],
   ])('%s is the expense’s own payment', (_label, text) => {
     expect(correctionCarriesAnotherRecord(text, fuel)).toBe(false);
@@ -87,10 +87,16 @@ describe('a denied payment before its correction (Codex on #449 at c5f075f)', ()
   ])('%s then the corrected payment is one correction', (_label, text) => {
     expect(correctionCarriesAnotherRecord(text, transport)).toBe(false);
   });
-  it('a denied payment then a payment for something else is still another record', () => {
-    expect(correctionCarriesAnotherRecord("No, I didn't pay 5k. I paid 6k for diesel", fuel)).toBe(
-      true,
-    );
+  /* "No, I didn't pay 5k. I paid 6k for diesel" states one record, as "No, I paid 6k for diesel"
+   * does; the figure guards judge it. A second record after the corrected payment is still asked
+   * about. */
+  it.each([
+    ['a verbless record', "No, I didn't pay 5k. I paid 6k. Diesel 6k"],
+    ['a second payment', "No, I didn't pay 5k. I paid 6k, then paid 2k for diesel"],
+    ['another payment as well', "No, I didn't pay 5k. I paid 6k. Paid 6k for diesel as well"],
+    ['money coming in', "No, I didn't pay 5k. I paid 6k. Customer paid 6k"],
+  ])('a denied payment, the corrected payment, then %s is still another record', (_l, text) => {
+    expect(correctionCarriesAnotherRecord(text, fuel)).toBe(true);
   });
 });
 
@@ -98,7 +104,7 @@ describe('punctuation inside a corrected customer’s name (Codex on #449 at c5f
   it.each([
     ['a hyphenated name', 'No, it was Ada-Marie not Bola. Ada-Marie paid 40k cash'],
     ['an apostrophised name', 'No, it was O’Neil not Bola. O’Neil paid 40k cash'],
-    ["a straight apostrophe", "No, it was O'Neil not Bola. O'Neil paid 40k cash"],
+    ['a straight apostrophe', "No, it was O'Neil not Bola. O'Neil paid 40k cash"],
   ])('%s paying is one correction', (_label, text) => {
     expect(correctionCarriesAnotherRecord(text, capsToBola, ['Bola'])).toBe(false);
   });
@@ -128,6 +134,10 @@ describe('the sale’s own payment after its discount clause (Codex on #449 at c
     [
       'a payment for something else',
       'No, sold 3 caps at 50k not 40k. I gave her 4k discount, she paid 40k for diesel',
+    ],
+    [
+      'a figure after the sale’s own payment',
+      'No, sold 3 caps at 50k not 40k. I gave her 4k discount, she paid 40k, 2k transport',
     ],
     [
       'someone else paying',
