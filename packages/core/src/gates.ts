@@ -3259,15 +3259,21 @@ const VERBLESS_RECORD =
  * the draft's own item, description or customer (a qualifier on the held item, "Ankara fabric 60k",
  * is the draft's), and some word is neither a figure's name, a payment channel nor filler. */
 function verblessOtherItem(rest: string, held: HeldRecord): boolean {
-  const party = new Set(held.party.flat());
   return rest.split(/[.;!?\n]|,|(?<![\p{L}\p{N}])(?:and|plus)(?![\p{L}\p{N}])/iu).some((clause) => {
     const m = VERBLESS_RECORD.exec(clause);
     if (!m || recordSegments(clause).length > 0) return false;
     const words = m[1]!.toLowerCase().match(/\p{L}+/gu) ?? [];
-    if (
-      words.some((w) => party.has(w) || itemWordHeld(w, held.words) || held.descriptionWords.has(w))
-    )
-      return false;
+    /* Only a content word of the draft's own names makes it the draft's ("for", "of", "the" join
+     * other names too), and its customer only by the whole name ("Mama Tunde" is not "Mama Ngozi";
+     * final review of #449 at c763a51). */
+    const ownWord = words.some(
+      (w) => !JOINING_WORD.test(w) && (itemWordHeld(w, held.words) || held.descriptionWords.has(w)),
+    );
+    const spoken = ` ${words.join(' ')} `;
+    const ownCustomer = held.party.some(
+      (name) => name.length > 0 && spoken.includes(` ${name.join(' ')} `),
+    );
+    if (ownWord || ownCustomer) return false;
     return words.some((w) => !NOT_ANOTHER_ITEM.test(w) && !UNIT_WORDS.has(w));
   });
 }
