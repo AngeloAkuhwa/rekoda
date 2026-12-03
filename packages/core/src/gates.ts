@@ -3549,16 +3549,35 @@ function verblessOtherItem(rest: string, held: HeldRecord): boolean {
       ? head
       : words;
     /* Only a content word of the draft's own names makes it the draft's: "for", "of", "the" join
-     * other names too (final review of #449 at c763a51). */
+     * other names too (final review of #449 at c763a51). Of a held name, only its goods count, not a
+     * qualifier it shares with other goods: "Red shoes 40k" beside held red caps is another item
+     * (Codex on #449 at 7c1e6f0), while "Ankara fabric 40k" beside held ankara names the draft's. */
+    const goods = heldGoodsWords(held);
     if (
       item.some(
-        (w) =>
-          !NAME_JOINER.test(w) && (itemWordHeld(w, held.words) || held.descriptionWords.has(w)),
+        (w) => !NAME_JOINER.test(w) && (itemWordHeld(w, goods) || held.descriptionWords.has(w)),
       )
     )
       return false;
     return words.some((w) => !NOT_ANOTHER_ITEM.test(w) && !UNIT_WORDS.has(w));
   });
+}
+
+/** The words of the draft's own names that name its goods rather than qualify them: the last word
+ * of each item name, and the word before a joining "of" or "for" ("bag of rice": bag, rice), with any
+ * held word that is in no name (a fused product name, a purchase's product). With no item names, every
+ * held word. */
+function heldGoodsWords(held: HeldRecord): ReadonlySet<string> {
+  if (held.names.length === 0) return held.words;
+  const inNames = new Set(held.names.flat());
+  const goods = new Set([...held.words].filter((w) => !inNames.has(w)));
+  for (const name of held.names) {
+    const content = name.filter((w) => !NAME_JOINER.test(w));
+    if (content.length > 0) goods.add(content[content.length - 1]!);
+    const joiner = name.findIndex((w, i) => i > 0 && /^(?:for|of)$/u.test(w));
+    if (joiner > 0) goods.add(name[joiner - 1]!);
+  }
+  return goods;
 }
 
 /* A count, the goods, "for" or "to" someone, and at most a price ("2 caps for Ada", "3 caps for Ada
@@ -3726,12 +3745,17 @@ export function correctionCarriesAnotherRecord(
       const cut = /[.;!?\n,]|(?<![\p{L}\p{N}])(?:and|plus)(?![\p{L}\p{N}])/iu.exec(
         rest.replace(/^[\d,.]+/u, (digits) => ' '.repeat(digits.length)),
       );
-      /* Only after a correction that states no record of its own: after a restated record ("Sorry,
-       * sold 4 caps at 50k to Bola, delivery charge 5k") the clauses that follow are its fields. */
+      /* After a restated record ("Sorry, sold 4 caps at 50k to Bola, delivery charge 5k") one
+       * delivery clause is its own field; any other verbless record after it is still another
+       * ("No, sold 4 caps at 40k to Bola. Diesel 40k"; Codex on #449 at 7c1e6f0). */
+      const restatedHead =
+        !!cut && recordSegments(text.slice(0, (figure?.index ?? 0) + cut.index)).length > 0;
       if (
         cut &&
-        recordSegments(text.slice(0, (figure?.index ?? 0) + cut.index)).length === 0 &&
-        verblessOtherItem(rest.slice(cut.index + cut[0].length), record)
+        verblessOtherItem(
+          rest.slice(cut.index + cut[0].length),
+          restatedHead ? { ...record, holdsDeliveryFee: true } : record,
+        )
       )
         return true;
     }
