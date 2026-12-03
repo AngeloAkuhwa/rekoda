@@ -32,7 +32,7 @@ describe('OD-79, Codex on #449 at 85c85ca', () => {
     ['"I completed receiving"', 'No, sold 3 caps at 50k not 40k. I completed receiving 40k cash'],
     ['"I received" (control)', 'No, sold 3 caps at 50k not 40k. I received 40k cash'],
     ['"Sorry, received" (control)', 'No, Bola bought 4 caps not 3. Sorry, received the balance'],
-  ])('the merchant\'s own receipt, %s, is one correction', (_label, text) => {
+  ])("the merchant's own receipt, %s, is one correction", (_label, text) => {
     expect(correctionCarriesAnotherRecord(text, capsToBola, ['Bola'])).toBe(false);
   });
 });

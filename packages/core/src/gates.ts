@@ -1616,7 +1616,10 @@ function payeeElsewhere(segment: string, ownPayment: RegExp | null): boolean {
 
 /* Words that may stand between a payer and the verb without being the payer ("Ada then paid"), the
  * adverbs of a full payment among them ("Ada has fully paid"; Codex on #449 at 6e33f44). */
-const SUBJECT_FILLER = /^(?:has|have|had|already|just|did|then|so|fully|completely)$/iu;
+/* A completed receipt's auxiliary is no subject either ("I finished receiving 40k"; Codex on #449 at
+ * 85c85ca). */
+const SUBJECT_FILLER =
+  /^(?:has|have|had|already|just|did|then|so|fully|completely|finished|completed)$/iu;
 
 /* Words that open a clause without naming anyone ("Yes, paid 40k"). */
 const COMMA_LABEL_FILLER =
@@ -2217,6 +2220,14 @@ function relativeReceivedElsewhere(
    * ("Bola, received the balance"; Codex on #449 at 995cc9c), as with a figure. */
   const commaLabelled = payerSpan(before);
   if (commaLabelled.comma) return !commaLabelled.words.every((w) => w === 'i' || w === 'we');
+  /* So is a third person labelled with a comma ("She, received the balance"; Codex on #449 at
+   * 85c85ca), which `payerSpan` sets aside as a filler. */
+  if (
+    /(?:^|[.!?;\n])[^\S\n]*(?:she|he|they|(?:the[^\S\n]+)?customer)[^\S\n]*,$/iu.test(
+      before.trimEnd(),
+    )
+  )
+    return true;
   const last = words.at(-1) ?? '';
   const token = last.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
   if (token === '' || (/[^\p{L}\p{N}]$/u.test(last) && !/:$/u.test(last))) return false;
