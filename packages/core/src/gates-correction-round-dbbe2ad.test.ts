@@ -41,3 +41,37 @@ describe('OD-79, Codex on #449 at dbbe2ad', () => {
     expect(correctionCarriesAnotherRecord(text, transport, [])).toBe(false);
   });
 });
+
+describe('OD-79, a corrected goods-collection head beside a purchase (Codex on #449 at dbbe2ad)', () => {
+  const ankaraPaid40k = {
+    intent: 'RecordPurchase',
+    productMention: 'ankara',
+    quantity: 10,
+    amount: 50_000,
+    reportedPayment: 40_000,
+  };
+  it.each([
+    [
+      'collecting the held goods, then the corrected payment',
+      'No, collected 10 ankara for 60k not 50k. I paid 50k not 40k',
+    ],
+    [
+      'buying the held goods, then the corrected payment',
+      'No, bought 10 ankara for 60k not 50k. I paid 50k not 40k',
+    ],
+  ])('%s is one correction', (_label, text) => {
+    expect(correctionCarriesAnotherRecord(text, ankaraPaid40k, [])).toBe(false);
+  });
+  it.each([
+    [
+      'collecting money, then the corrected payment',
+      'No, collected 60k not 50k. I paid 50k not 40k',
+    ],
+    [
+      'collecting other goods, then the corrected payment',
+      'No, collected 10 lace for 60k not 50k. I paid 50k not 40k',
+    ],
+  ])('%s is another record', (_label, text) => {
+    expect(correctionCarriesAnotherRecord(text, ankaraPaid40k, [])).toBe(true);
+  });
+});
