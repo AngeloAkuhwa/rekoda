@@ -1654,7 +1654,8 @@ function payerSpan(before: string): { words: string[]; index: number } {
 function restatedElsewhere(before: string, payer: readonly string[]): boolean {
   const named: string[][] = [];
   for (const sale of before.matchAll(
-    /(?<![\p{L}\p{N}])(?:sold|sell|sells|selling)(?![\p{L}\p{N}])[^.!?;\n]*/giu,
+    /* Every verb that states a sale (`OWN_VERBS.RecordSale`; Codex on #449 at 9e8baf0). */
+    /(?<![\p{L}\p{N}])(?:sold|sell|sells|selling|charged|charge|charges|invoiced|invoice)(?![\p{L}\p{N}])[^.!?;\n]*/giu,
   )) {
     for (const to of sale[0].matchAll(/(?<![\p{L}\p{N}])to\s+/giu)) {
       const words = (
@@ -1675,6 +1676,19 @@ function restatedElsewhere(before: string, payer: readonly string[]): boolean {
     }
   }
   return named.length > 0 && !isParty(payer, named);
+}
+
+/** Whether a payment head's payer, given the text before its verb, is the held customer by name
+ * while the message restates the sale to another customer (see `restatedElsewhere`). */
+function heldPayerRestatedElsewhere(
+  before: string,
+  verb: string,
+  record: HeldRecord | null,
+  message: string,
+): boolean {
+  if (!(PAYMENT_VERB.test(verb) || SETTLES.test(verb))) return false;
+  const payer = payerSpan(before).words;
+  return isParty(payer, record?.party) && restatedElsewhere(message, payer);
 }
 
 /** Whether the words are the held customer's whole name ("Bola Ige", never "Ada Ige"; Codex on #449
@@ -2218,7 +2232,18 @@ function recordsStated(
     /* A payment stated as a record is its own payment: a second one is another record ("Sorry, Bola
      * paid 60k cash. She paid 50k cash"; Codex on #449 at feaae82). */
     /* Settling counts as that payment too (Codex on #449 at 8ece022). */
-    if (PAYMENT_VERB.test(segment.verb) || SETTLES.test(segment.verb)) payment.paid = true;
+    /* Collecting the held goods is the purchase itself, never its payment (Codex on #449 at
+     * 9e8baf0). */
+    if (
+      (PAYMENT_VERB.test(segment.verb) || SETTLES.test(segment.verb)) &&
+      !(
+        denied &&
+        COLLECTS.test(segment.verb) &&
+        denied.ownVerb === OWN_VERBS['RecordPurchase'] &&
+        !collectsOtherThanGoods(segment.verb, segment.text, denied)
+      )
+    )
+      payment.paid = true;
     /* The first record in the draft's own verb after an opening share is the record that share
      * paid: counted once between them. */
     if (
@@ -2359,6 +2384,10 @@ function draftKind(command: Record<string, unknown>): string | null {
 /* A clause opened by a word that sets it apart, with an amount of its own. */
 const SEPARATE_CLAUSE =
   /(?:^|[.;,!?\n])\s*(?:separately|also|additionally|in\s+addition|plus)(?![\p{L}\p{N}]),?[^.;,!?\n]*?(?:\d|(?<![\p{L}\p{N}])(?:the\s+(?:rest|balance|remainder)|half)(?![\p{L}\p{N}]))/iu;
+/* A clause after a sentence break with an amount and a trailing word that adds it ("Diesel 6k as
+ * well", "Diesel 6k too"), verb or none (Codex on #449 at 9e8baf0). */
+const TRAILING_ADDITION =
+  /[.;!?\n][^.;!?\n]*\d[^.;!?\n]*?(?<![\p{L}\p{N}])(?:as\s+well|too|also)\s*(?=$|[.;!?\n])/iu;
 const ADDS_ANOTHER_RECORD =
   /(?<![\p{L}\p{N}])(?:also|another|again|too|plus|extra|additional|more|separately|as\s+well)(?![\p{L}\p{N}])/iu;
 
@@ -2897,6 +2926,7 @@ export function correctionCarriesAnotherRecord(
    * fuel for 6k. Separately, fuel 6k cash"; Codex on #449 at 43365f6). */
   const separateFrom = phrases[0]?.index ?? recordSegments(text)[0]?.index ?? 0;
   if (SEPARATE_CLAUSE.test(text.slice(separateFrom))) return true;
+  if (TRAILING_ADDITION.test(text.slice(separateFrom))) return true;
   /* A known kind with no payment of its own (a stock adjustment) takes none: a payment beside it is
    * another record ("No, quantity was 4000. Paid 3000 cash"; CodeRabbit on #449 at 46023f2). */
   const ownPayment = record ? (record.paymentVerb ?? (record.ownVerb ? NO_PAYMENT : null)) : null;
@@ -2996,6 +3026,14 @@ export function correctionCarriesAnotherRecord(
         !ADDS_ANOTHER_RECORD.test(slice.slice(0, slice.length - last.text.length)) &&
         /* A payment to someone else is not the record's own ("Bola paid him 50k not 40k"). */
         !payeeElsewhere(last.text, ownPayment) &&
+        /* Nor the held customer's, when the message restates the sale to another customer ("No,
+         * sold 3 caps at 50k not 40k to Ada. Bola paid 50k not 40k"; Codex on #449 at 9e8baf0). */
+        !heldPayerRestatedElsewhere(
+          slice.slice(0, slice.length - last.text.length),
+          last.verb,
+          record,
+          text,
+        ) &&
         opensNextCorrection(
           last.text,
           wordsOnly,
