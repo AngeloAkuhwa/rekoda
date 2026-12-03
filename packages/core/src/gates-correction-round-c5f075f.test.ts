@@ -72,6 +72,14 @@ describe('the sale’s own delivery fee after a correction (Codex on #449 at c5f
       correctionCarriesAnotherRecord('No, 4 not 3. Delivery fee 5k, lace 20k', capsWithDelivery),
     ).toBe(true);
   });
+  it.each([
+    ['delivery then shipping', 'No, 4 not 3. Delivery 5k, shipping 3k'],
+    ['two delivery clauses', 'No, 4 not 3. Delivery 5k and delivery 3k'],
+    ['plus shipping', 'No, 4 not 3. Delivery 5k plus shipping 2k'],
+    ['two sentences', 'No, 4 not 3. Shipping cost 5k. Delivery cost 3k'],
+  ])('a second delivery fee (%s) is still asked about', (_label, text) => {
+    expect(correctionCarriesAnotherRecord(text, capsWithDelivery)).toBe(true);
+  });
   it('the delivery words do not set aside a sale that holds no delivery fee', () => {
     /* Unchanged behaviour, pinned: without a held delivery fee the clause stays asked about. */
     expect(correctionCarriesAnotherRecord('No, 4 not 3. Delivery fee 5k', capsNoDelivery)).toBe(
@@ -80,23 +88,28 @@ describe('the sale’s own delivery fee after a correction (Codex on #449 at c5f
   });
 });
 
-describe('a denied payment before its correction (Codex on #449 at c5f075f)', () => {
+describe('a denied payment followed by another sentence stays asked about (independent review of #449 at 71f7c7b)', () => {
+  /* Codex on #449 at c5f075f asked for "No, I didn't pay 5k. I paid 6k" to be one correction. The
+   * fix was reverted: the denial itself changes the draft, and reading it as no record let another
+   * party's or another kind's record after it through. Kept asked about (failing closed). */
+  const unpaidCapsToBola = capsToBola;
   it.each([
-    ["didn't pay", "No, I didn't pay 5k. I paid 6k"],
-    ['did not pay', 'No, I did not pay 5k. I paid 6k'],
-  ])('%s then the corrected payment is one correction', (_label, text) => {
-    expect(correctionCarriesAnotherRecord(text, transport)).toBe(false);
+    ['the corrected payment', transport, "No, I didn't pay 5k. I paid 6k"],
+    ['an amount-first record', transport, "No, I didn't pay 5k. I paid 6k. 3k diesel"],
+    ['a comma amount-first record', transport, "No, I didn't pay 5k. I paid 6k, 3k fuel"],
+    ['another payer', transport, "No, I didn't pay 5k. Bola paid 3k"],
+    ['money coming in', transport, "No, I didn't pay 5k. I received 3k"],
+    ['a payee', transport, "No, I didn't pay 5k. I paid the mechanic 6k"],
+    ['a verbless record', fuel, "No, I didn't pay 5k. I paid 6k. Diesel 6k"],
+  ])('beside an expense, %s', (_label, draft, text) => {
+    expect(correctionCarriesAnotherRecord(text, draft)).toBe(true);
   });
-  /* "No, I didn't pay 5k. I paid 6k for diesel" states one record, as "No, I paid 6k for diesel"
-   * does; the figure guards judge it. A second record after the corrected payment is still asked
-   * about. */
   it.each([
-    ['a verbless record', "No, I didn't pay 5k. I paid 6k. Diesel 6k"],
-    ['a second payment', "No, I didn't pay 5k. I paid 6k, then paid 2k for diesel"],
-    ['another payment as well', "No, I didn't pay 5k. I paid 6k. Paid 6k for diesel as well"],
-    ['money coming in', "No, I didn't pay 5k. I paid 6k. Customer paid 6k"],
-  ])('a denied payment, the corrected payment, then %s is still another record', (_l, text) => {
-    expect(correctionCarriesAnotherRecord(text, fuel)).toBe(true);
+    ['another payer', "No, Bola hasn't paid 40k yet. Ada paid 20k"],
+    ['another payer after "she"', "No, she didn't pay 40k. Ada paid 40k"],
+    ['an expense', "No, she didn't pay 40k. I paid 6k for diesel"],
+  ])('beside a sale, %s', (_label, text) => {
+    expect(correctionCarriesAnotherRecord(text, unpaidCapsToBola, ['Bola'])).toBe(true);
   });
 });
 
