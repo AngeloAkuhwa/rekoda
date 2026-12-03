@@ -2591,16 +2591,17 @@ function itemWordsHeld(text: string | undefined, words: ReadonlySet<string>): bo
 }
 
 /** Whether a segment denies a payment of a figure ("Bola hasn't paid 50k yet"; Codex on #449 at
- * b5ee0fd): a payment verb with nothing but its figure, negated right before it. Only its own
- * sentence is read: a segment runs to the next verb, so "I didn't pay 5k. I paid 6k" would otherwise
- * carry the next sentence's subject (Codex on #449 at c5f075f). */
+ * b5ee0fd): a payment verb with nothing but its figure, negated right before it. The whole segment
+ * is read, up to the next verb: a denial followed by another sentence ("No, I didn't pay 5k. I paid
+ * 6k") is asked about, since the denial itself changes the draft and what follows may be another
+ * party's or another kind's record (independent review of #449 at 71f7c7b). */
 function deniesPaymentFigure(text: string, segment: { verb: string; text: string; index: number }) {
   return (
     /\d/u.test(segment.text) &&
     PAYMENT_VERB.test(segment.verb) &&
     !MERCHANT_RECEIVES.test(segment.verb) &&
     PAYMENT_ONLY.test(
-      (segment.text.split(RECORD_SENTENCE_BREAK)[0] ?? '')
+      segment.text
         .trim()
         .replace(/\s+/gu, ' ')
         .replace(/\s+yet(?=[\s,.;!:&-]*$)/iu, ''),
@@ -3514,12 +3515,20 @@ const NAME_JOINER = /^(?:for|of|the|a|an|to|from|and|in|on|with|at|by|my|our|her
  * the draft's own item, description or customer (a qualifier on the held item, "Ankara fabric 60k",
  * is the draft's), and some word is neither a figure's name, a payment channel nor filler. */
 function verblessOtherItem(rest: string, held: HeldRecord): boolean {
-  return rest.split(/[.;!?\n]|,|(?<![\p{L}\p{N}])(?:and|plus)(?![\p{L}\p{N}])/iu).some((clause) => {
+  const clauses = rest.split(/[.;!?\n]|,|(?<![\p{L}\p{N}])(?:and|plus)(?![\p{L}\p{N}])/iu);
+  /* The draft holds one delivery fee: a second delivery clause ("Delivery 5k, shipping 3k") is
+   * asked about (independent review of #449 at 71f7c7b). */
+  const deliveryClauses = clauses.filter((clause) => {
+    const m = VERBLESS_RECORD.exec(clause);
+    return !!m && DELIVERY_FIELD.test(m[1]!.trim());
+  }).length;
+  return clauses.some((clause) => {
     if (recordSegments(clause).length === 0 && countedOtherRecord(clause, held)) return true;
     const m = VERBLESS_RECORD.exec(clause);
     if (!m || recordSegments(clause).length > 0) return false;
     /* The draft's own delivery fee named again ("Delivery fee 5k" beside a sale that holds one). */
-    if (held.holdsDeliveryFee && DELIVERY_FIELD.test(m[1]!.trim())) return false;
+    if (held.holdsDeliveryFee && deliveryClauses === 1 && DELIVERY_FIELD.test(m[1]!.trim()))
+      return false;
     /* The customer's whole name is set aside first: it never makes another item the draft's own
      * ("Bola wig 60k" beside Bola's caps; review of #449 at 9feb7ee). */
     let spoken = ` ${(m[1]!.toLowerCase().match(/\p{L}+/gu) ?? []).join(' ')} `;
@@ -3717,11 +3726,7 @@ export function correctionCarriesAnotherRecord(
        * sold 4 caps at 50k to Bola, delivery charge 5k") the clauses that follow are its fields. */
       if (
         cut &&
-        /* A denied payment states none ("No, I didn't pay 5k. I paid 6k. Diesel 6k"; Codex on #449
-         * at c5f075f). */
-        recordSegments(text.slice(0, (figure?.index ?? 0) + cut.index)).every((segment) =>
-          deniesPaymentFigure(text, segment),
-        ) &&
+        recordSegments(text.slice(0, (figure?.index ?? 0) + cut.index)).length === 0 &&
         verblessOtherItem(rest.slice(cut.index + cut[0].length), record)
       )
         return true;
