@@ -3254,6 +3254,8 @@ const NOT_ANOTHER_ITEM =
  * how it was paid. */
 const VERBLESS_RECORD =
   /^[^\S\n]*(?:\d+[^\S\n]+)?(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,3})[^\S\n]*(?:[:\-\u2013][^\S\n]*)?(?:(?:for|at|@)[^\S\n]+)?(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*[^\S\n]*[km]?(?:[^\S\n]+(?:cash|transfer|pos|card|(?:by|via|in|through|with)[^\S\n]+(?:cash|transfer|bank[^\S\n]+transfer|pos|card)))?[^\S\n]*$/iu;
+/* Words that join the parts of a name and name nothing themselves. */
+const NAME_JOINER = /^(?:for|of|the|a|an|to|from|and|in|on|with|at|by|my|our|her|his|their)$/u;
 /** Whether a clause after the correction is a verbless record of something else ("Lace 60k", "Lace:
  * 60k cash", "10 lace for 60k"; independent reviews of #449 at 676c5ef and 1bfa2d4): no word of it is
  * the draft's own item, description or customer (a qualifier on the held item, "Ankara fabric 60k",
@@ -3262,18 +3264,22 @@ function verblessOtherItem(rest: string, held: HeldRecord): boolean {
   return rest.split(/[.;!?\n]|,|(?<![\p{L}\p{N}])(?:and|plus)(?![\p{L}\p{N}])/iu).some((clause) => {
     const m = VERBLESS_RECORD.exec(clause);
     if (!m || recordSegments(clause).length > 0) return false;
-    const words = m[1]!.toLowerCase().match(/\p{L}+/gu) ?? [];
-    /* Only a content word of the draft's own names makes it the draft's ("for", "of", "the" join
-     * other names too), and its customer only by the whole name ("Mama Tunde" is not "Mama Ngozi";
-     * final review of #449 at c763a51). */
-    const ownWord = words.some(
-      (w) => !JOINING_WORD.test(w) && (itemWordHeld(w, held.words) || held.descriptionWords.has(w)),
-    );
-    const spoken = ` ${words.join(' ')} `;
-    const ownCustomer = held.party.some(
-      (name) => name.length > 0 && spoken.includes(` ${name.join(' ')} `),
-    );
-    if (ownWord || ownCustomer) return false;
+    /* The customer's whole name is set aside first: it never makes another item the draft's own
+     * ("Bola wig 60k" beside Bola's caps; review of #449 at 9feb7ee). */
+    let spoken = ` ${(m[1]!.toLowerCase().match(/\p{L}+/gu) ?? []).join(' ')} `;
+    for (const name of held.party) {
+      if (name.length > 0) spoken = spoken.split(` ${name.join(' ')} `).join(' ');
+    }
+    const words = spoken.trim() === '' ? [] : spoken.trim().split(' ');
+    /* Only a content word of the draft's own names makes it the draft's: "for", "of", "the" join
+     * other names too (final review of #449 at c763a51). */
+    if (
+      words.some(
+        (w) =>
+          !NAME_JOINER.test(w) && (itemWordHeld(w, held.words) || held.descriptionWords.has(w)),
+      )
+    )
+      return false;
     return words.some((w) => !NOT_ANOTHER_ITEM.test(w) && !UNIT_WORDS.has(w));
   });
 }
