@@ -1974,7 +1974,7 @@ function paysShare(text: string, segment: { index: number; text: string }): bool
   return (
     RELATIVE_AMOUNT.test(segment.text) ||
     /(?<![\p{L}\p{N}])(?:fully|completely)\s+$/iu.test(text.slice(0, segment.index)) ||
-    /^\p{L}+\s+(?:fully|completely)(?![\p{L}\p{N}])/iu.test(segment.text)
+    /^\p{L}+(?:\s+\p{L}+){0,2}\s+(?:fully|completely)(?![\p{L}\p{N}])/iu.test(segment.text)
   );
 }
 /** Whether the subject before a payment verb is a named payer other than the held customer, the
@@ -2045,7 +2045,18 @@ function relativePaidElsewhere(
   /* Matched with the verb still in front, so a bare share ("paid balance to Ada") is found and its
    * recipient checked (Codex on #449 at 1c93b10). */
   const found = RELATIVE_AMOUNT.exec(segment.text);
-  if (!found || found.index < segment.verb.length) return false;
+  /* A full payment worded with "fully" or "completely" (`paysShare`) has its recipient checked too:
+   * named straight after the verb ("paid Ada fully") or after "to" ("fully paid to Ada"; Codex on
+   * #449 at 27da2d1). */
+  if (!found) {
+    const payee = /^\s+(\p{L}+(?:\s+\p{L}+)?)\s+(?:fully|completely)(?![\p{L}\p{N}])/iu.exec(rest);
+    if (payee && !/^(?:me|us)$/iu.test(payee[1]!)) return true;
+    for (const to of rest.matchAll(/(?<![\p{L}\p{N}])to\s+(?=\p{L})/giu)) {
+      if (!TO_MERCHANT.test(rest.slice(to.index + to[0].length))) return true;
+    }
+    return false;
+  }
+  if (found.index < segment.verb.length) return false;
   const share = { index: found.index - segment.verb.length };
   const before = (
     rest
