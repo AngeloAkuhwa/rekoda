@@ -1609,8 +1609,9 @@ function payeeElsewhere(segment: string, ownPayment: RegExp | null): boolean {
   );
 }
 
-/* Words that may stand between a payer and the verb without being the payer ("Ada then paid"). */
-const SUBJECT_FILLER = /^(?:has|have|had|already|just|did|then|so)$/iu;
+/* Words that may stand between a payer and the verb without being the payer ("Ada then paid"), the
+ * adverbs of a full payment among them ("Ada has fully paid"; Codex on #449 at 6e33f44). */
+const SUBJECT_FILLER = /^(?:has|have|had|already|just|did|then|so|fully|completely)$/iu;
 
 /** The payer named just before a payment verb, after any auxiliary: the words since the last
  * punctuation or "and"/"then"/"so", folded, and where they start. */
@@ -1966,6 +1967,16 @@ const STOCK_WORD = new RegExp(
  * at 64db4bd). */
 const RELATIVE_AMOUNT =
   /(?<![\p{L}\p{N}])(?:(?:the|her|his|their|its|your|my|our)\s+(?:rest|balance|remainder|remaining|outstanding|difference|debts?)|(?:remaining|outstanding)\s+(?:balance|amount|debt)|in\s+full|everything|half|(?<=(?<![\p{L}\p{N}])(?:paid|pay|pays|paying|transferred|transfer|transfers|sent|send|sends|settled|settle|settles|settling|cleared|clear|clears|clearing|received|receive|receives|receiving|collected|collect|collects|collecting)(?:\s+off)?\s+)(?:balance|remainder|difference))(?![\p{L}\p{N}])/iu;
+/** Whether a payment segment pays a share with no figure (`RELATIVE_AMOUNT`), or pays in full
+ * worded with "fully" or "completely" ("Ada has fully paid", "Ada paid fully"; Codex on #449 at
+ * 6e33f44). */
+function paysShare(text: string, segment: { index: number; text: string }): boolean {
+  return (
+    RELATIVE_AMOUNT.test(segment.text) ||
+    /(?<![\p{L}\p{N}])(?:fully|completely)\s+$/iu.test(text.slice(0, segment.index)) ||
+    /^\p{L}+\s+(?:fully|completely)(?![\p{L}\p{N}])/iu.test(segment.text)
+  );
+}
 /** Whether the subject before a payment verb is a named payer other than the held customer, the
  * merchant or a pronoun. */
 function otherNamedPayer(
@@ -2127,7 +2138,7 @@ function recordsStated(
     if (
       !/\d/u.test(segment.text) &&
       (PAYMENT_VERB.test(segment.verb) || SETTLES.test(segment.verb)) &&
-      RELATIVE_AMOUNT.test(segment.text) &&
+      paysShare(text, segment) &&
       /(?:(?<![\p{L}\p{N}])(?:not|never)|n['\u2019]t)(?:\s+(?:yet|fully|already))?\s*$/iu.test(
         text.slice(Math.max(0, segment.index - 40), segment.index),
       )
@@ -2140,7 +2151,7 @@ function recordsStated(
       !/\d/u.test(segment.text) &&
       /* Settling a share is paying it ("Ada cleared the balance"; Codex on #449 at 43365f6). */
       (PAYMENT_VERB.test(segment.verb) || SETTLES.test(segment.verb)) &&
-      RELATIVE_AMOUNT.test(segment.text) &&
+      paysShare(text, segment) &&
       (otherNamedPayer(
         text.slice(0, segment.index),
         denied?.party ?? payment.party ?? null,
@@ -2177,7 +2188,7 @@ function recordsStated(
     if (
       !/\d/u.test(segment.text) &&
       (PAYMENT_VERB.test(segment.verb) || SETTLES.test(segment.verb)) &&
-      RELATIVE_AMOUNT.test(segment.text)
+      paysShare(text, segment)
     ) {
       payment.paid = true;
       /* With no record stated before it, it is a record of its own, as a payment with a figure is
@@ -2556,6 +2567,9 @@ function withoutTrailingJoiners(text: string): string {
 function partyAfterCorrection(
   tail: string,
   party: readonly (readonly string[])[] | null | undefined,
+  /* The whole message, which may restate the sale to another customer (see `restatedElsewhere`;
+   * Codex on #449 at 6e33f44). */
+  message: string = tail,
 ): boolean {
   /* A comma closing the correcting phrase ("received 50k, not 40k, from Ada") opens the same clause
    * (Codex on #449 at 3ae789f). */
@@ -2578,7 +2592,7 @@ function partyAfterCorrection(
     if (words.length === 0) return false;
     if (words.length === 1 && /^(?:her|him|them|customer|client|buyer)$/u.test(words[0]!))
       return false;
-    return !isParty(words, party);
+    return !isParty(words, party) || restatedElsewhere(message, words);
   });
 }
 
@@ -3009,7 +3023,7 @@ export function correctionCarriesAnotherRecord(
     if (
       paymentHeads.has(i) &&
       ownPayment === PAYMENT_VERB &&
-      partyAfterCorrection(slice, record?.party)
+      partyAfterCorrection(slice, record?.party, text)
     )
       return true;
     /* Or a purpose of its own ("I paid 6k not 5k for diesel"; Codex on #449 at 64db4bd). */
@@ -3094,6 +3108,7 @@ export function correctionCarriesAnotherRecord(
     partyAfterCorrection(
       text.slice(phrases[0]!.index + phrases[0]![0].length, phrases[1]?.index ?? text.length),
       record?.party,
+      text,
     )
   )
     return true;
