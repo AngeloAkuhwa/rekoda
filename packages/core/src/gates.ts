@@ -1877,9 +1877,11 @@ const STOCK_WORD = new RegExp(
  * possessive ("her remaining balance", "his balance") or no article ("remaining balance") as well
  * (Codex on #449 at 6b1e605; `credit-3` in the AI eval dataset), or bare right after a paying or
  * settling verb ("Ada paid balance", "cleared off balance"; Codex on #449 at 8fde975), or a
- * receiving one ("I received balance from Ada"; Codex on #449 at d951051). */
+ * receiving one ("I received balance from Ada"; Codex on #449 at d951051). A debt cleared with a
+ * possessive or an article ("Ada cleared her debt", "settled the debt") is a share too (Codex on #449
+ * at 64db4bd). */
 const RELATIVE_AMOUNT =
-  /(?<![\p{L}\p{N}])(?:(?:the|her|his|their|its|your|my|our)\s+(?:rest|balance|remainder|remaining|outstanding|difference)|(?:remaining|outstanding)\s+(?:balance|amount|debt)|in\s+full|everything|half|(?<=(?<![\p{L}\p{N}])(?:paid|pay|pays|paying|transferred|transfer|transfers|sent|send|sends|settled|settle|settles|settling|cleared|clear|clears|clearing|received|receive|receives|receiving|collected|collect|collects|collecting)(?:\s+off)?\s+)(?:balance|remainder|difference))(?![\p{L}\p{N}])/iu;
+  /(?<![\p{L}\p{N}])(?:(?:the|her|his|their|its|your|my|our)\s+(?:rest|balance|remainder|remaining|outstanding|difference|debts?)|(?:remaining|outstanding)\s+(?:balance|amount|debt)|in\s+full|everything|half|(?<=(?<![\p{L}\p{N}])(?:paid|pay|pays|paying|transferred|transfer|transfers|sent|send|sends|settled|settle|settles|settling|cleared|clear|clears|clearing|received|receive|receives|receiving|collected|collect|collects|collecting)(?:\s+off)?\s+)(?:balance|remainder|difference))(?![\p{L}\p{N}])/iu;
 /** Whether the subject before a payment verb is a named payer other than the held customer, the
  * merchant or a pronoun. */
 function otherNamedPayer(before: string, party: readonly (readonly string[])[] | null): boolean {
@@ -2419,6 +2421,28 @@ function partyAfterCorrection(
   return !isParty(words, party);
 }
 
+/** Whether a purpose follows a corrected payment's correcting phrase, perhaps after its method, that
+ * is not the waiting record's own ("I paid 6k not 5k for diesel" beside a transport expense; Codex
+ * on #449 at 64db4bd): then the payment is for a record of its own. A time ("on Monday") or the
+ * record itself ("for it") is no purpose (`OWN_PURPOSE`, `ON_PURPOSE`). */
+function purposeAfterCorrection(tail: string, held: HeldRecord | null): boolean {
+  const found =
+    /^\s*(?:(?:(?:by|via|through|in|with)\s+)?(?:bank\s+)?(?:transfer|cash|pos|card)\s+)?((?:for|on)\s+[^,.;:!?\n]*)/iu.exec(
+      tail,
+    );
+  if (!found) return false;
+  const clause = found[1]!;
+  if (!OWN_PURPOSE.test(clause) && !ON_PURPOSE.test(clause)) return false;
+  const words = (
+    clause
+      .replace(/^(?:for|on)\s+/iu, '')
+      .toLowerCase()
+      .match(/\p{L}+/gu) ?? []
+  ).filter((w) => !/^(?:the|a|an|my|our|his|her|their)$/u.test(w));
+  if (words.length === 0) return false;
+  return !(held && itemWordsHeld(words.join(' '), held.words));
+}
+
 /** Whether the text from a record verb up to the next correcting phrase is that correction's own
  * head ("she paid 50k" before "not 40k", "sold 4 wigs" before ", not 3"): one replacement figure, in
  * the same sentence, with at most one word after it (the item it counts); any figure before it must be
@@ -2814,6 +2838,8 @@ export function correctionCarriesAnotherRecord(
       partyAfterCorrection(slice, record?.party)
     )
       return true;
+    /* Or a purpose of its own ("I paid 6k not 5k for diesel"; Codex on #449 at 64db4bd). */
+    if (paymentHeads.has(i) && purposeAfterCorrection(slice, record)) return true;
     if (i + 1 < phrases.length) {
       const last = recordSegments(slice).at(-1);
       /* Only a record restated before the first correcting phrase may repeat the draft's figures;
@@ -2886,6 +2912,16 @@ export function correctionCarriesAnotherRecord(
     partyAfterCorrection(
       text.slice(phrases[0]!.index + phrases[0]![0].length, phrases[1]?.index ?? text.length),
       record?.party,
+    )
+  )
+    return true;
+  /* Or a purpose of its own after it ("No, I paid 6k not 5k cash for diesel"; Codex on #449 at
+   * 64db4bd). */
+  if (
+    paymentHead &&
+    purposeAfterCorrection(
+      text.slice(phrases[0]!.index + phrases[0]![0].length, phrases[1]?.index ?? text.length),
+      record,
     )
   )
     return true;
