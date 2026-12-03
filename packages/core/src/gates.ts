@@ -3247,6 +3247,28 @@ function withCorrectedCustomer(text: string, record: HeldRecord): HeldRecord {
   return { ...record, party: [...record.party, ...fresh] };
 }
 
+/* Words that name a figure of the waiting record, how or when it was paid, or nothing at all. */
+const NOT_ANOTHER_ITEM =
+  /^(?:cash|transfer|bank|pos|card|discount|total|amount|price|cost|rate|unit|units|each|per|balance|paid|payment|deposit|it|its|was|is|the|a|an|now|today|yesterday|naira|quantity|qty|make|should|be|sorry|no|yes|ok|okay|so|and|then|for|at|of|by|via|in|with|only|just|instead|change|changed|to|not|she|he|they|i|we|her|his|my|our)$/iu;
+/** Whether a clause after the correction is a verbless record of something the draft does not hold:
+ * a few words then one amount, and nothing else ("Lace 60k", "transport for 5k"). */
+function verblessOtherItem(rest: string, held: HeldRecord): boolean {
+  return rest.split(/[.;!?\n]|,|(?<![\p{L}\p{N}])(?:and|plus)(?![\p{L}\p{N}])/iu).some((clause) => {
+    const m =
+      /^[^\S\n]*(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,3})[^\S\n]+(?:(?:for|at|@)[^\S\n]+)?(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*[^\S\n]*[km]?[^\S\n]*$/iu.exec(
+        clause,
+      );
+    if (!m || recordSegments(clause).length > 0) return false;
+    return (m[1]!.toLowerCase().match(/\p{L}+/gu) ?? []).some(
+      (w) =>
+        !NOT_ANOTHER_ITEM.test(w) &&
+        !UNIT_WORDS.has(w) &&
+        !itemWordHeld(w, held.words) &&
+        !held.descriptionWords.has(w),
+    );
+  });
+}
+
 /* A word that states a record when it stands alone. */
 const RECORD_VERB_WORD = new RegExp(String.raw`^${RECORD_VERBS}$`, 'iu');
 /** The waiting draft's own product names that hold a record verb ("order books", "transfer paper",
@@ -3523,6 +3545,12 @@ export function correctionCarriesAnotherRecord(
       record,
     )
   )
+    return true;
+  /* A clause after a correcting phrase with no verb, naming something the draft does not hold and an
+   * amount ("No, bought ankara for 60k not 50k. Lace 60k"), is another record even when its figure is
+   * the corrected one, which `correctionHoldsOtherFigures` cannot see (independent review of #449 at
+   * 676c5ef). */
+  if (record && verblessOtherItem(text.slice(phrases[0]!.index + phrases[0]![0].length), record))
     return true;
   const restated = paymentHead && held?.figures ? restatesDraft(opening, held) : false;
   /* The waiting record restated in the sentence just before its corrected payment ("Sorry, bought 10
