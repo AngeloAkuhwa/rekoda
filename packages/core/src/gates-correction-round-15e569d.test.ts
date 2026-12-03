@@ -378,3 +378,34 @@ describe('OD-79, Codex at b5ee0fd', () => {
     expect(correctionCarriesAnotherRecord(text, draft, ['Bola Ige Okafor', 'Bola'])).toBe(true);
   });
 });
+
+/* Independent review of #449 at ec2bc6a: the merchant's own destination is the record's payment
+ * only beside a record whose payment comes in. */
+describe('OD-79, review of ec2bc6a', () => {
+  const rice = {
+    intent: 'RecordPurchase',
+    supplier: { kind: 'mention', mention: 'Musa' },
+    items: [{ name: 'rice', quantity: 1, unitCost: 50_000 }],
+  };
+  it.each([
+    ['money into my bank beside an expense', fuel5k, 'No, 6k not 5k. I paid 6k into my bank'],
+    ['money to my wallet beside an expense', fuel5k, 'No, 6k not 5k. I sent 6k to my wallet'],
+    [
+      'a transfer into my business account beside an expense',
+      fuel5k,
+      'No, 6k not 5k. Transferred 10k into my business account',
+    ],
+    [
+      'a denial then money into my account beside an expense',
+      fuel5k,
+      "No, 6k not 5k. I haven't paid 6k. Paid 10k to my account",
+    ],
+    [
+      'money into my business account beside a purchase',
+      rice,
+      'No, 60k not 50k. I paid 60k into my business account',
+    ],
+  ])('%s is another record', (_label, draft, text) => {
+    expect(correctionCarriesAnotherRecord(text, draft)).toBe(true);
+  });
+});
