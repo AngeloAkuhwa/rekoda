@@ -3293,56 +3293,8 @@ function writtenAmountsAsFigures(
       !/^(?:one|a|and)$/iu.test(words) &&
       inHeldName(text, at, at + words.length, heldNames))
       ? words
-      : /* Its value where it can be read, so it compares with the draft's figures as the digits
-         * would ("sold three caps at 50k not 40k"; Codex on #449 at 7bdfd2d); else a figure. */
-        String(writtenValue(words) ?? 1),
+      : '1',
   );
-}
-const WORD_VALUES: Readonly<Record<string, number>> = {
-  one: 1,
-  a: 1,
-  two: 2,
-  three: 3,
-  four: 4,
-  five: 5,
-  six: 6,
-  seven: 7,
-  eight: 8,
-  nine: 9,
-  ten: 10,
-  eleven: 11,
-  twelve: 12,
-  thirteen: 13,
-  fourteen: 14,
-  fifteen: 15,
-  sixteen: 16,
-  seventeen: 17,
-  eighteen: 18,
-  nineteen: 19,
-  twenty: 20,
-  thirty: 30,
-  forty: 40,
-  fifty: 50,
-  sixty: 60,
-  seventy: 70,
-  eighty: 80,
-  ninety: 90,
-};
-/** The value of an amount written in words ("three", "twenty five", "two thousand"), or null. */
-function writtenValue(words: string): number | null {
-  let total = 0;
-  let current = 0;
-  for (const w of words.toLowerCase().match(/\p{L}+/gu) ?? []) {
-    if (w === 'and') continue;
-    if (w in WORD_VALUES) current += WORD_VALUES[w]!;
-    else if (w === 'hundred') current = (current || 1) * 100;
-    else if (w === 'thousand' || w === 'million') {
-      total += (current || 1) * (w === 'thousand' ? 1_000 : 1_000_000);
-      current = 0;
-    } else return null;
-  }
-  const value = total + current;
-  return value > 0 ? value : null;
 }
 /* The number words sit inside one held product's whole name, which has a word that is no number
  * word ("Seven Up"). "Ordered seven caps" beside a held "Seven Up" counts caps (Codex on #449 at
@@ -3387,21 +3339,6 @@ const QUANTITY_AFTER_RECIPIENT =
 const NOT_AN_AMOUNT =
   /^[^\S\n]+(?:(?:days?|weeks?|months?|years?|hours?|minutes?|mins?|times?|parts?|instal{1,2}ments?|payments?|transfers?|ago)(?![\p{L}\p{N}])|(?:of\s+them))/iu;
 
-/** The text with each whole occurrence of a held product name blanked out. */
-function withoutHeldNames(text: string, names: readonly (readonly string[])[]): string {
-  let out = text;
-  for (const name of names) {
-    if (name.length === 0) continue;
-    out = out.replace(
-      new RegExp(
-        String.raw`(?<![\p{L}\p{N}])${name.join(String.raw`[^\S\n]+`)}(?![\p{L}\p{N}])`,
-        'giu',
-      ),
-      (m) => ' '.repeat(m.length),
-    );
-  }
-  return out;
-}
 /* Words that end a corrected name: what follows it, never part of it. */
 const NAME_STOP =
   /^(?:not|and|but|so|then|she|he|they|i|we|her|him|it|paid|pays|pay|is|was|for|to|from|with|by|at|on|in|of|the|a|an|cash|transfer|today|yesterday|now|please|pls|abeg|o|oh|sorry)$/u;
@@ -3550,6 +3487,7 @@ const NAME_JOINER = /^(?:for|of|the|a|an|to|from|and|in|on|with|at|by|my|our|her
  * is the draft's), and some word is neither a figure's name, a payment channel nor filler. */
 function verblessOtherItem(rest: string, held: HeldRecord): boolean {
   return rest.split(/[.;!?\n]|,|(?<![\p{L}\p{N}])(?:and|plus)(?![\p{L}\p{N}])/iu).some((clause) => {
+    if (recordSegments(clause).length === 0 && countedOtherRecord(clause, held)) return true;
     const m = VERBLESS_RECORD.exec(clause);
     if (!m || recordSegments(clause).length > 0) return false;
     /* The customer's whole name is set aside first: it never makes another item the draft's own
@@ -3579,6 +3517,39 @@ function verblessOtherItem(rest: string, held: HeldRecord): boolean {
       return false;
     return words.some((w) => !NOT_ANOTHER_ITEM.test(w) && !UNIT_WORDS.has(w));
   });
+}
+
+/* A count, the goods, "for" or "to" someone, and at most a price ("2 caps for Ada", "3 caps for Ada
+ * at 50k"). */
+const COUNTED_FOR =
+  /^[^\S\n]*\d+[^\S\n]+(\p{L}+(?:[^\S\n]+\p{L}+){0,3}?)[^\S\n]+(?:for|to)[^\S\n]+(\p{L}+(?:[^\S\n]+\p{L}+){0,2}?)(?:[^\S\n]+(?:at|for|@)[^\S\n]+(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*[^\S\n]*[km]?)?[^\S\n]*$/iu;
+/* An amount, then "on" or "for" what it was spent on ("50k on diesel"). */
+const AMOUNT_ON =
+  /^[^\S\n]*(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*[^\S\n]*[km]?[^\S\n]+(?:on|for)[^\S\n]+(\p{L}+(?:[^\S\n]+\p{L}+){0,3})[^\S\n]*$/iu;
+/** Whether a verbless clause after a correction counts goods for someone other than the draft's
+ * customer, or goods the draft does not hold ("2 caps for Ada", "3 hats for Ada" beside Bola's caps),
+ * or spends an amount on something the draft does not name ("50k on diesel"; independent review of
+ * #449 at 2c6342c). */
+function countedOtherRecord(clause: string, held: HeldRecord): boolean {
+  const content = (words: readonly string[]): string[] =>
+    words.filter((w) => !NAME_JOINER.test(w) && !NOT_ANOTHER_ITEM.test(w) && !UNIT_WORDS.has(w));
+  const heldWord = (w: string): boolean =>
+    itemWordHeld(w, held.words) || held.descriptionWords.has(w);
+  const counted = COUNTED_FOR.exec(clause);
+  if (counted) {
+    const goods = content(counted[1]!.toLowerCase().split(/\s+/u));
+    const recipient = counted[2]!.toLowerCase().split(/\s+/u);
+    const own =
+      isParty(recipient, held.party) ||
+      (recipient.length === 1 && /^(?:her|him|them|customer|client|buyer)$/u.test(recipient[0]!));
+    return !own || (goods.length > 0 && !goods.some(heldWord));
+  }
+  const spent = AMOUNT_ON.exec(clause);
+  if (spent) {
+    const on = content(spent[1]!.toLowerCase().split(/\s+/u));
+    return on.length > 0 && !on.some(heldWord);
+  }
+  return false;
 }
 
 /* A word that states a record when it stands alone. */
@@ -3654,10 +3625,7 @@ export function correctionCarriesAnotherRecord(
   /* A word that adds a record ("also sold 3 caps", "another 10") never restates the draft. */
   /* Its words always; its figures only where nothing says another record is added. */
   const wordsOnly = record && { ...record, figures: null };
-  /* Inside a held product's name ("plus size shirts", "extra virgin olive oil") such a word adds
-   * nothing (Codex on #449 at 7bdfd2d). */
-  const held =
-    record && !ADDS_ANOTHER_RECORD.test(withoutHeldNames(text, record.names)) ? record : wordsOnly;
+  const held = record && !ADDS_ANOTHER_RECORD.test(text) ? record : wordsOnly;
   if (record && replacedCustomerPays(text, record)) return true;
   const phrases = [...text.matchAll(CORRECTING_PHRASE)];
   /* After a correction, a clause opened by "separately", "also", "in addition" with an amount of its
