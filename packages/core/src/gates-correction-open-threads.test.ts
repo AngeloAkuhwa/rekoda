@@ -241,3 +241,27 @@ describe("OD-79, the draft's own words in a verbless clause", () => {
     expect(correctionCarriesAnotherRecord(text, draft, [])).toBe(false);
   });
 });
+
+/* Review of #449 at 9feb7ee: the customer's name does not make another item the draft's own (IMPORTANT,
+ * failing open), and a held name of place words is still the draft's own (MINOR, failing closed). */
+describe("OD-79, the customer's name beside another item", () => {
+  const shelfToBola = {
+    ...capsToBolaUnpaid,
+    items: [{ name: 'shelf', quantity: 1, unitPrice: 50_000 }],
+  };
+  const removeCaps = { intent: 'AdjustInventory', productMention: 'caps', quantityDelta: -3 };
+  it.each([
+    ["the customer's name before another item", 'No, 60k not 50k. Bola wig 60k'],
+    ["the customer's name after another item", 'No, 60k not 50k. Wig for Bola 60k'],
+  ])('%s is another record', (_label, text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBolaUnpaid, ['Bola'])).toBe(true);
+  });
+  it.each([
+    ['the customer alone', capsToBolaUnpaid, 'No, 60k not 50k. Bola 60k'],
+    ['the held item for the customer', capsToBolaUnpaid, 'No, 60k not 50k. Caps for Bola 60k'],
+    ['a held item named with a place word', shelfToBola, 'No, 60k not 50k. Shelf 60k'],
+    ['a stock movement restated', removeCaps, 'No, 4 not 3. Stock 4'],
+  ])('control: %s stays one correction', (_label, draft, text) => {
+    expect(correctionCarriesAnotherRecord(text, draft, ['Bola'])).toBe(false);
+  });
+});
