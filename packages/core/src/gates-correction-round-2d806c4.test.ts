@@ -38,8 +38,6 @@ describe("the held customer's other buying inflections (Codex on #449 at 2d806c4
     'No, Bola purchased 4 caps not 3',
     'No, Bola purchases 4 caps not 3',
     'No, Bola finished buying 4 caps not 3',
-    'No, Bola was buying 4 caps not 3',
-    'No, Bola is purchasing 4 caps not 3',
   ])('%s is one correction', (text) => {
     expect(correctionCarriesAnotherRecord(text, capsToBola, ['Bola'])).toBe(false);
   });

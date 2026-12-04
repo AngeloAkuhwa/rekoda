@@ -2440,7 +2440,7 @@ function recordsStated(
       continue;
     /* So does a figure someone has not paid ("Bola hasn't paid 50k yet"; Codex on #449 at b5ee0fd):
      * denying a payment states no transaction. */
-    if (deniesPaymentFigure(text, segment)) continue;
+    if (deniesPaymentFigure(text, segment, denied?.party ?? payment.party ?? null)) continue;
     /* A refund of a share with no figure ("Refunded Ada the balance") is money going out: always
      * a record of its own, as a refund with a figure is (Codex on #449 at b9003e0). So is a share
      * given or lent ("Gave Musa the balance", "Lent Musa the rest"; Codex on #449 at a372066). */
@@ -2648,13 +2648,18 @@ function itemWordsHeld(text: string | undefined, words: ReadonlySet<string>): bo
  * Whatever follows the denial is read as its own segment: another party's or another kind's record
  * there is still counted (independent review of #449 at 71f7c7b). A denial with more in its own
  * clause ("didn't pay 5k for diesel") denies no bare figure. */
-function deniesPaymentFigure(text: string, segment: { verb: string; text: string; index: number }) {
+function deniesPaymentFigure(
+  text: string,
+  segment: { verb: string; text: string; index: number },
+  party: readonly (readonly string[])[] | null = null,
+) {
   const own = /^[^.;!?\n]*[.;!?\n]/u.exec(segment.text)?.[0] ?? null;
   /* The denial's own clause alone only when the next sentence is the same payer paying a bare
    * figure the same way ("No, I didn't pay 5k. I paid 6k"); another payer, money coming in, a payee
    * or a purpose there ("Bola paid 3k", "I received 3k", "I paid the mechanic 6k") keeps the whole
    * segment, counted as before. */
-  const clause = own !== null && replacesDeniedPayment(text, segment, own) ? own : segment.text;
+  const clause =
+    own !== null && replacesDeniedPayment(text, segment, own, party) ? own : segment.text;
   return (
     /\d/u.test(clause) &&
     PAYMENT_VERB.test(segment.verb) &&
@@ -2677,6 +2682,7 @@ function replacesDeniedPayment(
   text: string,
   segment: { verb: string; text: string; index: number },
   own: string,
+  party: readonly (readonly string[])[] | null = null,
 ): boolean {
   const before = text.slice(0, segment.index);
   const denier =
@@ -2688,7 +2694,11 @@ function replacesDeniedPayment(
   const same =
     denier.toLowerCase() === payer.toLowerCase() ||
     (/^(?:i|we)$/iu.test(denier) && /^(?:i|we)$/iu.test(payer));
-  if (!same || !/^(?:i|we|she|he|they)$/iu.test(payer)) return false;
+  /* A pronoun, or the held customer's own name again ("Bola didn't pay 40k. Bola paid 50k"; Codex on
+   * #449 at 2d806c4). Another party named twice ("Ada didn't pay 40k. Ada paid 50k" beside Bola's
+   * sale) keeps the whole segment, counted as before. */
+  if (!same || !(/^(?:i|we|she|he|they)$/iu.test(payer) || isParty([payer.toLowerCase()], party)))
+    return false;
   const next = text.slice(segment.index + segment.text.length);
   const verb = /^\p{L}+/u.exec(next)?.[0] ?? '';
   if (!PAYMENT_VERB.test(verb) || MERCHANT_RECEIVES.test(verb)) return false;
@@ -3380,7 +3390,8 @@ function withoutPartyNames(
 /* Settling a balance: a waiting payment's own verbs. */
 const SETTLES = /^(?:settled|settle|settles|settling|cleared|clear|clears|clearing)$/iu;
 /* A customer's buying verbs, a sale's own only with the held customer as subject. */
-const CUSTOMER_BUYS = /^(?:bought|buy|buys|purchased)$/iu;
+/* Every inflection the record scanner reads ("purchases", "buying"; Codex on #449 at 2d806c4). */
+const CUSTOMER_BUYS = /^(?:bought|buy|buys|buying|purchased|purchase|purchases|purchasing)$/iu;
 /** Whether the subject before a head is the held customer by name ("Bola bought 3 caps"). */
 function customerSubject(before: string, held: HeldRecord | null): boolean {
   const payer = payerSpan(before).words;
@@ -3780,9 +3791,10 @@ function replacedCustomerPays(text: string, record: HeldRecord): boolean {
 }
 
 /* Words that name a figure of the waiting record, how or when it was paid, or nothing at all, and a
- * customer's title or possessive ("Mr Bola 60k", "Bola's 60k"; review of #449 at ca67800). */
+ * customer's title or possessive ("Mr Bola 60k", "Bola's 60k"; review of #449 at ca67800). A field
+ * said to be unchanged names nothing either ("Price is still 50k"; Codex on #449 at 2d806c4). */
 const NOT_ANOTHER_ITEM =
-  /^(?:cash|transfer|bank|pos|card|opay|moniepoint|palmpay|kuda|discount|total|grand|subtotal|sum|figure|altogether|all|new|correct|actual|right|real|amount|price|cost|rate|unit|units|each|one|per|balance|remaining|outstanding|owing|owes|owe|left|paid|payment|deposit|it|its|was|is|the|a|an|now|today|yesterday|naira|quantity|qty|make|should|be|sorry|no|yes|ok|okay|so|and|then|for|at|of|by|via|in|with|only|just|instead|change|changed|to|not|she|he|they|i|we|her|his|my|our|na|abeg|pls|please|o|oh|thank|thanks|you|sir|ma|madam|boss|s|mr|mrs|miss|ms|dr|chief|alhaji|alhaja|mama|papa|baba|aunty|auntie|uncle|oga|iya)$/iu;
+  /^(?:cash|transfer|bank|pos|card|opay|moniepoint|palmpay|kuda|discount|total|grand|subtotal|sum|figure|altogether|all|new|correct|actual|right|real|amount|price|cost|rate|unit|units|each|one|per|balance|remaining|outstanding|owing|owes|owe|left|paid|payment|deposit|it|its|was|is|the|a|an|now|today|yesterday|naira|still|same|unchanged|remains|remain|stays|stay|quantity|qty|make|should|be|sorry|no|yes|ok|okay|so|and|then|for|at|of|by|via|in|with|only|just|instead|change|changed|to|not|she|he|they|i|we|her|his|my|our|na|abeg|pls|please|o|oh|thank|thanks|you|sir|ma|madam|boss|s|mr|mrs|miss|ms|dr|chief|alhaji|alhaja|mama|papa|baba|aunty|auntie|uncle|oga|iya)$/iu;
 /* One clause: an optional count, one to four words, an optional label mark, an amount, and at most
  * how it was paid. */
 const VERBLESS_RECORD =
