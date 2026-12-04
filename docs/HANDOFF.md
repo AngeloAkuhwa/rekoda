@@ -6,7 +6,12 @@
 > where it names a document, that document may since have been archived
 > (see `REKODA_REFERENCE_MANIFEST.md`).
 
-## OD-79 PR, 4 Dec 2026 Codex round at 1a8f588 (read first)
+## OD-79 PR, 4 Dec 2026 Codex round at 16a35b1 (read first)
+
+- **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. Exact-head CI was green on `16a35b1`. Codex at `16a35b1` posted three more fail-closed P2s: a thousands separator ("6,000 on fuel not 5,000"), a written amount after "not" ("not five thousand"), and a when or how after the merchant's own destination ("Bola paid 40k into my account yesterday", "to me by transfer"). Fixed in `e35626b` (RED `c48c104`). A bounded independent read-only review of `e35626b` (about 43,000 differential checks, no throws) found 0 BLOCKING / 0 IMPORTANT and 1 MINOR fail-open the round introduced: "six thousand and two thousand on fuel not 5k" was read as one figure. Fixed in `dc41970` (RED `cd21eb8`). It also found an older fail-open, present at `16a35b1`, now on the owner-held list: "No, 6k fuel, 2k diesel not 5k" beside a fuel expense drops the diesel spend. Tests: `gates-correction-round-f12d1c8.test.ts` (56). Core: 5,764 tests, typecheck and lint green locally; api `src/ai` 309 pass. CODE COMPLETE, PR OPEN, not merged, not deployed. The owner merges (OWN-99).
+- **Run summary (4 Dec 2026, scheduled):** four Codex rounds (`f12d1c8`, `5b42f43`, `1a8f588`, `16a35b1`) produced 9 fail-closed P2s, all fixed RED first. Each round finds new phrasings, so an owner stopping rule is still needed to end the loop.
+
+## OD-79 PR, 4 Dec 2026 Codex round at 1a8f588 (history)
 
 - **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. Exact-head CI was green on `1a8f588`. Codex at `1a8f588` posted one more fail-closed P2: a conversational closing after a single correction ("No, I spent 6k on fuel not 5k. Thanks") stopped it counting as one correction. Fixed in `528df4a` (RED `9e43fe9`, 8 more cases in `gates-correction-round-f12d1c8.test.ts`, 41 in all). The closing is read only in the message's last 64 characters, so no long text is rescanned. A differential check against `1a8f588` (10,584 inputs: foreign records before and after closings, three drafts) changed only the intended correction-plus-closing cases. Core: 5,749 tests, typecheck and lint green locally; api `src/ai` 309 pass. CODE COMPLETE, PR OPEN, not merged, not deployed. The owner merges (OWN-99). The owner's stopping rule for Codex phrasing rounds is still open: this run fixed six fail-closed P2s across three rounds.
 
