@@ -456,10 +456,10 @@ describe('OD-79, Codex at 7bdfd2d', () => {
     customer: { kind: 'mention', mention: 'Bola' },
     items: [{ name: 'plus size shirts', quantity: 3, unitPrice: 40_000 }],
   };
-  /* Deferred, failing closed (a question is asked, nothing is booked): a quantity written in words
-   * beside the held figures ("sold three caps") and an additive word inside a held name ("plus size
-   * shirts"). Reading either as the draft's own opened a verbless record after it (independent
-   * review of #449 at 2c6342c); both stay asked about until that path reads them. */
+  /* Once deferred (failing closed), now read on the owner's instruction of 4 Dec 2026: a quantity
+   * written in words beside the held figures ("sold three caps") reads at its value, and an
+   * additive word inside a held name ("plus size shirts") is fused into that name, so neither opens
+   * a verbless record after it (the review of 2c6342c, pinned below, still holds). */
   it.each([
     ['a quantity written in words', capsToBola, ['Bola'], 'No, sold three caps at 50k not 40k'],
     [
@@ -468,8 +468,8 @@ describe('OD-79, Codex at 7bdfd2d', () => {
       ['Bola'],
       'No, sold 3 plus size shirts at 50k not 40k',
     ],
-  ])('deferred: %s is still asked about', (_label, draft, names, text) => {
-    expect(correctionCarriesAnotherRecord(text, draft, names)).toBe(true);
+  ])('%s is one correction', (_label, draft, names, text) => {
+    expect(correctionCarriesAnotherRecord(text, draft, names)).toBe(false);
   });
   it.each([
     [

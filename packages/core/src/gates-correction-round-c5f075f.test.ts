@@ -88,13 +88,12 @@ describe('the sale’s own delivery fee after a correction (Codex on #449 at c5f
   });
 });
 
-describe('a denied payment followed by another sentence stays asked about (independent review of #449 at 71f7c7b)', () => {
-  /* Codex on #449 at c5f075f asked for "No, I didn't pay 5k. I paid 6k" to be one correction. The
-   * fix was reverted: the denial itself changes the draft, and reading it as no record let another
-   * party's or another kind's record after it through. Kept asked about (failing closed). */
+describe('another record after a denied payment stays asked about (independent review of #449 at 71f7c7b)', () => {
+  /* Codex on #449 at c5f075f asked for "No, I didn't pay 5k. I paid 6k" to be one correction; on the
+   * owner's instruction of 4 Dec 2026 it now is (gates-correction-round-open-threads-449.test.ts).
+   * Another party's or another kind's record after the denial is still counted. */
   const unpaidCapsToBola = capsToBola;
   it.each([
-    ['the corrected payment', transport, "No, I didn't pay 5k. I paid 6k"],
     ['an amount-first record', transport, "No, I didn't pay 5k. I paid 6k. 3k diesel"],
     ['a comma amount-first record', transport, "No, I didn't pay 5k. I paid 6k, 3k fuel"],
     ['another payer', transport, "No, I didn't pay 5k. Bola paid 3k"],

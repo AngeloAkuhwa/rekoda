@@ -242,3 +242,54 @@ describe('a customer assigned to an anonymous sale (Codex on #449 at aafb685)', 
     ).toBe(true);
   });
 });
+
+describe('the fixes above cannot fail open (owner instruction of 4 Dec 2026)', () => {
+  it.each([
+    [
+      'another customer buying after an assignment',
+      anonPaidCaps,
+      [],
+      'No, customer is Ada. Bola bought 2 hats at 10k',
+    ],
+    [
+      'another party paying via opay',
+      paidCapsToBola,
+      ['Bola'],
+      'No, sold 3 caps at 50k not 40k. Ada paid 40k via opay',
+    ],
+    [
+      'another numbered customer paying',
+      capsToShop3,
+      ['Shop 3'],
+      'No, sold 3 caps at 50k not 40k to Shop 3. Shop 4 paid 40k cash',
+    ],
+    ['a payee after a denied payment', transport, [], "No, I didn't pay 5k. I paid 6k to Musa"],
+    [
+      'a purpose after a denied payment',
+      transport,
+      [],
+      "No, I didn't pay 5k. I paid 6k for diesel",
+    ],
+    [
+      'another party after a denied payment',
+      capsToBola,
+      ['Bola'],
+      "No, she didn't pay 40k. Ada paid 50k",
+    ],
+    [
+      'a charge to someone after the noun',
+      transport,
+      [],
+      'No, the charge was 6k not 5k. Charged Ada 3k',
+    ],
+    ['another purpose in cash', fuel, [], 'No, I paid 6k not 5k for diesel in cash'],
+    [
+      'other goods joined after a held "plus" name',
+      plusSizeShirts,
+      [],
+      'No, sold 3 plus size shirts at 50k not 40k plus 2 caps at 10k',
+    ],
+  ])('%s is another record', (_label, held, names, text) => {
+    expect(correctionCarriesAnotherRecord(text, held, names)).toBe(true);
+  });
+});
