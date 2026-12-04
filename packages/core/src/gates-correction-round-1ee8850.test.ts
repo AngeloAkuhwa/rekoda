@@ -45,6 +45,9 @@ describe('a subordinate purpose verb inside the correction head (Codex on #449 a
     'No, I spent 6k buying fuel not 5k. Paid 2k for diesel as well',
     'No, I spent 6k buying fuel not 5k and bought diesel 2k',
     'No, I spent 6k on fuel and 2k buying diesel not 5k',
+    'No, I spent 6k buying diesel not 5k',
+    'No, I paid 6k to buy diesel not 5k',
+    'No, I paid 6k to Musa to buy fuel not 5k',
   ])('another record is still another record: %s', (text) => {
     expect(correctionCarriesAnotherRecord(text, fuelExpense, [])).toBe(true);
   });

@@ -1465,8 +1465,17 @@ const CORRECTION_CLOSING = new RegExp(
   String.raw`(?:[\s,.;!:&-]+(?:thanks|thank\s+(?:you|u)|thx|please|pls|abeg|o|oh|sir|ma))+[\s,.;!:&-]*$`,
   'iu',
 );
+/* A word that only qualifies the payment's figure ("paid exactly 6k", "paid the full 6k"; Codex on #449
+ * at 1ee8850), as `opensNextCorrection` already reads one in a correction's own head. */
+const AMOUNT_QUALIFIER = String.raw`(?:just|only|exactly|(?:a\s+)?total\s+of|the\s+(?:full|sum\s+of)|a\s+full)`;
+/* The text ends with a spend or payment and its figure, perhaps "to" ("I spent 6k ", "paid exactly 6k
+ * to "): a buying verb next is that spend's purpose (see `recordSegments`). */
+const SPEND_FIGURE_BEFORE = new RegExp(
+  String.raw`(?<![\p{L}\p{N}])(?:spent|spend|spends|spending|paid|pay|pays|paying)(?:[^\S\n]+(?:her|him|them|me|us|you))?(?:[^\S\n]+${AMOUNT_QUALIFIER})?[^\S\n]+(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?[^\S\n]+(?:to[^\S\n]+)?$`,
+  'iu',
+);
 const PAYMENT_ONLY = new RegExp(
-  String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?(?:\s+(?:cash|transfer|pos|already|in\s+full|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|(?:in|by|via|through|with)\s+${PAYMENT_CHANNEL}|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|orders?|sale))))*(?:[\s,;-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?)?${PAYMENT_CLOSING}[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
+  String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?(?:\s+${AMOUNT_QUALIFIER})?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?(?:\s+(?:cash|transfer|pos|already|in\s+full|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|(?:in|by|via|through|with)\s+${PAYMENT_CHANNEL}|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|orders?|sale))))*(?:[\s,;-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?)?${PAYMENT_CLOSING}[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
   'iu',
 );
 /* The merchant's own destination at the end of a payment, with what may close it, perhaps after when
@@ -1512,7 +1521,7 @@ function markerSpan(before: string): string {
 /** Whether a payment segment is the record already stated, paid ("sold 3 wigs for 90k, she paid
  * 50k"), given the text just before its verb. */
 function paysForStatedRecord(
-  before: string,
+  rawBefore: string,
   segment: { verb: string; text: string },
   /* The payment verbs the waiting record's own payment may use, when a draft is known: money coming
    * in beside a purchase or an expense ("received 50k", "she paid me 6k") is another record
@@ -1524,8 +1533,11 @@ function paysForStatedRecord(
   /* The whole message, where a sale restated to another customer may stand after the payment as well
    * as before it ("Sorry, Bola paid 40k cash. Sold 3 caps at 50k to Ada"; Codex on #449 at
    * ea4f159). */
-  message: string = before,
+  message: string = rawBefore,
 ): boolean {
+  /* A contracted payer ("I've paid 6k") is read as `headSubject` reads one (Codex on #449 at
+   * 1ee8850). */
+  const before = expandContractedAuxiliary(rawBefore);
   /* Each run of space read as one, so `PAYMENT_ONLY`'s spaces are scanned once (Codex on #449 at
    * db2bc8a). */
   /* Settling a figure is paying it ("Bola settled 40k"; Codex on #449 at 8fde975), in whichever
@@ -1993,6 +2005,13 @@ function recordSegments(
           text.slice(0, m.index),
         ) &&
         /^paid(?:\s+(?:in\s+full|fully|yet))?\s*(?:[,.;!]|$)/iu.test(text.slice(m.index))
+      ) &&
+      /* A buying verb right after the figure a spend or payment states is that spend's purpose ("I
+       * spent 6k buying fuel", "I paid 6k to buy fuel"; Codex on #449 at 1ee8850), never a record of
+       * its own; the purpose stays in the spend's text and is read there. */
+      !(
+        /^(?:buy|buying|purchase|purchasing)$/iu.test(m[0]) &&
+        SPEND_FIGURE_BEFORE.test(text.slice(0, m.index))
       ) &&
       /* "Delivery charge" names the sale's own fee, the noun, never a charge of its own (Codex on
        * #449 at 995b13d). */
@@ -3282,9 +3301,10 @@ function opensNextCorrection(
 }
 
 /* After a corrected head's figure: its item words if any, then a purpose ("on fuel", "for the
- * fuel") or the customer the sale was made to ("to Bola"). */
+ * fuel", "buying fuel", "to buy fuel"; Codex on #449 at 1ee8850) or the customer the sale was made to
+ * ("to Bola"). */
 const HEAD_QUALIFIER =
-  /^(?:(\p{L}+(?:\s+\p{L}+)*?)\s+)?(?:(?:for|on)\s+(?:(?:the|my|our)\s+)?(\p{L}+(?:\s+\p{L}+)*)|to\s+(\p{L}+(?:\s+\p{L}+)*))$/iu;
+  /^(?:(\p{L}+(?:\s+\p{L}+)*?)\s+)?(?:(?:for|on|buy|purchase|buying|purchasing)\s+(?:(?:the|my|our)\s+)?(\p{L}+(?:\s+\p{L}+)*)|to\s+(\p{L}+(?:\s+\p{L}+)*))$/iu;
 /** Whether the words after a corrected head's figure are the draft's own item words followed by the
  * draft's own purpose ("No, I spent 6k on fuel not 5k" beside a fuel expense) or, for a sale stated
  * with its own verb, the draft's own customer ("No, sold 4 caps to Bola not 3" beside Bola's sale;
@@ -3293,7 +3313,8 @@ const HEAD_QUALIFIER =
 function ownQualifiedItem(item: string, verb: string, held: HeldRecord): boolean {
   /* Only when nothing follows the correction: "…to Bola not 3 and Ada 2 hats" is asked about. */
   if (!held.soleCorrection) return false;
-  const m = HEAD_QUALIFIER.exec(item);
+  /* "To buy fuel" is the purpose "buy fuel", never a customer "to …". */
+  const m = HEAD_QUALIFIER.exec(item.replace(/(^|\s)to\s+(buy|purchase)(?=\s)/iu, '$1$2'));
   if (!m) return false;
   if (m[1] !== undefined && !itemWordsHeld(m[1], held.words)) return false;
   if (m[2] !== undefined) return itemWordsHeld(m[2], held.words);
@@ -3398,14 +3419,18 @@ function customerSubject(before: string, held: HeldRecord | null): boolean {
   return payer.length > 0 && isParty(payer, held?.party);
 }
 
-function headSubject(rawBefore: string, held: HeldRecord | null, verb: string): boolean {
-  /* A contracted auxiliary is read as the words it stands for ("I've paid" as "I have paid"; Codex
-   * on #449 at df1301c). */
-  const before = rawBefore.replace(
+/** A contracted auxiliary read as the words it stands for ("I've paid" as "I have paid"; Codex on
+ * #449 at df1301c, and before a payment's payer at 1ee8850). */
+function expandContractedAuxiliary(text: string): string {
+  return text.replace(
     /(?<![\p{L}\p{N}])(i|we|you|they)['’](ve|d)(?![\p{L}\p{N}])/giu,
     (_m, subject: string, aux: string) =>
       `${subject} ${aux.toLowerCase() === 've' ? 'have' : 'had'}`,
   );
+}
+
+function headSubject(rawBefore: string, held: HeldRecord | null, verb: string): boolean {
+  const before = expandContractedAuxiliary(rawBefore);
   const words = before.trim().split(/\s+/u);
   /* "Then" is no subject: the one before it is ("Ada then bought"; CodeRabbit on #449 at 77c1e6d). */
   while (words.length > 1 && SUBJECT_FILLER.test(words.at(-1) ?? '')) words.pop();
