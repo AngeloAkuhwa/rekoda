@@ -3521,6 +3521,10 @@ const PAYMENT_METHOD_SUFFIX =
  * rent"; independent review of #449 at 2672e71). */
 const PAYMENT_METHOD_PREFIX =
   /^[^\S\n]*(?:(?:i[^\S\n]+am|i'm|i’m|we[^\S\n]+are|we're|we’re)[^\S\n]+)?(?:using|taking)[^\S\n,]+(?:bank[^\S\n]+transfer|cash|transfer|bank|pos|card)[^\S\n]*,?/iu;
+/* A channel used to make a payment, before its payment verb ("is using transfer to pay", "used
+ * cash to send"); the verb is kept. */
+const PAYMENT_CHANNEL_TO =
+  /(?<![\p{L}\p{N}])(?:(?:is|was|are|were|am|be)[^\S\n]+)?(?:using|used|use|uses|taking|took|take|takes)[^\S\n]+(?:bank[^\S\n]+transfer|cash|transfer|bank|pos|card)[^\S\n]+to[^\S\n]+(pay|send|transfer)(?![\p{L}\p{N}])/giu;
 /* A delivery fee's own name, with nothing else ("delivery", "delivery fee", "shipping charge"). */
 const DELIVERY_FIELD =
   /^(?:the\s+)?(?:delivery|shipping)(?:\s+(?:fee|fees|charge|charges|cost))?$/iu;
@@ -3707,6 +3711,10 @@ export function correctionCarriesAnotherRecord(
   /* Read every run of space as one before any reader below, the customer-name readers included: a
    * long run of spaces made them quadratic (CI on #449 at 44d3808). */
   text = text.replace(/\s+/gu, (space) => (space.includes('\n') ? '\n' : ' '));
+  /* A channel used "to pay" is how that payment was made, so its payer stands before the channel
+   * ("Ada is using transfer to pay 40k" is read as "Ada pay 40k"; bounded review of #449 at
+   * e354c3a: "to" ended the payer, so another party's payment was not counted). */
+  text = text.replace(PAYMENT_CHANNEL_TO, '$1');
   const named = stored
     ? heldNamesWithVerbsFused(text, withCorrectedCustomer(text, heldRecord(stored, customerNames)))
     : null;
