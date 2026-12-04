@@ -267,7 +267,7 @@ describe('OWN-77: with the tools on', () => {
         plan: 'chat',
         cycleStartedAt: new Date(failedAt.getTime() - 30 * DAY),
         renewsAt: failedAt,
-        anchorDay: failedAt.getUTCDate(),
+        anchorDay: new Date(failedAt.getTime() + 3_600_000).getUTCDate(),
       });
       await startGraceForTest(tx, businessId, failedAt);
     });

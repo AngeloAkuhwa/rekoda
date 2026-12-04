@@ -39,7 +39,7 @@ async function onPaidCycle(end: Date): Promise<string> {
       plan: 'chat',
       cycleStartedAt: new Date(end.getTime() - 30 * DAY),
       renewsAt: end,
-      anchorDay: end.getUTCDate(),
+      anchorDay: new Date(end.getTime() + 3_600_000).getUTCDate(),
     }),
   );
   return businessId;

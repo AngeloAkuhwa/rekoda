@@ -146,7 +146,7 @@ describe('upgrading before, at and after the trial ends', () => {
     plan: 'chat',
     cycleStartedAt: from,
     renewsAt: new Date(from.getTime() + 30 * DAY),
-    anchorDay: from.getUTCDate(),
+    anchorDay: new Date(from.getTime() + 3_600_000).getUTCDate(),
   });
 
   for (const [label, offsetFromEnd] of [

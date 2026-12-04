@@ -771,7 +771,9 @@ export function draftFigures(command: Record<string, unknown>): DraftFigures {
  * "no, 60k not 50k", "Not paid 5k, it was 4k"), with at most one word after it. */
 /* A figure never ends on a comma: "3, amount 60" is the figure 3, then another clause. */
 /* A figure keeps its thousands or millions suffix ("5k", "1.5m"; CodeRabbit on #437 at d80426e). */
-const FIGURE_TEXT = String.raw`(?:₦|ngn|n)?\s*\d(?:[\d,]*\d)?(?:\.\d+)?(?:\s*[km](?![\p{L}\p{N}]))?`;
+/* Space comes only after a currency mark, so a long run of spaces is never rescanned from each
+ * position (Codex on #449 at 3444bd9); every reader trims the figure. */
+const FIGURE_TEXT = String.raw`(?:(?:₦|ngn|n)\s*)?\d(?:[\d,]*\d)?(?:\.\d+)?(?:\s*[km](?![\p{L}\p{N}]))?`;
 /* A figure a correction says was wrong: after "not", "instead of" or "rather than", past a word or
  * two that only points at it ("not the 5k", "not paid 5k", "it was 60k not that 50k"), with at most
  * one word after it. */
@@ -1409,6 +1411,3051 @@ export function correctionHoldsOtherFigures(
     if (!isHeld) return true;
   }
   return false;
+}
+
+/* A verb that states a record of its own: a sale, a payment, a purchase, an expense or an order. */
+const RECORD_VERBS = String.raw`(?:sold|sell|sells|selling|paid|pay|pays|bought|buy|buys|purchased|purchase|spent|spend|spends|ordered|order|orders|received|receive|receives|collected|collect|collects|charged|charge|invoiced|invoice|transferred|transfer|transfers|sent|send|sends|took|take|takes|taking(?![^\S\n,]+(?:cash|transfer|bank|pos|card))|gave|give|gives|got|get|gets|used|use|uses|using(?![^\S\n,]+(?:cash|transfer|bank|pos|card))|refunded|refund|refunds|lent|lend|lends|borrowed|borrow|borrows|returned|return|returns|added|add|adds|removed|remove|removes|spending|paying|buying|receiving|collecting|settled|settles|settle|settling|cleared|clears|clear|clearing|supplied|supply|supplying|restocked|restock|restocks|transferring|sending|refunding|giving|lending|borrowing|charges|charging|invoices|invoicing|purchases|purchasing|ordering|returning|adding|removing|restocking)`;
+const RECORD_VERB_AT = new RegExp(
+  String.raw`(?<![\p{L}\p{N}])${RECORD_VERBS}(?![\p{L}\p{N}])`,
+  'giu',
+);
+/* The first record verb in a text. */
+const RECORD_VERB_FIRST = new RegExp(RECORD_VERB_AT.source, 'iu');
+/* The verbs that say money moved for a record already stated ("sold 3 wigs for 90k, she paid 50k"). */
+const PAYMENT_VERB =
+  /^(?:paid|pay|pays|paying|transferred|transfer|transfers|transferring|sent|send|sends|sending|received|receive|receives|receiving|collected|collect|collects|collecting)$/iu;
+/* Words that may stand before a bare count or amount ("at 50", "for 90", "not 3"). */
+const FIGURE_LEAD =
+  /^(?:at|for|of|is|was|were|be|not|paid|price|amount|total|each|x|now|only|just|about|around|plus|and|then|no|sorry|it|ngn|n|naira)$/iu;
+/** Whether the last word before a payment verb is a figure ("for 90k, paid 50k"), not a payer whose
+ * name holds a digit ("Shop 3 paid", "Ada3 paid"; Codex on #449 at db2bc8a). A bare number is a
+ * figure only after a word that takes one, or with nothing before it. */
+function figureBeforeVerb(words: readonly string[]): boolean {
+  const token = (words.at(-1) ?? '').replace(/[^\p{L}\p{N}.,]/gu, '').replace(/[.,]+$/u, '');
+  if (!/^(?:₦|NGN|N)?\d[\d,.]*(?:k|m|naira)?$/iu.test(token)) return false;
+  if (!/^\d[\d,.]*$/u.test(token)) return true;
+  const prev = words.at(-2);
+  if (prev === undefined || /[^\p{L}\p{N}]$/u.test(prev)) return true;
+  return FIGURE_LEAD.test(prev.replace(/[^\p{L}]/gu, ''));
+}
+
+/* Who may pay for the record already stated: nobody named, a pronoun, or a figure or method word
+ * right before the verb ("for 90k, paid 50k", "she paid 50k"). A name ("to Ada, Bola paid 90k") is
+ * another party, so another record. */
+const SAME_PAYER =
+  /^(?:|she|he|they|i|we|you|customer|and|then|so|ok|okay|cash|transfer|pos|already)$/iu;
+/* A payment for the record already stated has nothing of its own: the verb, perhaps whom it was paid
+ * to as a pronoun, one figure, at most how ("she paid 50k", "received 50k cash", "paid her 50k by
+ * transfer", "paid 90k for them") and at most the balance it leaves ("she paid 50k cash, balance
+ * 100k"; Codex on #449 at a4fe7a4), and when, a weekday included ("paid 6k on Monday"; Codex on #449
+ * at c5f075f). A purpose, a party or anything else after it ("paid 6k for diesel",
+ * "paid 6k on diesel", "paid the mechanic 6k", "paid 6k as well") is a record of its own. */
+/* When a payment was made ("yesterday evening", "last month"; Codex on #449 at aafb685). */
+const PAYMENT_WHEN = String.raw`(?:now|just\s+now|(?:today|yesterday|tonight)(?:\s+(?:morning|afternoon|evening|night))?|this\s+(?:morning|afternoon|evening|week|month)|last\s+(?:night|week|month))`;
+/* How it was made, a named wallet or bank app included ("via opay"; Codex on #449 at aafb685). */
+/* A channel a payment was made through, a named Nigerian bank included ("via GTBank", "through
+ * Zenith Bank"; Codex on #449 at 5713a56). Read only after "in", "by", "via", "through" or "with". */
+const NAMED_BANK = String.raw`(?:gt\s*bank|gtb|zenith|access|uba|first\s*bank|fcmb|fidelity|sterling|wema|union\s+bank|stanbic(?:\s+ibtc)?|ecobank|polaris|keystone|providus|alat)(?:\s+bank)?`;
+const PAYMENT_CHANNEL = String.raw`(?:cash|transfer|bank\s+transfer|pos|bank|card|opay|palmpay|moniepoint|kuda|paystack|ussd|${NAMED_BANK})`;
+/* A conversational closing that states nothing ("Bola paid 40k. Thanks", "paid 40k abeg"; Codex on
+ * #449 at f12d1c8). */
+const PAYMENT_CLOSING = String.raw`(?:[\s,.;!:&-]+(?:thanks|thank\s+(?:you|u)|thx|please|pls|abeg|o|oh|sir|ma))*`;
+/* The same closings at the very end of a message (see `correctionCarriesAnotherRecord`). */
+const CORRECTION_CLOSING = new RegExp(
+  String.raw`(?:[\s,.;!:&-]+(?:thanks|thank\s+(?:you|u)|thx|please|pls|abeg|o|oh|sir|ma))+[\s,.;!:&-]*$`,
+  'iu',
+);
+/* A word that only qualifies the payment's figure ("paid exactly 6k", "paid the full 6k"; Codex on #449
+ * at 1ee8850), as `opensNextCorrection` already reads one in a correction's own head. */
+const AMOUNT_QUALIFIER = String.raw`(?:just|only|exactly|(?:a\s+)?total\s+of|the\s+(?:full|sum\s+of)|a\s+full)`;
+/* The text ends with a spend or payment and its figure, perhaps "to" ("I spent 6k ", "paid exactly 6k
+ * to "): a buying verb next is that spend's purpose (see `recordSegments`). */
+const SPEND_FIGURE_BEFORE = new RegExp(
+  String.raw`(?<![\p{L}\p{N}])(?:spent|spend|spends|spending|paid|pay|pays|paying)(?:[^\S\n]+(?:her|him|them|me|us|you))?(?:[^\S\n]+${AMOUNT_QUALIFIER})?[^\S\n]+(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?[^\S\n]+(?:to[^\S\n]+)?$`,
+  'iu',
+);
+/* The same qualifiers at the end of a corrected head's lead ("paid the full 6k not 5k"; Codex on #449
+ * at 970df5a). */
+const HEAD_AMOUNT_QUALIFIER = new RegExp(String.raw`(?:^|\s+)${AMOUNT_QUALIFIER}$`, 'iu');
+const PAYMENT_ONLY = new RegExp(
+  String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?(?:\s+${AMOUNT_QUALIFIER})?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?(?:\s+(?:cash|transfer|pos|already|in\s+full|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|(?:in|by|via|through|with)\s+${PAYMENT_CHANNEL}|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|orders?|sale))))*(?:[\s,;-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?)?${PAYMENT_CLOSING}[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
+  'iu',
+);
+/* The merchant's own destination at the end of a payment, with what may close it, perhaps after when
+ * or how it was paid ("into my account yesterday", "to me by transfer"; Codex on #449 at 16a35b1). */
+const OWN_DESTINATION = new RegExp(
+  String.raw`\s(?:to|into)\s(?:me|us|(?:my|our)\s(?:own\s)?(?:account|bank|acct|shop|business|store|pos|wallet)(?:\s(?:account|bank|acct|wallet))?)(?=(?:\s+(?:cash|transfer|pos|already|in\s+full|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|(?:in|by|via|through|with)\s+${PAYMENT_CHANNEL}))*${PAYMENT_CLOSING}[\s,.;!:&-]*$)`,
+  'iu',
+);
+/* How a payment was made, after its figure ("in cash", "by transfer", "via GTBank"): no purpose or
+ * party. The channels are `PAYMENT_CHANNEL`'s, wherever the channel stands (Codex on #449 at
+ * df1301c). */
+const PAYMENT_METHOD_TAIL = new RegExp(
+  String.raw`^(?:in|by|via|through|with)\s+${PAYMENT_CHANNEL}$`,
+  'iu',
+);
+/* The text ends with a balance figure ("balance 40k, "). */
+const BALANCE_BEFORE =
+  /(?<![\p{L}\p{N}])(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?[\s,.;:&-]*(?:(?:and|then)[\s,]*)?$/iu;
+/* The held customer as a receipt's source, the name stopping at when or how it was paid, a weekday
+ * included ("from Bola on Tuesday"; Codex on #449 at 5650fa7). A name's own hyphen or apostrophe is
+ * part of it ("from Ada-Marie", "from O'Neil"; Codex on #449 at 2269231 and 82c71f9). */
+const PAYMENT_SOURCE = new RegExp(
+  String.raw`\sfrom\s(\p{L}+(?:[-'’]\p{L}+)*(?:\s(?!(?:today|yesterday|tonight|this|last|on|cash|transfer|pos|in|by|via|through|with|already)(?![\p{L}\p{N}]))[\p{L}\p{N}]+(?:[-'’][\p{L}\p{N}]+)*){0,2})((?:\s(?:${PAYMENT_WHEN}|(?:on|last|this)\s(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|cash|transfer|pos|already|(?:in|by|via|through|with)\s${PAYMENT_CHANNEL}))*[\s,.;!:&-]*)$`,
+  'iu',
+);
+/* With the gerund ("I finished receiving the balance from Ada"; Codex on #449 at dbbe2ad). */
+const MERCHANT_RECEIVES =
+  /^(?:received|receive|receives|receiving|collected|collect|collects|collecting)$/iu;
+/* Words between a payer and the payment verb ("she has paid", "he had already paid"). */
+const PAYMENT_AUXILIARY = /^(?:has|have|had|already|just|did)$/iu;
+
+/** The text before a payment verb that may mark it separate: its own sentence, and any sentences
+ * with no figure just before it ("No, 6k not 5k. Separately. I paid 6k cash"; independent review of
+ * #449 at 5f51a5f). A sentence with a figure belongs to the record it states. */
+function markerSpan(before: string): string {
+  const sentences = before.split(RECORD_SENTENCE_BREAK);
+  const span = [sentences.pop() ?? ''];
+  while (sentences.length > 0 && !/\d/u.test(sentences.at(-1) ?? ''))
+    span.unshift(sentences.pop() ?? '');
+  return span.join(' ');
+}
+
+/** Whether a payment segment is the record already stated, paid ("sold 3 wigs for 90k, she paid
+ * 50k"), given the text just before its verb. */
+function paysForStatedRecord(
+  rawBefore: string,
+  segment: { verb: string; text: string },
+  /* The payment verbs the waiting record's own payment may use, when a draft is known: money coming
+   * in beside a purchase or an expense ("received 50k", "she paid me 6k") is another record
+   * (independent review of #449 at a430bed). */
+  ownPayment: RegExp | null = null,
+  /* The waiting draft's customer, who may be named as the payer ("Bola paid 40k"; Codex on #449 at
+   * 3cbdce6). */
+  party: readonly (readonly string[])[] | null = null,
+  /* The whole message, where a sale restated to another customer may stand after the payment as well
+   * as before it ("Sorry, Bola paid 40k cash. Sold 3 caps at 50k to Ada"; Codex on #449 at
+   * ea4f159). */
+  message: string = rawBefore,
+): boolean {
+  /* A contracted payer ("I've paid 6k") is read as `headSubject` reads one (Codex on #449 at
+   * 1ee8850). */
+  const before = expandContractedAuxiliary(rawBefore);
+  /* Each run of space read as one, so `PAYMENT_ONLY`'s spaces are scanned once (Codex on #449 at
+   * db2bc8a). */
+  /* Settling a figure is paying it ("Bola settled 40k"; Codex on #449 at 8fde975), in whichever
+   * direction the record's own payment goes. */
+  const settles = SETTLES.test(segment.verb);
+  let paymentText = segment.text.trim().replace(/\s+/gu, ' ');
+  /* The merchant's receipt may name the held customer as its source ("I received 40k from Bola";
+   * Codex on #449 at 3c6a6a6); anyone else's stays another record. */
+  if (MERCHANT_RECEIVES.test(segment.verb)) {
+    /* The source's name stops at when or how it was paid ("from Bola yesterday", "from Bola by
+     * transfer"; Codex on #449 at 44d3808), which stay for \`PAYMENT_ONLY\` to read. */
+    const source = PAYMENT_SOURCE.exec(paymentText);
+    /* Read as `heldRecord` reads the draft's customer, so "Ada-Marie" and "O’Neil" compare as
+     * the held names do (Codex on #449 at 2269231). */
+    const words = source ? (source[1]!.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? []) : [];
+    if (source && isParty(words, party) && !restatedElsewhere(message, words))
+      paymentText = paymentText.slice(0, source.index) + source[2]!;
+  }
+  /* The merchant's own destination ("paid 40k to me", "into my account") belongs to the record's
+   * payment only when that payment comes in to the merchant (a sale's, an order's; Codex on #449 at
+   * b5ee0fd). Beside an expense or a purchase, money into the merchant's account is a movement of its
+   * own and stays another record (independent review of #449 at ec2bc6a). */
+  if (ownPayment !== null && ownPayment !== MONEY_OUT && ownPayment !== NO_PAYMENT)
+    paymentText = paymentText.replace(OWN_DESTINATION, '');
+  if (!(PAYMENT_VERB.test(segment.verb) || settles) || !PAYMENT_ONLY.test(paymentText))
+    return false;
+  if (ownPayment && (settles ? ownPayment === NO_PAYMENT : !ownPayment.test(segment.verb)))
+    return false;
+  if (payeeElsewhere(segment.text, ownPayment)) return false;
+  /* A payment its own sentence calls separate or additional ("Separately, I paid 6k cash") is never
+   * the record's own (Codex on #449 at 86ebafa). */
+  if (ADDS_ANOTHER_RECORD.test(markerSpan(before))) return false;
+  if (ownPayment === MONEY_OUT && /^\p{L}+\s+(?:me|us)(?![\p{L}\p{N}])/iu.test(segment.text.trim()))
+    return false;
+  /* A payment after the balance an earlier payment left is a payment of its own ("paid 50k, balance
+   * 40k, paid 40k"; independent review of #449 at d1734bc). */
+  if (BALANCE_BEFORE.test(before)) return false;
+  /* An auxiliary or "already" before the verb is not the payer ("she has paid 50k"; Codex on #449
+   * at 6724386). */
+  const words = before.trim().split(/\s+/u);
+  while (words.length > 1 && SUBJECT_FILLER.test(words.at(-1) ?? '')) words.pop();
+  /* A payer labelled with a dash ("Ada — paid 40k cash") is checked like one labelled with a colon
+   * (Codex on #449 at d8295da). */
+  if (words.length > 1 && /^[-\u2013\u2014]+$/u.test(words.at(-1) ?? '')) {
+    words.pop();
+    if (figureBeforeVerb(words)) return true;
+    if (MERCHANT_RECEIVES.test(segment.verb))
+      return /^(?:i|we)$/iu.test((words.at(-1) ?? '').replace(/[^\p{L}]/gu, ''));
+    return (
+      isParty(payerSpan(before).words, party) &&
+      !restatedElsewhere(message, payerSpan(before).words)
+    );
+  }
+  const token = (words.at(-1) ?? '').replace(/[^\p{L}\p{N}]/gu, '');
+  /* A numbered payer ("Customer 10 paid 40k") is that payer, never a figure that ends the record
+   * (CodeRabbit on #449 at 25009bf)… */
+  if (
+    /^\d+$/u.test(token) &&
+    /^(?:customer|client|buyer)$/iu.test((words.at(-2) ?? '').replace(/[^\p{L}]/gu, ''))
+  )
+    /* …and a payer of their own, never the held customer ("Customer 3 paid 40k" beside Bola's
+     * sale; Codex on #449 at 3444bd9). */
+    return false;
+  /* The merchant receives or collects: with no subject of its own ("to Bola, received 50k") or as
+   * "I" or "we". Anyone else receiving ("to Bola, Ada received 50k") is another record (Codex on #449
+   * at 9100718). */
+  if (MERCHANT_RECEIVES.test(segment.verb)) {
+    const last = words.at(-1) ?? '';
+    /* A receiver given as a label ("Ada: received 40k") is someone else unless it is "I" or "we"
+     * (Codex on #449 at e6eb961). */
+    if (token !== '' && /:$/u.test(last)) return /^(?:i|we)$/iu.test(token);
+    /* So is one labelled with a comma ("Ada, received 40k cash"; Codex on #449 at ba23d11), unless
+     * it is "I" or "we" ("I, received 40k cash"; Codex on #449 at 15e569d). */
+    const labelled = payerSpan(before);
+    if (labelled.comma)
+      return labelled.words.length === 1 && /^(?:i|we)$/iu.test(labelled.words[0]!);
+    /* And a third person labelled with a comma, which `payerSpan` sets aside as a filler ("She,
+     * received 40k cash"; Codex on #449 at bca8aaa). */
+    if (pronounCommaLabel(before)) return false;
+    return (
+      token === '' ||
+      /[^\p{L}\p{N}]$/u.test(last) ||
+      figureBeforeVerb(words) ||
+      /^(?:i|we|and|then|so|ok|okay)$/iu.test(token)
+    );
+  }
+  /* Money the merchant pays out ("I paid her 40k", "we sent 40k") is never the payment a sale or an
+   * order receives (Codex on #449 at aeea6c2). */
+  if (ownPayment && ownPayment !== MONEY_OUT && /^(?:i|we)$/iu.test(token)) return false;
+  /* Beside a record that pays money out, only the merchant pays: the customer, "she", "he" or "they"
+   * paying is money coming in, another record ("No, 6k not 5k. Customer paid 6k"; independent
+   * review of #449 at 5f51a5f). */
+  if (ownPayment === MONEY_OUT && /^(?:she|he|they|customer|you)$/iu.test(token)) return false;
+  /* "A different customer" is not the held one (Codex on #449 at 7440a8c). */
+  if (otherCustomer(words)) return false;
+  if (figureBeforeVerb(words) || SAME_PAYER.test(token)) return true;
+  /* The held customer, or the record's own party named again as the payer ("sold 3 caps to Bola,
+   * Bola paid 50k"; Codex on #449 at e307508), each by the whole name ("to Bola Ige, Ada Ige paid"
+   * is another payer; Codex on #449 at feaae82). */
+  const payer = payerSpan(before).words;
+  if (payer.length === 0) return true;
+  /* A sale this text restates to another customer is not the held customer's: their payment beside
+   * it is a record of its own ("Sorry, sold 3 caps at 50k to Ada. Bola paid 40k cash" beside Bola's
+   * sale; Codex on #449 at 4ed1a27). */
+  if (restatedElsewhere(message, payer)) return false;
+  if (isParty(payer, party)) return true;
+  const named = new RegExp(
+    String.raw`(?<![\p{L}\p{N}])to\s+${payer.map((w) => w.replace(/[^\p{L}\p{N}_]/gu, '')).join(String.raw`\s+`)}(?![\p{L}\p{N}])`,
+    'iu',
+  );
+  return named.test(before.slice(0, payerSpan(before).index));
+}
+/* A word that makes a generic payer someone other than the held customer ("a different customer"). */
+const OTHER_QUALIFIER =
+  /^(?:different|other|another|new|second|separate|third|next|walk-?in|some)$/iu;
+/** Whether the payer is a generic customer qualified as someone else ("A different customer paid
+ * 40k", "the other buyer paid the rest"; Codex on #449 at 7440a8c). */
+function otherCustomer(words: readonly string[]): boolean {
+  const token = (words.at(-1) ?? '').replace(/[^\p{L}]/gu, '');
+  if (
+    !/^(?:customers?|clients?|buyers?|payers?|persons?|people|guys?|man|woman|lady)$/iu.test(token)
+  )
+    return false;
+  /* Within the payer's own clause: at most three words back, none ending a clause. */
+  for (let i = words.length - 2; i >= Math.max(0, words.length - 4); i -= 1) {
+    const word = words[i]!;
+    if (/[.,;:!?]$/u.test(word)) return false;
+    if (OTHER_QUALIFIER.test(word.replace(/[^\p{L}-]/gu, ''))) return true;
+  }
+  return false;
+}
+
+/** Whether a payment beside a record that receives money is paid to someone else ("Bola paid him
+ * 40k"; CodeRabbit on #449 at 77c1e6d): only "me", "us" or no payee is the merchant. */
+function payeeElsewhere(segment: string, ownPayment: RegExp | null): boolean {
+  return (
+    ownPayment === PAYMENT_VERB &&
+    /* "Her" before a share is the payer's own ("She paid her balance"; Codex on #449 at 6b1e605),
+     * qualified as `RELATIVE_AMOUNT` allows ("her full balance"; Codex on #449 at 69253bc). */
+    /^\p{L}+\s+(?:him|her|them)(?![\p{L}\p{N}])(?!\s+(?:(?:remaining|outstanding|full|entire|whole|total|complete)\s+)?(?:rest|balance|remainder|remaining|outstanding|difference|debt)(?![\p{L}\p{N}]))/iu.test(
+      segment.trim(),
+    )
+  );
+}
+
+/* Words that may stand between a payer and the verb without being the payer ("Ada then paid"), the
+ * adverbs of a full payment among them ("Ada has fully paid"; Codex on #449 at 6e33f44). */
+/* A completed receipt's auxiliary is no subject either ("I finished receiving 40k"; Codex on #449 at
+ * 85c85ca). */
+const SUBJECT_FILLER =
+  /^(?:has|have|had|already|just|only|did|then|so|fully|completely|finished|completed)$/iu;
+
+/** A third person labelled with a comma as the whole clause before the verb, after any auxiliary
+ * ("She, received the balance", "They, already received 40k"; Codex on #449 at 85c85ca and
+ * bca8aaa). `payerSpan` sets these aside as fillers, so a receipt checks them here. */
+function pronounCommaLabel(before: string): boolean {
+  let head = before.trimEnd();
+  for (;;) {
+    const aux = /(?<![\p{L}\p{N}])(\p{L}+)$/u.exec(head);
+    if (!aux || !SUBJECT_FILLER.test(aux[1]!)) break;
+    head = head.slice(0, aux.index).trimEnd();
+  }
+  return /(?:^|[.!?;\n])[^\S\n]*(?:she|he|they|(?:the[^\S\n]+)?customer)[^\S\n]*,$/iu.test(head);
+}
+
+/* Words that open a clause without naming anyone ("Yes, paid 40k"). */
+const COMMA_LABEL_FILLER =
+  /^(?:yes|yeah|yea|also|well|please|abeg|hi|hello|ma|sir|boss|she|he|they|customer|her|him|them|sorry|ok|okay|oh|no)$/iu;
+const COMMA_LABEL_VERB = new RegExp(String.raw`^${RECORD_VERBS}$`, 'iu');
+/** The payer named just before a payment verb, after any auxiliary: the words since the last
+ * punctuation or "and"/"then"/"so", folded, and where they start. */
+const PAYER_BOUND = /(?:[,.;:!?\n]|(?<![\p{L}\p{N}])(?:and|then|so|to)(?![\p{L}\p{N}]))/giu;
+function payerSpan(before: string): { words: string[]; index: number; comma?: true } {
+  const trimmed = before.replace(/\s+$/u, '');
+  let end = trimmed.length;
+  for (;;) {
+    const aux = /(?<![\p{L}\p{N}])(\p{L}+)$/u.exec(trimmed.slice(0, end));
+    if (!aux || !SUBJECT_FILLER.test(aux[1]!)) break;
+    end = trimmed.slice(0, aux.index).replace(/\s+$/u, '').length;
+  }
+  const head = trimmed.slice(0, end);
+  /* A payer given as a label ("Ada: paid 40k"; Codex on #449 at 3444bd9). */
+  /* Or with a dash ("Ada — paid 40k", "Ada - paid 40k"; Codex on #449 at d8295da). */
+  const label =
+    /(?<![\p{L}\p{N}_])([\p{L}\p{N}_]+(?:[^\S\n]+[\p{L}\p{N}_]+){0,2})[^\S\n]*(?::|[^\S\n][-\u2013\u2014]+)$/u.exec(
+      head,
+    );
+  if (label)
+    return { words: label[1]!.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? [], index: label.index };
+  /* Or with a comma, when the name is the whole clause ("Ada, paid 40k cash"; Codex on #449 at
+   * 4584dfe). "Sorry, paid 50k" names nobody; "sold 3 caps to Bola, paid 50k" is no label. */
+  const commaLabel =
+    /(?:^|[.!?;\n])[^\S\n]*([\p{L}\p{N}_]+(?:[^\S\n]+[\p{L}\p{N}_]+){0,2})[^\S\n]*,$/u.exec(head);
+  if (commaLabel) {
+    const words = commaLabel[1]!.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? [];
+    if (
+      !words.some(
+        (w) => HEAD_CONNECTOR.test(w) || COMMA_LABEL_FILLER.test(w) || COMMA_LABEL_VERB.test(w),
+      )
+    )
+      return {
+        words,
+        index: commaLabel.index + commaLabel[0].indexOf(commaLabel[1]!),
+        comma: true,
+      };
+  }
+  /* The last boundary, found in one forward scan (Codex on #449 at 6cd8353: testing each one for
+   * another after it was quadratic over repeated commas). */
+  let bound: RegExpExecArray | null = null;
+  for (const m of head.matchAll(PAYER_BOUND)) bound = m;
+  const index = bound ? bound.index + bound[0].length : 0;
+  const words =
+    head
+      .slice(index)
+      .toLowerCase()
+      .match(/[\p{L}\p{N}_]+/gu) ?? [];
+  return {
+    words,
+    index: index + (head.slice(index).length - head.slice(index).trimStart().length),
+  };
+}
+
+/** Whether the text restates a sale to a named customer ("sold 3 caps at 50k to Ada") and none of
+ * those customers is this payer (Codex on #449 at 4ed1a27). "To her", "to him", "to them" or "to the
+ * customer" names nobody new. */
+function restatedElsewhere(before: string, payer: readonly string[]): boolean {
+  const named: string[][] = [];
+  for (const sale of before.matchAll(
+    /* Every verb that states a sale (`OWN_VERBS.RecordSale`; Codex on #449 at 9e8baf0), to the end of
+     * its sentence; a decimal point is no sentence end ("at 40.5k", as `RECORD_SENTENCE_BREAK`; Codex
+     * on #449 at 9adb29c). */
+    /(?<![\p{L}\p{N}])(?:sold|sell|sells|selling|charged|charge|charges|charging|invoiced|invoice|invoices|invoicing)(?![\p{L}\p{N}])(?:[^.!?;\n]|[.!?](?=\d))*/giu,
+  )) {
+    for (const to of sale[0].matchAll(/(?<![\p{L}\p{N}])to\s+/giu)) {
+      /* Read with its digits, as `heldRecord` and `payerSpan` read names ("Shop 3", "Shop3"; Codex on
+       * #449 at 6e5b8b1), up to an amount, which is no part of a name ("to Bola 40k"). */
+      const words = (
+        (
+          sale[0]
+            .slice(to.index + to[0].length)
+            .split(
+              /[,:]|(?<![\p{L}\p{N}])(?:at|for|on|by|via|with|through|in|and|then|so|today|yesterday|cash|transfer|pos|card)(?![\p{L}\p{N}])|(?:₦|NGN)\s*\d|(?<![\p{L}\p{N}])\d[\d,.]*[km](?![\p{L}\p{N}])|(?<![\p{L}\p{N}])\d{1,3}(?:,\d{3})+|(?<![\p{L}\p{N}])\d{3,}/iu,
+            )[0] ?? ''
+        )
+          .toLowerCase()
+          .match(/[\p{L}\p{N}_]+/gu) ?? []
+      ).filter((w) => !/^(?:the|a|an|our|my)$/u.test(w));
+      if (words.length === 0) continue;
+      if (words.length === 1 && /^(?:her|him|them|customer|client|buyer)$/u.test(words[0]!))
+        continue;
+      named.push(words);
+    }
+    /* A customer named straight after the verb, before the count ("sold Ada 3 caps") or before "for"
+     * after a verb that bills ("invoiced Ada for 3 caps"; Codex on #449 at bc7d768). */
+    const direct = DIRECT_CUSTOMER.exec(sale[0]);
+    if (direct && (/^\s*\d|^\s*(?:₦|NGN|N)\s*\d/iu.test(direct[2]!) || BILLS.test(sale[0]))) {
+      const words = direct[1]!.toLowerCase().match(/\p{L}+/gu) ?? [];
+      if (words.length > 0 && !words.some((w) => NOT_DIRECT_CUSTOMER.test(w))) named.push(words);
+    }
+  }
+  return named.length > 0 && !isParty(payer, named);
+}
+
+/* After a sale verb: a name of one to three words, then a figure, or "for" (see `restatedElsewhere`). */
+const DIRECT_CUSTOMER = /^\p{L}+\s+(\p{L}+(?:\s+\p{L}+){0,2})(\s+(?:(?:₦|NGN|N)\s*)?\d|\s+for\s)/iu;
+/* Verbs that bill a customer for something ("invoiced Ada for 3 caps"). */
+const BILLS = /^(?:charged|charge|charges|invoiced|invoice)(?![\p{L}\p{N}])/iu;
+/* Words straight after a sale verb that never name its customer. */
+const NOT_DIRECT_CUSTOMER =
+  /^(?:her|him|them|me|us|it|the|a|an|our|my|this|that|these|those|all|only|just|another|extra|about|over|around|more|some|customer|client|buyer)$/u;
+
+/** Whether a payment head's payer, given the text before its verb, is the held customer by name
+ * while the message restates the sale to another customer (see `restatedElsewhere`). */
+function heldPayerRestatedElsewhere(
+  before: string,
+  verb: string,
+  record: HeldRecord | null,
+  message: string,
+): boolean {
+  if (!(PAYMENT_VERB.test(verb) || SETTLES.test(verb))) return false;
+  const payer = payerSpan(before).words;
+  return isParty(payer, record?.party) && restatedElsewhere(message, payer);
+}
+
+/** Whether the words are the held customer's whole name ("Bola Ige", never "Ada Ige"; Codex on #449
+ * at feaae82). */
+function isParty(
+  words: readonly string[],
+  parties: readonly (readonly string[])[] | null | undefined,
+): boolean {
+  return (parties ?? []).some(
+    (party) =>
+      party.length > 0 && words.length === party.length && words.every((w, i) => w === party[i]),
+  );
+}
+
+/* What points back at the record before it: "it", "them", the goods or the sale, or a
+ * demonstrative standing alone ("for this", "for that too"). A demonstrative that introduces a noun
+ * of its own names a different purpose ("for this month's electricity", "for those repairs"; Codex
+ * on #449 at bca8aaa). */
+const BACK_REFERENCE = String.raw`(?:it|them|(?:that|this|those|these)(?=[^\S\n]*(?:$|[^\p{L}\p{N}\s]|\n|(?:and|then|so|too|also|as|already|now|today|yesterday|tomorrow|cash|by|via|in|with|through|from|to|not|instead|because)(?![\p{L}\p{N}])))|(?:the|that|this|those|these)\s+(?:goods|items|orders?|sale))`;
+/* A payment that states its own purpose ("paid 6k for diesel") is its own record; "for it" or "for
+ * them" points back at the record before it. */
+const OWN_PURPOSE = new RegExp(
+  String.raw`(?<![\p{L}\p{N}])for\s+(?!${BACK_REFERENCE}(?![\p{L}\p{N}]))\p{L}`,
+  'iu',
+);
+/* A share paid "on" something ("I paid the rest on diesel") is for a purpose of its own, as "paid 6k on
+ * diesel" is; "on" a time ("on time", "on Monday") or on the record itself is not (Codex on #449 at
+ * 7440a8c). */
+const ON_PURPOSE = new RegExp(
+  String.raw`(?<![\p{L}\p{N}])on\s+(?!(?:${BACK_REFERENCE}|time|credit|delivery|arrival|collection|monday|tuesday|wednesday|thursday|friday|saturday|sunday|today|tomorrow|yesterday|the\s+(?:same\s+)?day|\d)(?![\p{L}\p{N}]))\p{L}`,
+  'iu',
+);
+/* A correcting phrase with the figure it names: "not 5k", "instead of the 3", "should be 60k",
+ * "make it 5", "change the price to 60k". A "not" with no figure ("not paid yet", "not Ada") is no
+ * correcting phrase. */
+/* Space before the figure is read once: a second run only after a currency mark (independent review
+ * of #449 at fc6b7c9). */
+const CORRECTING_PHRASE = new RegExp(
+  String.raw`(?<![\p{L}\p{N}])(?:(?:not|instead\s+of|rather\s+than)(?:\s+(?:the|that|this|it|its|it's|was|paid)){0,2}|should\s+be|make\s+it|change(?:\s+\p{L}+){0,2}\s+to)\s*(?:(?:₦|NGN|N)\s*)?\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?`,
+  'giu',
+);
+/* A sentence end, never a decimal point (a digit follows it). */
+const RECORD_SENTENCE_BREAK = /[.!?](?!\d)|\n/u;
+
+/** Whether "transfer" after this text is how a payment was made, not a record of its own: right after
+ * a figure ("6k transfer"), or after "by", "in", "via", "through" or "with" that follows a figure a
+ * record verb in the same sentence stated ("she paid 50k by transfer"). With no such verb before it,
+ * "by transfer 20k to Ada" states a record (independent review of #449 at d1734bc). */
+function paymentMethodTransfer(before: string, after: string, tail: string | null): boolean {
+  /* On the same line: "Transfer" opening a new line is an instruction of its own (Codex on #449 at
+   * 3cbdce6). */
+  if (/\d(?:\s*[km])?[^\S\n]*$/iu.test(before)) {
+    /* Only inside a record's own clause ("bought fuel for 6k transfer"); opening a clause of its own
+     * ("…, 3k transfer to Musa", "and 3k transfer", "then 20k transfer") it is a transfer of its own
+     * (independent review of #449 at ad95bbc). */
+    return (
+      new RegExp(RECORD_VERB_AT.source, 'iu').test(lastClause(before)) ||
+      ownOpeningFigure(before, after, tail)
+    );
+  }
+  /* A receipt's source may stand between ("received 40k from Bola via transfer"; Codex on #449 at
+   * 44d3808); whose source it is, the receipt itself is checked for. */
+  /* So may the merchant's own destination ("paid 40k to me by transfer"; Codex on #449 at 16a35b1),
+   * which only an incoming payment's reading strips (see `paysForStatedRecord`). */
+  if (
+    !/\d(?:\s*[km])?(?:\s+from\s+\p{L}+(?:\s+\p{L}+){0,2}|\s+(?:to|into)\s+(?:me|us|(?:my|our)\s+(?:own\s+)?(?:account|bank|acct|shop|business|store|pos|wallet)(?:\s+(?:account|bank|acct|wallet))?))?\s+(?:in|by|via|through|with)(?:\s+(?:a|bank))?\s*$/iu.test(
+      before,
+    )
+  )
+    return false;
+  const sentence = before.split(RECORD_SENTENCE_BREAK).at(-1) ?? '';
+  return new RegExp(RECORD_VERB_AT.source, 'iu').test(sentence);
+}
+
+/** Whether a figure follows "for the order" before the next record verb. */
+function orderNounHasFigures(text: string, end: number): boolean {
+  const rest = text.slice(end);
+  const next = new RegExp(RECORD_VERB_AT.source, 'iu').exec(rest);
+  const tail = next ? rest.slice(0, next.index) : rest;
+  /* Only the balance the payment leaves ("for the order, balance 100k"; Codex on #449 at 60ac4c1)
+   * is the payment's own; any other figure is an order of its own. */
+  if (ORDER_BALANCE_ONLY.test(tail)) return false;
+  return /\d/u.test(tail);
+}
+/* Nothing but a balance figure, as `PAYMENT_ONLY`'s balance suffix reads it. */
+const ORDER_BALANCE_ONLY =
+  /^[\s,;-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$/iu;
+
+/** Whether a figure follows "transfer", other than a correcting phrase's ("6k transfer not 5k"):
+ * then it is a transfer of its own ("6k transfer 6k to Ada", "6k transfer to Musa & Sons 6000"),
+ * whatever its recipient's name looks like (Codex on #449 at 3cbdce6 and 806223a; independent
+ * review at 02656c3 and 1228206). Linear in the text. */
+function transferHasOwnAmount(rest: string, before = ''): boolean {
+  /* The balance a payment leaves ("by transfer, balance 100k") is the payment's own (Codex on #449
+   * at 919da72). */
+  /* So is the record's own total in a clause of its own after it ("by transfer. Total 6k"; CodeRabbit
+   * on #449 at 92811e4). */
+  /* Only a total the record already states: any other ("by transfer. Total 9k" beside 6k) is a
+   * figure of its own (independent review of #449 at cd5c906). */
+  const stated = new Set(
+    [...before.matchAll(NAIRA_FIGURE)].map((f) => nairaValue(f[0])).filter((v) => v !== null),
+  );
+  return /\d/u.test(
+    rest
+      .replace(CORRECTING_PHRASE, ' ')
+      .replace(BALANCE_FIGURE, ' ')
+      .replace(TRAILING_TOTAL, (total) => {
+        const figure = NAIRA_FIGURE.exec(total.replace(/^[^\d]*/u, ''));
+        NAIRA_FIGURE.lastIndex = 0;
+        const value = figure ? nairaValue(figure[0]) : null;
+        return value !== null && stated.has(value) ? ' ' : total;
+      }),
+  );
+}
+/* A figure as written ("6k", "6,000", "1.5m"). */
+const NAIRA_FIGURE = /\d[\d,]*(?:\.\d+)?(?:\s*[km](?![\p{L}\p{N}]))?/giu;
+/** The naira value of a written figure, or null when it cannot be read. */
+function nairaValue(written: string): number | null {
+  const m = /^(\d[\d,]*(?:\.\d+)?)\s*([km])?$/iu.exec(written.trim());
+  if (!m) return null;
+  const base = Number(m[1]!.replace(/,/gu, ''));
+  if (!Number.isFinite(base)) return null;
+  const scale = m[2] ? (m[2].toLowerCase() === 'k' ? 1_000 : 1_000_000) : 1;
+  return Math.round(base * scale);
+}
+/* The record's total, opening a clause or sentence of its own; a figure after it is its own. */
+const TRAILING_TOTAL =
+  /(?:^\s*|[.,;!?\n]\s*|(?<![\p{L}\p{N}])and\s+)(?:the\s+)?(?:grand\s+)?total(?:\s+(?:is|was|of|came\s+to))?\s*:?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?\s*$/iu;
+/* Only as the suffix a payment leaves, after a comma, semicolon or "and"; "transfer the balance of
+ * 6000 to Ada" sends it (Codex on #449 at e6eb961). */
+const BALANCE_FIGURE =
+  /(?:[,;]|(?<![\p{L}\p{N}])and(?![\p{L}\p{N}]))\s*(?:balance|remaining|outstanding)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?/giu;
+
+/** The text from each record verb to the next one, with the verb. */
+function recordSegments(
+  text: string,
+  /* When the text starts the message, the rest of the message after it: then its opening figure may
+   * be the correction's own. */
+  tail: string | null = '',
+  /* The waiting draft's customer, when known: a discount "gave" to anyone else is a record of its
+   * own (Codex on #449 at 4ed1a27). */
+  party: readonly (readonly string[])[] | null = null,
+  /* Whether the waiting draft can carry a discount: beside one that cannot (an expense, a purchase),
+   * "I gave a discount of 6k" is a record of its own (Codex on #449 at ea4f159). */
+  holdsDiscount = true,
+  /* The whole message this text is read from (see `recordsStated`). */
+  context: string | null = null,
+): { verb: string; text: string; index: number }[] {
+  /* "Transfer" right after a figure, or after "by", "in", "via", "through" or "with", is how it was
+   * paid ("6k transfer", "paid 50k by transfer"), never another record (Codex on #449 at ac271a9
+   * and a4fe7a4). */
+  /* The whole message this text is read from, where a sale restated to another customer may stand
+   * (Codex on #449 at 66d2a82). */
+  const message = context ?? `${text}${tail ?? ''}`;
+  const at = [...text.matchAll(RECORD_VERB_AT)].filter(
+    (m) =>
+      !(
+        /^transfers?$/iu.test(m[0]) &&
+        paymentMethodTransfer(text.slice(0, m.index), text.slice(m.index + m[0].length), tail) &&
+        /* With any figure of its own after it ("6k transfer 6k to Ada", "6k transfer to Ada 6k") it
+         * is a transfer of its own. */
+        !transferHasOwnAmount(text.slice(m.index + m[0].length), text.slice(0, m.index))
+      ) &&
+      /* A participle right after a bare count describes the item ("3 used phones", "4 returned
+       * bags"), never another record (Codex on #449 at e307508). On the same line only: a verb that
+       * opens a new line after a figure is a record (CodeRabbit on #449 at dcaab48). */
+      !(
+        /* Only a participle that describes an item ("used", "returned"); "refunded Ada 5000" after a
+         * figure is a record (CodeRabbit on #449 at 7441d0d). */
+        ITEM_PARTICIPLE.test(m[0]) &&
+        /(?<![\d.,])\d+[^\S\n]+$/u.test(text.slice(0, m.index)) &&
+        /* With its own amount or recipient ("for 6000 refunded 6000 to Ada", "returned Ada 5000")
+         * it is a record (Codex on #449 at 46023f2; independent review at c21c913). */
+        !/^\s*(?:(?:₦|NGN|N)?\s*\d|to\s+\p{L}|\p{L}+\s+(?:₦|NGN|N)?\s*\d)/iu.test(
+          text.slice(m.index + m[0].length),
+        )
+      ) &&
+      /* "Not fully paid", "not paid in full", "not paid yet" say how much of the record is paid,
+       * never another payment (Codex on #449 at 6724386). */
+      !(
+        /^paid$/iu.test(m[0]) &&
+        /(?<![\p{L}\p{N}])not\s+(?:yet\s+|fully\s+|completely\s+)?$/iu.test(
+          text.slice(0, m.index),
+        ) &&
+        /^paid(?:\s+(?:in\s+full|fully|yet))?\s*(?:[,.;!]|$)/iu.test(text.slice(m.index))
+      ) &&
+      /* A buying verb right after the figure a spend or payment states is that spend's purpose ("I
+       * spent 6k buying fuel", "I paid 6k to buy fuel"; Codex on #449 at 1ee8850), never a record of
+       * its own; the purpose stays in the spend's text and is read there. */
+      !(
+        /^(?:buy|buying|purchase|purchasing)$/iu.test(m[0]) &&
+        SPEND_FIGURE_BEFORE.test(text.slice(0, m.index))
+      ) &&
+      /* "Delivery charge" names the sale's own fee, the noun, never a charge of its own (Codex on
+       * #449 at 995b13d). */
+      !(
+        /^charges?$/iu.test(m[0]) &&
+        /(?<![\p{L}\p{N}])(?:delivery|shipping|transport|logistics)\s+$/iu.test(
+          text.slice(0, m.index),
+        )
+      ) &&
+      /* So is "the charge was", "the total charge was": the noun, after a determiner, saying what
+       * it was (Codex on #449 at 166a825); "Charge Ada 3k" is still a verb. */
+      !(
+        /^charges?$/iu.test(m[0]) &&
+        /(?<![\p{L}\p{N}])(?:the|this|that|my|our|your|his|her|their)(?:\s+\p{L}+)?\s+$/iu.test(
+          text.slice(0, m.index),
+        ) &&
+        /^\s+(?:was|is|were|are|came\s+to|comes\s+to)(?![\p{L}\p{N}])/iu.test(
+          text.slice(m.index + m[0].length),
+        )
+      ) &&
+      /* "Add" and "remove" state a record only for stock ("add 3 caps to stock"; Codex on #449 at
+       * 3cbdce6); "remove the 2k discount" is a correction's own wording. */
+      !(
+        /^(?:add|adds|added|remove|removes|removed)$/iu.test(m[0]) &&
+        !STOCK_WORD.test(text.slice(m.index).split(RECORD_SENTENCE_BREAK)[0] ?? '') &&
+        /* …or with a count and an item ("then add 3 caps"; Codex on #449 at e6eb961). */
+        !/^\s+\d+\s+(?!(?:k|m|naira)(?![\p{L}\p{N}]))\p{L}/iu.test(
+          text.slice(m.index + m[0].length),
+        )
+      ) &&
+      !(holdsDiscount && gaveDiscount(text, m, party, message)) &&
+      /* "The purchase" is the waiting record named as a noun ("No, the purchase was 60k not 50k";
+       * Codex on #449 at 69253bc), never a purchase verb. */
+      !(
+        /^purchases?$/iu.test(m[0]) &&
+        /(?<![\p{L}\p{N}])(?:the|this|that|my|our)\s+$/iu.test(text.slice(0, m.index))
+      ) &&
+      /* So is "the order" before what it was ("No, the order was 4 caps not 3"; Codex on #449 at
+       * 2702c24). */
+      !(
+        /^orders?$/iu.test(m[0]) &&
+        /(?<![\p{L}\p{N}])(?:the|this|that|my|our)\s+$/iu.test(text.slice(0, m.index)) &&
+        /^\s+(?:was|is|were|are|should|has|had)(?![\p{L}\p{N}])/iu.test(
+          text.slice(m.index + m[0].length),
+        )
+      ) &&
+      /* "For the order" is what a payment was for, the noun, never an order verb (Codex on #449 at
+       * 3b30f3a), unless figures follow it before the next verb ("waiting for the order 5 caps at
+       * 50k"; independent review of #449 at a8932dc). */
+      !(
+        /^orders?$/iu.test(m[0]) &&
+        /(?<![\p{L}\p{N}])for\s+the\s+$/iu.test(text.slice(0, m.index)) &&
+        !orderNounHasFigures(text, m.index + m[0].length)
+      ),
+  );
+  /* A discount clause ends the segment before it, so it never becomes part of that record's text
+   * ("Bola paid 40k. I gave her 4k discount"; Codex on #449 at 4b63ca7). */
+  const cuts = [...text.matchAll(RECORD_VERB_AT)]
+    .filter((m) => holdsDiscount && gaveDiscount(text, m, party, message))
+    .map((m) => {
+      const before = text.slice(0, m.index);
+      /* A comma or point between digits is part of a figure ("paid 40,000 for diesel"), never the
+       * clause's boundary (Codex on #449 at bc7d768). */
+      const breaks = [...before.matchAll(/[!?;\n]|[.,](?!\d)|(?<!\d)[.,]/gu)];
+      const breakAt = breaks.length > 0 ? breaks.at(-1)!.index : -1;
+      /* Or the clause's own conjunction and subject ("Bola paid 40k and I gave her 4k discount"),
+       * when it comes after the last break (Codex on #449 at 7046dfc). */
+      const joined = /(?<![\p{L}\p{N}])(?:and|then)\s+(?:(?:i|we)\s+)?(?:also\s+)?$/iu.exec(before);
+      if (joined && joined.index > breakAt) return joined.index;
+      return breakAt >= 0 ? breakAt + 1 : m.index;
+    });
+  return at.map((m, i) => {
+    const next = i + 1 < at.length ? at[i + 1]!.index : text.length;
+    const cut = cuts.find((c) => c > m.index && c < next);
+    return { verb: m[0], index: m.index, text: text.slice(m.index, cut ?? next) };
+  });
+}
+
+/** Whether a "gave" states the sale's own discount ("gave her 4k discount", "gave a discount of
+ * 4k"), a field, never a record (Codex on #449 at f95dd93; `discount-1` in the AI eval dataset). */
+function gaveDiscount(
+  text: string,
+  m: RegExpExecArray | RegExpMatchArray,
+  party: readonly (readonly string[])[] | null = null,
+  /* The whole message, which may restate the sale to another customer (see `restatedElsewhere`). */
+  message: string = text,
+): boolean {
+  /* Progressive form included ("I am giving her a 5k discount"; Codex on #449 at 5b42f43). */
+  if (!/^(?:gave|give|gives|giving)$/iu.test(m[0])) return false;
+  const after = text.slice((m.index ?? 0) + m[0].length);
+  /* Up to the next record verb: a clause with a verb of its own ("I gave her 4k discount, she paid
+   * 40k cash") is a segment of its own, judged as the sale's own payment or as another record (Codex
+   * on #449 at c5f075f). */
+  const whole = after.split(RECORD_SENTENCE_BREAK)[0] ?? '';
+  const nextVerb = RECORD_VERB_FIRST.exec(whole);
+  const sentence = nextVerb ? whole.slice(0, nextVerb.index) : whole;
+  /* A comma inside a figure ("4,000 discount") is no clause break (CodeRabbit on #449 at 92811e4). */
+  const clause =
+    sentence.split(
+      /[;\n]|,(?!\d{3}(?!\d))|(?<!\d),|(?<![\p{L}\p{N}])(?:and|then)(?![\p{L}\p{N}])/u,
+    )[0] ?? '';
+  const found = GAVE_DISCOUNT.exec(clause);
+  if (!found) return false;
+  /* A figure in a later clause of the same sentence ("I gave her 4,000 discount, 2,000 transport")
+   * is no part of the discount: the "gave" is then read as a record and asked about (independent
+   * review of #449 at cd5c906). */
+  if (/\d/u.test(sentence.slice(clause.length))) return false;
+  /* Only the sale's own customer receives its discount: no recipient, "her", "him", "them", "the
+   * customer", or the held customer by name. Anyone else's discount ("I gave Ada 4k discount" beside
+   * Bola's sale) is a record of its own (Codex on #449 at 4ed1a27). */
+  const recipient = (found[1] ?? '').toLowerCase().match(/\p{L}+/gu) ?? [];
+  const named = recipient.filter((w) => !/^(?:the|our|my|this|that)$/u.test(w));
+  if (named.length === 0) return true;
+  if (named.length === 1 && /^(?:her|him|them|customer|client|buyer)$/u.test(named[0]!))
+    return true;
+  /* The held customer is the sale's own only while the message gives the sale no other customer
+   * ("Sorry, sold 3 caps at 50k to Ada. I gave Bola 4k discount" is another record; Codex on #449 at
+   * 66d2a82), as for a payment. */
+  return isParty(named, party) && !restatedElsewhere(message, named);
+}
+
+/* A figure, then a passive auxiliary and at most two words, before a record verb ("6k was spent",
+ * "3k were paid", "6k was separately spent"; Codex on #449 at 1acad12). */
+const PASSIVE_FIGURE =
+  /\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?\s+(?:was|were|is|are|been|has\s+been|have\s+been|had\s+been|got)(?:\s+\p{L}+){0,2}\s+$/iu;
+
+/* A figure alone, the whole of a clause, before a verb ("3k paid", "and 3k transfer"), perhaps after
+ * a word that adds it ("Also 3,000 paid"; independent review of #449 at 3444bd9). */
+const FRONT_FIGURE =
+  /^\s*(?:(?:also|plus|another|extra|additional|separately)\s+)?(?:(?:₦|NGN|N)\s*)?\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?\s*$/iu;
+
+/** The last clause of this text: after its last sentence break, comma (never a thousands separator,
+ * "6,000"), semicolon, colon (never a time, "10:30"; Codex on #449 at 3444bd9), "&", a spaced dash,
+ * "and", "then" or "plus". */
+function lastClause(text: string): string {
+  return (
+    (text.split(RECORD_SENTENCE_BREAK).at(-1) ?? '')
+      .split(
+        /(?<!\d),|,(?!\d{3}(?!\d))|;|:(?!\d)|&|\s-\s|(?<![\p{L}])(?:and|then|plus)(?![\p{L}])/iu,
+      )
+      .at(-1) ?? ''
+  );
+}
+
+/* What may open the correction before its own figure: nothing, or "No,", "Sorry," and the like.
+ * Separators stand only between words, which they can never be part of, so it is read in linear time
+ * (independent review of #449 at 3444bd9). */
+const OWN_OPENING =
+  /^[\s,.!:;-]*(?:(?:no|nope|sorry|oh|ok|okay|actually|wait|oops|abeg|biko|please|pls|sir|ma|o|ah|ahh|eh)(?![\p{L}\p{N}])[\s,.!:;-]*)*$/iu;
+
+/** Whether the figure that alone makes up the last clause of `before` is the correction's own
+ * opening figure ("No, 6k transfer not 5k"; independent review of #449 at 68fc3de): the text starts
+ * the message (`tail`, the rest of the message after this text, is given), only an opener stands
+ * before that clause, and no other figure follows in the whole message (outside a correcting
+ * phrase). Otherwise it is a record's own ("No, 6k not 5k\n3k paid to Musa",
+ * "3k paid to Musa. No, 6k not 5k"; independent review at 3444bd9). */
+function ownOpeningFigure(before: string, after: string, tail: string | null): boolean {
+  if (tail === null) return false;
+  const clause = lastClause(before);
+  if (!OWN_OPENING.test(before.slice(0, before.length - clause.length))) return false;
+  return !/\d/u.test(`${after}${tail}`.replace(CORRECTING_PHRASE, ' '));
+}
+
+/* What follows "gave" when it states a discount: at most a three-word recipient, then "a" and a figure
+ * with "discount", or "a discount of" a figure, and nothing after. The recipient is read as short as
+ * it can be, so the article is the discount's ("her a 4k discount" names "her"; Codex on #449 at
+ * 5713a56). */
+const GAVE_DISCOUNT =
+  /^\s+(?:(\p{L}+(?:\s+\p{L}+){0,2}?)\s+)??(?:(?:a\s+)?(?:₦|n|ngn\s*)?\d[\d,.]*\s*(?:k|m|naira)?\s+discount|a\s+discount\s+of\s+(?:₦|n|ngn\s*)?\d[\d,.]*\s*(?:k|m|naira)?)\s*[.!]?\s*$/iu;
+/* Participles that describe an item after a bare count ("3 used phones", "4 returned bags"). */
+const ITEM_PARTICIPLE = /^(?:used|returned)$/iu;
+
+/* Where an addition or removal of stock goes. */
+const STOCK_PLACES = ['stock', 'inventory', 'store', 'shelf', 'warehouse'] as const;
+/* The same places a stock head may name (CodeRabbit on #449 at 77c1e6d). */
+const STOCK_WORD = new RegExp(
+  String.raw`(?<![\p{L}\p{N}])(?:${STOCK_PLACES.join('|')})(?![\p{L}\p{N}])`,
+  'iu',
+);
+
+/* A share of an amount with no figure ("the rest", "the balance", "in full", "half"), with a
+ * possessive ("her remaining balance", "his balance") or no article ("remaining balance") as well
+ * (Codex on #449 at 6b1e605; `credit-3` in the AI eval dataset), or bare right after a paying or
+ * settling verb ("Ada paid balance", "cleared off balance"; Codex on #449 at 8fde975), or a
+ * receiving one ("I received balance from Ada"; Codex on #449 at d951051). A debt cleared with a
+ * possessive or an article ("Ada cleared her debt", "settled the debt") is a share too (Codex on #449
+ * at 64db4bd). A qualifier before the share ("the full balance", "her entire balance", "full balance")
+ * keeps it one (Codex on #449 at 7046dfc). */
+const RELATIVE_AMOUNT =
+  /(?<![\p{L}\p{N}])(?:(?:the|her|his|their|its|your|my|our)\s+(?:(?:full|entire|whole|total|complete)\s+)?(?:rest|balance|remainder|remaining|outstanding|difference|debts?)|(?:remaining|outstanding)\s+(?:balance|amount|debt)|(?:full|entire|whole)\s+(?:balance|debt)|in\s+full|everything|half|(?<=(?<![\p{L}\p{N}])(?:paid|pay|pays|paying|transferred|transfer|transfers|sent|send|sends|settled|settle|settles|settling|cleared|clear|clears|clearing|received|receive|receives|receiving|collected|collect|collects|collecting)(?:\s+off)?\s+)(?:balance|remainder|difference))(?![\p{L}\p{N}])/iu;
+/** Whether a payment segment pays a share with no figure (`RELATIVE_AMOUNT`), or pays in full
+ * worded with "fully" or "completely" ("Ada has fully paid", "Ada paid fully"; Codex on #449 at
+ * 6e33f44). */
+function paysShare(text: string, segment: { index: number; text: string }): boolean {
+  return (
+    RELATIVE_AMOUNT.test(segment.text) ||
+    /(?<![\p{L}\p{N}])(?:fully|completely)\s+$/iu.test(text.slice(0, segment.index)) ||
+    /* A recipient of up to five words before the adverb ("paid Ada Ige Okafor fully"; Codex on #449
+     * at bc7d768). */
+    /^\p{L}+(?:\s+\p{L}+){0,5}\s+(?:fully|completely)(?![\p{L}\p{N}])/iu.test(segment.text)
+  );
+}
+/** Whether the subject before a payment verb is a named payer other than the held customer, the
+ * merchant or a pronoun. */
+function otherNamedPayer(
+  before: string,
+  party: readonly (readonly string[])[] | null,
+  /* The whole message (see `paysForStatedRecord`; Codex on #449 at ea4f159). */
+  message: string = before,
+): boolean {
+  const words = before.trim().split(/\s+/u);
+  while (words.length > 1 && SUBJECT_FILLER.test(words.at(-1) ?? '')) words.pop();
+  if (words.length > 1 && /^[-\u2013\u2014]+$/u.test(words.at(-1) ?? '')) words.pop();
+  const last = words.at(-1) ?? '';
+  const token = last.replace(/[^\p{L}\p{N}]/gu, '');
+  /* A payer labelled with a comma is checked like any other ("Ada, paid the balance"; Codex on
+   * #449 at ba23d11). */
+  const commaLabelled = payerSpan(before);
+  if (commaLabelled.comma)
+    return !isParty(commaLabelled.words, party) || restatedElsewhere(message, commaLabelled.words);
+  if (token === '' || (/[^\p{L}\p{N}]$/u.test(last) && !/:$/u.test(last))) return false;
+  if (otherCustomer(words)) return true;
+  if (SAME_PAYER.test(token) || HEAD_SUBJECT.test(token) || HEAD_CONNECTOR.test(token))
+    return false;
+  if (figureBeforeVerb(words)) return false;
+  const payer = payerSpan(before).words;
+  /* The held customer paying beside a sale restated to another customer pays for a record of their
+   * own ("Sorry, sold 3 caps at 50k to Ada. Bola paid the balance"; Codex on #449 at 3ae789f). */
+  return payer.length > 0 && (!isParty(payer, party) || restatedElsewhere(message, payer));
+}
+
+/** Whether a share paid with no figure goes the other way from the record's own payment ("Customer
+ * paid me the rest", "I received the balance" beside an expense; "I paid her the rest" beside a
+ * sale; Codex on #449 at 8ece022). */
+function relativeWrongWay(
+  before: string,
+  segment: { verb: string; text: string },
+  ownPayment: RegExp | null,
+): boolean {
+  if (ownPayment !== MONEY_OUT && ownPayment !== PAYMENT_VERB) return false;
+  const words = before.trim().split(/\s+/u);
+  while (words.length > 1 && SUBJECT_FILLER.test(words.at(-1) ?? '')) words.pop();
+  /* A payer labelled with a dash ("Customer \u2014 paid the rest"; Codex on #449 at ff81774). */
+  if (words.length > 1 && /^[-\u2013\u2014]+$/u.test(words.at(-1) ?? '')) words.pop();
+  const token = (words.at(-1) ?? '').replace(/[^\p{L}]/gu, '').toLowerCase();
+  const merchant = token === '' || token === 'i' || token === 'we' || HEAD_CONNECTOR.test(token);
+  const toMerchant = /^\p{L}+\s+(?:me|us)(?![\p{L}\p{N}])/iu.test(segment.text.trim());
+  const moneyIn = MERCHANT_RECEIVES.test(segment.verb) || !merchant || toMerchant;
+  if (ownPayment === MONEY_OUT) return moneyIn;
+  /* Beside money coming in, only "I" or "we" paying out is the other way. */
+  /* Settling or clearing a share is paying it out too ("I settled the balance"; Codex on #449 at
+   * 1c93b10). */
+  return (
+    /^(?:i|we)$/u.test(token) &&
+    !toMerchant &&
+    (MONEY_OUT.test(segment.verb) || SETTLES.test(segment.verb))
+  );
+}
+
+/* Where a share is paid when the merchant receives it ("to me", "to my account"). */
+/* The destination is the merchant's only when no other noun follows it: "my business partner" or
+ * "my shop manager" is someone else (CodeRabbit on #449 at 92811e4). Words that say how, when or
+ * why may follow ("to my business by transfer"), and a destination may be compound ("my business
+ * account"). */
+const MERCHANT_DESTINATION = String.raw`(?:account|bank|acct|shop|business|store|pos|wallet)`;
+const TO_MERCHANT = new RegExp(
+  String.raw`^(?:me|us|(?:my|our)\s+(?:own\s+)?${MERCHANT_DESTINATION}(?:\s+${MERCHANT_DESTINATION})*)(?![\p{L}\p{N}])(?![^\S\n]+(?!(?:by|via|with|through|in|on|at|today|yesterday|now|already|also|too|and|then|so|cash|transfer|for|from|not|instead|before|after|this|last|earlier|please|pls|sir|ma|o|oh|thanks|abeg)(?![\p{L}\p{N}]))\p{L})`,
+  'iu',
+);
+/* Words straight after "fully paid" that are not a recipient: the merchant, or how, when or why. */
+const BARE_NOT_PAYEE =
+  /^(?:me|us|to|into|for|in|by|via|with|through|on|at|today|yesterday|already|now|just|also|too|and|then|so|cash|up|off|it|everything|all)$/iu;
+/** Whether a share with no figure, beside a record that receives money, is paid to someone other
+ * than the merchant: a name before the share ("Bola paid Ada the rest") or "to" anyone but the
+ * merchant after it ("Bola paid the rest to him", "to my brother"; independent review of #449 at
+ * 990a2b1). */
+function relativePaidElsewhere(
+  segment: { verb: string; text: string },
+  ownPayment: RegExp | null,
+  /* The waiting record's own words: its own description before the share is no other purpose ("I
+   * paid transport in full" beside transport; Codex on #449 at 9ffd652). */
+  heldWords: ReadonlySet<string> | null = null,
+): boolean {
+  /* Beside a record that pays money out, a bare purpose before the share is another record's ("I
+   * paid the electricity bill in full" beside transport; Codex on #449 at 2702c24), as "for
+   * electricity" is (`OWN_PURPOSE`). */
+  if (ownPayment === MONEY_OUT && !MERCHANT_RECEIVES.test(segment.verb)) {
+    const after = segment.text.slice(segment.verb.length);
+    const share =
+      RELATIVE_AMOUNT.exec(after) ??
+      /(?<![\p{L}\p{N}])(?:fully|completely)(?![\p{L}\p{N}])/iu.exec(after);
+    if (!share) return false;
+    return (
+      (
+        after
+          .slice(0, share.index)
+          .toLowerCase()
+          .match(/\p{L}+/gu) ?? []
+      ).filter(
+        (w) =>
+          !/^(?:me|us|her|him|them|it|off|the|already|just|also|then|cash|up)$/u.test(w) &&
+          !(heldWords && !UNIT_WORDS.has(w) && itemWordHeld(w, heldWords)),
+      ).length > 0
+    );
+  }
+  if (ownPayment !== PAYMENT_VERB || MERCHANT_RECEIVES.test(segment.verb)) return false;
+  const rest = segment.text.slice(segment.verb.length);
+  /* Matched with the verb still in front, so a bare share ("paid balance to Ada") is found and its
+   * recipient checked (Codex on #449 at 1c93b10). */
+  const found = RELATIVE_AMOUNT.exec(segment.text);
+  /* A full payment worded with "fully" or "completely" (`paysShare`) has its recipient checked too:
+   * named straight after the verb ("paid Ada fully") or after "to" ("fully paid to Ada"; Codex on
+   * #449 at 27da2d1). */
+  if (!found) {
+    /* A recipient of up to five words ("paid Ada Ige Okafor fully"; Codex on #449 at bc7d768). */
+    const payee = /^\s+(\p{L}+(?:\s+\p{L}+){0,4})\s+(?:fully|completely)(?![\p{L}\p{N}])/iu.exec(
+      rest,
+    );
+    if (payee && !/^(?:me|us)$/iu.test(payee[1]!)) return true;
+    /* "to" or "into" ("paid the balance into Ada's account"; Codex on #449 at 0a81daa). */
+    for (const to of rest.matchAll(/(?<![\p{L}\p{N}])(?:to|into)\s+(?=\p{L})/giu)) {
+      if (!TO_MERCHANT.test(rest.slice(to.index + to[0].length))) return true;
+    }
+    /* With the adverb before the verb, a bare recipient straight after it ("Bola has fully paid
+     * Ada", "fully paid my brother"; Codex on #449 at 304aa52). Only the merchant, or a word that
+     * says how or when, leaves the payment the record's own. */
+    const bare = /^\s+(\p{L}+)/u.exec(rest);
+    if (
+      bare &&
+      !/(?<![\p{L}\p{N}])(?:fully|completely)(?![\p{L}\p{N}])/iu.test(rest) &&
+      !BARE_NOT_PAYEE.test(bare[1]!)
+    )
+      return true;
+    return false;
+  }
+  if (found.index < segment.verb.length) return false;
+  const share = { index: found.index - segment.verb.length };
+  const before = (
+    rest
+      .slice(0, share.index)
+      .toLowerCase()
+      .match(/\p{L}+/gu) ?? []
+  ).filter((w) => !/^(?:me|us|already|just|also|then)$/u.test(w));
+  if (before.length > 0) return true;
+  for (const to of rest
+    .slice(share.index)
+    .matchAll(/(?<![\p{L}\p{N}])(?:to|into)\s+(?=\p{L})/giu)) {
+    if (!TO_MERCHANT.test(rest.slice(share.index + to.index + to[0].length))) return true;
+  }
+  return false;
+}
+
+/** Whether a share is received by someone other than the merchant ("Bola received the balance",
+ * "She received the rest"; Codex on #449 at a2d59db): only no subject, "I" or "we" receives. */
+function relativeReceivedElsewhere(
+  before: string,
+  segment: { verb: string; text: string },
+  party: readonly (readonly string[])[] | null = null,
+  /* The whole message (see `paysForStatedRecord`; Codex on #449 at ea4f159). */
+  message: string = before,
+): boolean {
+  if (!MERCHANT_RECEIVES.test(segment.verb)) return false;
+  /* Received "from" someone other than the held customer ("I received the rest from Ada"; Codex on
+   * #449 at 30952eb). */
+  for (const from of segment.text.matchAll(/(?<![\p{L}\p{N}])from\s+/giu)) {
+    const source =
+      (
+        segment.text
+          .slice(from.index + from[0].length)
+          .split(
+            /[,.;:!?\n]|(?<![\p{L}\p{N}])(?:and|then|so|by|in|via|with|through|as|for|on|today|yesterday)(?![\p{L}\p{N}])/iu,
+          )[0] ?? ''
+      )
+        .toLowerCase()
+        .match(/[\p{L}\p{N}_]+/gu) ?? [];
+    const named = source.filter((w) => !/^(?:the|our|my)$/u.test(w));
+    if (named.length === 0) continue;
+    if (named.length === 1 && /^(?:her|him|them|customer|buyer|client)$/u.test(named[0]!)) continue;
+    if (!isParty(named, party) || restatedElsewhere(message, named)) return true;
+  }
+  const words = before.trim().split(/\s+/u);
+  while (words.length > 1 && SUBJECT_FILLER.test(words.at(-1) ?? '')) words.pop();
+  /* A receiver labelled with a dash ("Bola \u2014 received the balance"; Codex on #449 at 6761911). */
+  if (words.length > 1 && /^[-\u2013\u2014]+$/u.test(words.at(-1) ?? '')) words.pop();
+  /* A receiver labelled with a comma is someone other than the merchant unless it is "I" or "we"
+   * ("Bola, received the balance"; Codex on #449 at 995cc9c), as with a figure. */
+  const commaLabelled = payerSpan(before);
+  if (commaLabelled.comma) return !commaLabelled.words.every((w) => w === 'i' || w === 'we');
+  /* So is a third person labelled with a comma ("She, received the balance"; Codex on #449 at
+   * 85c85ca), which `payerSpan` sets aside as a filler. */
+  if (pronounCommaLabel(before)) return true;
+  const last = words.at(-1) ?? '';
+  const token = last.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
+  if (token === '' || (/[^\p{L}\p{N}]$/u.test(last) && !/:$/u.test(last))) return false;
+  return !(token === 'i' || token === 'we' || HEAD_CONNECTOR.test(token));
+}
+
+const MAX_OTHER_RECORD_TEXT = 2_000;
+
+/** How many records the text states: a verb with a figure after it, a payment for a record already
+ * stated set aside (`paysForStatedRecord`). `afterRecord`: the text follows a correction, whose record
+ * its payment may be ("No, price 50k not 40k, she paid 50k", OD-76). */
+function recordsStated(
+  text: string,
+  afterRecord = false,
+  ownPayment: RegExp | null = null,
+  denied: HeldRecord | null = null,
+  /* Whether the record's one payment is already spoken for, by a corrected payment head or an earlier
+   * part of the message (Codex on #449 at f61e3b6). */
+  payment: {
+    paid: boolean;
+    party?: readonly (readonly string[])[] | null;
+    holdsDiscount?: boolean;
+    /* The waiting record's own words, read by `relativePaidElsewhere`. */
+    words?: ReadonlySet<string> | null;
+  } = { paid: false },
+  /* When the text starts the message, the rest of the message after it (see `recordSegments`). */
+  tail: string | null = null,
+  /* The whole message this text is part of, when it is a part: a sale restated to another customer
+   * before a correcting phrase still names the sale's customer for the parts after it ("No, sold 3
+   * caps at 50k not 40k to Ada. Bola paid 40k cash"; Codex on #449 at 882e69e). */
+  context: string | null = null,
+): number {
+  let records = 0;
+  /* Whether an opening share with no figure was counted as a record (see below). */
+  let openingShare = false;
+  const whole = context ?? `${text}${tail ?? ''}`;
+  for (const segment of recordSegments(
+    text,
+    tail,
+    denied?.party ?? payment.party ?? null,
+    denied?.holdsDiscount ?? payment.holdsDiscount ?? true,
+    whole,
+  )) {
+    /* A share someone has not paid ("Bola has not paid the balance", "She hasn't paid the rest")
+     * states no payment: neither a record nor the record's own payment (Codex on #449 at 717f688). */
+    if (
+      !/\d/u.test(segment.text) &&
+      (PAYMENT_VERB.test(segment.verb) || SETTLES.test(segment.verb)) &&
+      paysShare(text, segment) &&
+      /(?:(?<![\p{L}\p{N}])(?:not|never)|n['\u2019]t)(?:\s+(?:yet|fully|already))?\s*$/iu.test(
+        text.slice(Math.max(0, segment.index - 40), segment.index),
+      )
+    )
+      continue;
+    /* So does a figure someone has not paid ("Bola hasn't paid 50k yet"; Codex on #449 at b5ee0fd):
+     * denying a payment states no transaction. */
+    if (deniesPaymentFigure(text, segment, denied?.party ?? payment.party ?? null)) continue;
+    /* A refund of a share with no figure ("Refunded Ada the balance") is money going out: always
+     * a record of its own, as a refund with a figure is (Codex on #449 at b9003e0). So is a share
+     * given or lent ("Gave Musa the balance", "Lent Musa the rest"; Codex on #449 at a372066). */
+    if (
+      !/\d/u.test(segment.text) &&
+      /^(?:refund(?:ed|s|ing)?|gave|give|gives|giving|lent|lend|lends|lending)$/iu.test(
+        segment.verb,
+      ) &&
+      RELATIVE_AMOUNT.test(segment.text) &&
+      !/(?:(?<![\p{L}\p{N}])(?:not|never)|n['\u2019]t)(?:\s+(?:yet|fully|already))?\s*$/iu.test(
+        text.slice(Math.max(0, segment.index - 40), segment.index),
+      )
+    ) {
+      records += 1;
+      continue;
+    }
+    /* Someone else paying a share with no figure ("Ada paid the rest") is a payment of its own
+     * (Codex on #449 at 6cd8353; `RecordPayment.relativeAmount`). The held customer or a pronoun
+     * paying the rest is left to the record's own payment. */
+    if (
+      !/\d/u.test(segment.text) &&
+      /* Settling a share is paying it ("Ada cleared the balance"; Codex on #449 at 43365f6). */
+      (PAYMENT_VERB.test(segment.verb) || SETTLES.test(segment.verb)) &&
+      paysShare(text, segment) &&
+      (otherNamedPayer(
+        text.slice(0, segment.index),
+        denied?.party ?? payment.party ?? null,
+        whole,
+      ) ||
+        relativeWrongWay(text.slice(0, segment.index), segment, ownPayment) ||
+        /* Or paid to someone else ("Bola paid him the rest"; Codex on #449 at dcde349). */
+        payeeElsewhere(segment.text, ownPayment) ||
+        relativePaidElsewhere(segment, ownPayment, denied?.words ?? payment.words ?? null) ||
+        relativeReceivedElsewhere(
+          text.slice(0, segment.index),
+          segment,
+          denied?.party ?? payment.party ?? null,
+          whole,
+        ) ||
+        /* Or paid for a purpose of its own, or marked as another ("I paid the rest for diesel as
+         * well"; Codex on #449 at 8510f8e), as a payment with a figure is. */
+        OWN_PURPOSE.test(segment.text) ||
+        ON_PURPOSE.test(segment.text) ||
+        ADDS_ANOTHER_RECORD.test(segment.text) ||
+        ADDS_ANOTHER_RECORD.test(markerSpan(text.slice(0, segment.index))) ||
+        /* A record with no payment of its own takes no share either ("No, remove 4 caps from stock
+         * not 3. Customer paid the rest"; Codex on #449 at ff81774). */
+        ownPayment === NO_PAYMENT ||
+        /* A share paid after the record's one payment is spoken for ("No, Bola paid 50k not 40k.
+         * Bola paid the rest"; Codex on #449 at a2d59db). */
+        payment.paid)
+    ) {
+      records += 1;
+      continue;
+    }
+    /* A share the record's own payer pays is that record's one payment: another payment after it
+     * is another record ("Bola paid the rest. Bola paid 40k cash"; Codex on #449 at 6761911). */
+    if (
+      !/\d/u.test(segment.text) &&
+      (PAYMENT_VERB.test(segment.verb) || SETTLES.test(segment.verb)) &&
+      paysShare(text, segment)
+    ) {
+      payment.paid = true;
+      /* With no record stated before it, it is a record of its own, as a payment with a figure is
+       * ("Sorry, Bola paid the balance. Spent 50k on diesel"; Codex on #449 at 882e69e), unless a
+       * record in the draft's own verb follows, whose payment it then is ("Sorry, Bola paid the
+       * balance. Sold 3 caps at 50k to Bola"; Codex on #449 at ea4f159). */
+      if (!(records > 0 || afterRecord)) {
+        records += 1;
+        openingShare = true;
+        continue;
+      }
+    }
+    /* A figure before a passive verb is that clause's own ("6k was spent on diesel"; Codex on #449
+     * at f61e3b6). */
+    /* So is a figure that alone opens the verb's clause ("3k paid to Musa", "and 3k transfer to
+     * Musa"; independent review of #449 at ad95bbc). */
+    if (
+      !/\d/u.test(segment.text) &&
+      !PASSIVE_FIGURE.test(text.slice(0, segment.index)) &&
+      !(
+        FRONT_FIGURE.test(lastClause(text.slice(0, segment.index))) &&
+        !ownOpeningFigure(
+          text.slice(0, segment.index),
+          text.slice(segment.index + segment.verb.length),
+          tail,
+        )
+      )
+    )
+      continue;
+    /* "I didn't buy 10 ankara" denies the waiting record rather than stating one: its own verb,
+     * negated, with only the draft's own figures (Codex on #449 at e08ad4a). */
+    if (denied && deniesDraft(text.slice(0, segment.index), segment, denied)) continue;
+    /* After a record (one stated here, or the correction this text follows), its own payment is
+     * not another record. */
+    const stated = records > 0 || afterRecord;
+    /* One payment for the record; a second one ("paid 6k cash, then paid 6k cash") is a record of its
+     * own (CodeRabbit on #449 at dcaab48). */
+    if (
+      stated &&
+      !payment.paid &&
+      paysForStatedRecord(
+        text.slice(0, segment.index),
+        segment,
+        ownPayment,
+        denied?.party ?? payment.party ?? null,
+        whole,
+      )
+    ) {
+      payment.paid = true;
+      continue;
+    }
+    /* A payment stated as a record is its own payment: a second one is another record ("Sorry, Bola
+     * paid 60k cash. She paid 50k cash"; Codex on #449 at feaae82). */
+    /* Settling counts as that payment too (Codex on #449 at 8ece022). */
+    /* Collecting the held goods is the purchase itself, never its payment (Codex on #449 at
+     * 9e8baf0). */
+    if (
+      (PAYMENT_VERB.test(segment.verb) || SETTLES.test(segment.verb)) &&
+      !collectsHeldGoods(segment.verb, segment.text, denied)
+    )
+      payment.paid = true;
+    /* The first record in the draft's own verb after an opening share is the record that share
+     * paid: counted once between them. */
+    if (
+      openingShare &&
+      denied?.ownVerb?.test(segment.verb) &&
+      !(PAYMENT_VERB.test(segment.verb) || SETTLES.test(segment.verb))
+    ) {
+      openingShare = false;
+      continue;
+    }
+    openingShare = false;
+    /* An opening payment with a figure, by the held customer and into the business, is the payment
+     * of the record in the draft's own verb that follows, as an opening share is ("Sorry, Bola paid
+     * 40k cash. Sold 3 caps at 50k to Bola"; Codex on #449 at 9ffd652). Anyone else paying ("Sorry,
+     * Ada paid 40k cash") is a record of its own. */
+    if (
+      records === 0 &&
+      !afterRecord &&
+      openingOwnPayment(text.slice(0, segment.index), segment, ownPayment, denied, whole)
+    ) {
+      records += 1;
+      openingShare = true;
+      continue;
+    }
+    records += 1;
+  }
+  return records;
+}
+
+/** Whether a message opens with the held customer's own payment of a figure, with at most how it
+ * was paid after it ("Bola paid 40k cash"), into the business. */
+function openingOwnPayment(
+  before: string,
+  segment: { verb: string; text: string },
+  ownPayment: RegExp | null,
+  held: HeldRecord | null,
+  /* The whole message: a sale it restates to another customer is not the one this pays (Codex on
+   * #449 at ea4f159). */
+  message: string,
+): boolean {
+  return (
+    held !== null &&
+    ownPayment === PAYMENT_VERB &&
+    !heldPayerRestatedElsewhere(before, segment.verb, held, message) &&
+    PAYMENT_VERB.test(segment.verb) &&
+    !MERCHANT_RECEIVES.test(segment.verb) &&
+    isParty(payerSpan(before).words, held.party) &&
+    !payeeElsewhere(segment.text, ownPayment) &&
+    /^\p{L}+\s+(?:₦|NGN|N)?\s*\d[\d,.]*\s*[km]?(?:\s+(?:cash|transfer|pos|(?:by|via|in|through|with)\s+(?:cash|transfer|bank\s+transfer|pos|card)))?[\s.,;:!?]*$/iu.test(
+      segment.text,
+    )
+  );
+}
+
+/* Between two figures of one restated record: at most an item word, then "at", "for" or "@". */
+/* Something must stand between them ("10 ankara for 50k 10 ankara" is the figures twice). */
+/* "and" or a comma may part the draft's own lines ("3 caps at 50k and 2 bags"; Codex on #449 at
+ * b01e9ee); every figure is still checked against the draft. A word may carry a hyphen ("t-shirts"). */
+const HELD_FIGURE_GAP =
+  /^(?=[^]*[\p{L}@,])\s*(?:(?:,\s*)?and(?![\p{L}\p{N}])\s*|,\s*)?((?:\p{L}+(?:[-'’]\p{L}+)*\s+)*?)(?:(?:at|for|@)\s*)?(?:₦|NGN|N)?\s*$/iu;
+
+/** `HELD_FIGURE_GAP` on the text with each run of space read as one, so its spaces are scanned once
+ * (Codex on #449 at 3444bd9). */
+function heldFigureGap(text: string): RegExpExecArray | null {
+  return HELD_FIGURE_GAP.exec(text.replace(/\s+/gu, ' '));
+}
+
+/* Words, perhaps hyphenated ("t-shirts"), and nothing else. */
+const HELD_WORDS = /^\p{L}+(?:[-'’]\p{L}+)*(?:\s+\p{L}+(?:[-'’]\p{L}+)*)*$/u;
+
+/** Whether every word is one of the draft's item words ("red caps" beside red caps; Codex on #449
+ * at a430bed) or a measuring unit ("12 kg", "12 pcs"; Codex on #449 at e08ad4a). No words is true. */
+function itemWordsHeld(text: string | undefined, words: ReadonlySet<string>): boolean {
+  return (text?.toLowerCase().match(/\p{L}+/gu) ?? []).every(
+    (w) => UNIT_WORDS.has(w) || itemWordHeld(w, words),
+  );
+}
+
+/** Whether a segment denies a payment of a figure ("Bola hasn't paid 50k yet"; Codex on #449 at
+ * b5ee0fd): a payment verb with nothing but its figure, negated right before it. Only the denial's
+ * own clause is read, up to its sentence end, so the next sentence's subject is no part of it ("No,
+ * I didn't pay 5k. I paid 6k"; Codex on #449 at c5f075f, on the owner's instruction of 4 Dec 2026).
+ * Whatever follows the denial is read as its own segment: another party's or another kind's record
+ * there is still counted (independent review of #449 at 71f7c7b). A denial with more in its own
+ * clause ("didn't pay 5k for diesel") denies no bare figure. */
+function deniesPaymentFigure(
+  text: string,
+  segment: { verb: string; text: string; index: number },
+  party: readonly (readonly string[])[] | null = null,
+) {
+  const own = /^[^.;!?\n]*[.;!?\n]/u.exec(segment.text)?.[0] ?? null;
+  /* The denial's own clause alone only when the next sentence is the same payer paying a bare
+   * figure the same way ("No, I didn't pay 5k. I paid 6k"); another payer, money coming in, a payee
+   * or a purpose there ("Bola paid 3k", "I received 3k", "I paid the mechanic 6k") keeps the whole
+   * segment, counted as before. */
+  const clause =
+    own !== null && replacesDeniedPayment(text, segment, own, party) ? own : segment.text;
+  return (
+    /\d/u.test(clause) &&
+    PAYMENT_VERB.test(segment.verb) &&
+    !MERCHANT_RECEIVES.test(segment.verb) &&
+    PAYMENT_ONLY.test(
+      clause
+        .trim()
+        .replace(/\s+/gu, ' ')
+        .replace(/\s+yet(?=[\s,.;!:&-]*$)/iu, ''),
+    ) &&
+    /(?:(?<![\p{L}\p{N}])(?:not|never)|n['\u2019]t)(?:\s+(?:yet|fully|already))?\s*$/iu.test(
+      text.slice(Math.max(0, segment.index - 40), segment.index),
+    )
+  );
+}
+
+/** Whether, after a denied payment's own clause, the next sentence is its payer paying a bare
+ * figure the same way: the denial's correction, not another record. */
+function replacesDeniedPayment(
+  text: string,
+  segment: { verb: string; text: string; index: number },
+  own: string,
+  party: readonly (readonly string[])[] | null = null,
+): boolean {
+  const before = text.slice(0, segment.index);
+  const denier =
+    /(\p{L}+)\s+(?:(?:did|does|do|has|have|had)\s*n['\u2019]?t|(?:did|does|do|has|have|had)\s+not|never|not)(?:\s+(?:yet|fully|already))?\s*$/iu.exec(
+      before,
+    )?.[1];
+  const payer = segment.text.slice(own.length).trim();
+  if (!denier || !/^\p{L}+$/u.test(payer)) return false;
+  const same =
+    denier.toLowerCase() === payer.toLowerCase() ||
+    (/^(?:i|we)$/iu.test(denier) && /^(?:i|we)$/iu.test(payer));
+  /* A pronoun, or the held customer's own name again ("Bola didn't pay 40k. Bola paid 50k"; Codex on
+   * #449 at 2d806c4). Another party named twice ("Ada didn't pay 40k. Ada paid 50k" beside Bola's
+   * sale) keeps the whole segment, counted as before. */
+  if (!same || !(/^(?:i|we|she|he|they)$/iu.test(payer) || isParty([payer.toLowerCase()], party)))
+    return false;
+  const next = text.slice(segment.index + segment.text.length);
+  const verb = /^\p{L}+/u.exec(next)?.[0] ?? '';
+  if (!PAYMENT_VERB.test(verb) || MERCHANT_RECEIVES.test(verb)) return false;
+  const sentence = /^[^.;!?\n]*/u.exec(next)?.[0] ?? next;
+  return /\d/u.test(sentence) && PAYMENT_ONLY.test(sentence.trim().replace(/\s+/gu, ' '));
+}
+
+/* A negation right before a verb: "didn't buy", "did not buy", "never bought". */
+const NEGATED_VERB = /(?:\bdid\s*n['’]?t|\bdid\s+not|\bnever|\bnot)\s*$/iu;
+
+/** Whether a segment denies the waiting record: the draft's own verb, negated, and every figure the
+ * draft's own ("No, I didn't buy 10 ankara, I bought 12 ankara" beside 10 ankara). */
+function deniesDraft(
+  before: string,
+  segment: { verb: string; text: string },
+  held: HeldRecord,
+): boolean {
+  if (!held.figures || !NEGATED_VERB.test(before)) return false;
+  if (!held.ownVerb) {
+    /* A waiting payment has no verb of its own: its payment verb, denied by its own payer or with no
+     * payer named ("No, Bola didn't pay 40k, she paid 50k"; Codex on #449 at 30952eb). */
+    if (!held.paymentVerb?.test(segment.verb)) return false;
+    const subject = before.replace(NEGATED_VERB, '');
+    const words = subject.trim().split(/\s+/u);
+    const token = (words.at(-1) ?? '').replace(/[^\p{L}\p{N}]/gu, '');
+    const merchantReceives = MERCHANT_RECEIVES.test(segment.verb);
+    const payerOk =
+      token === '' ||
+      /[^\p{L}\p{N}]$/u.test(words.at(-1) ?? '') ||
+      HEAD_CONNECTOR.test(token) ||
+      (merchantReceives
+        ? /^(?:i|we)$/iu.test(token)
+        : /^(?:she|he|they|customer)$/iu.test(token) ||
+          isParty(payerSpan(subject).words, held.party));
+    if (!payerOk || otherCustomer(words)) return false;
+  } else if (!held.ownVerb.test(segment.verb)) return false;
+  const figures = [...segment.text.matchAll(ANY_FIGURE)];
+  return figures.length > 0 && figures.every((f) => figureHeld(f[1]!.trim(), held.figures!));
+}
+
+/* The verbs that state each kind of record, and the payment verbs its own payment may use (money in
+ * for a sale or an order; money out for a purchase or an expense). A correction's verb outside them
+ * ("returned", "borrowed", "sold" beside a purchase) states another record (independent review of
+ * #449 at 07bc563). */
+const OWN_VERBS: Readonly<Record<string, RegExp>> = {
+  /* Each inflection the record scanner reads (\`RECORD_VERBS\`), so "I was charging 50k not 40k" is
+   * the sale's own verb (Codex on #449 at aafb685). */
+  RecordSale:
+    /^(?:sold|sell|sells|selling|charged|charge|charges|charging|invoiced|invoice|invoices|invoicing)$/iu,
+  RecordOrder: /^(?:ordered|order|orders|ordering)$/iu,
+  /* Goods collected from a supplier (`supply-1` in the AI eval set; Codex on #449 at dcde349), only
+   * with the held goods named (`collectsOtherThanGoods`). */
+  /* The progressive forms the gate reads as record verbs are the record's own too ("I was buying 12
+   * ankara not 10"; Codex on #449 at 9ffd652). */
+  RecordPurchase:
+    /^(?:bought|buy|buys|buying|purchased|purchase|purchases|purchasing|collected|collect|collects|collecting)$/iu,
+  RecordExpense: /^(?:spent|spend|spends|spending|bought|buy|buys|buying)$/iu,
+  /* Stock used or taken out (Codex on #449 at b01e9ee). */
+  AdjustInventory:
+    /^(?:used|use|uses|took|take|takes|added|add|adds|adding|restocked|restock|restocks|restocking|removed|remove|removes|removing)$/iu,
+};
+/* Collecting is a purchase's own verb only for the held goods: "collected 60k" beside a purchase is
+ * money coming in, and "collected 10 lace" other goods. */
+const COLLECTS = /^(?:collected|collect|collects|collecting)$/iu;
+/** Whether a segment collects the held purchase's own goods: the purchase itself, never its payment
+ * (Codex on #449 at 9e8baf0 and dbbe2ad). */
+function collectsHeldGoods(verb: string, body: string, held: HeldRecord | null): boolean {
+  return (
+    held !== null &&
+    COLLECTS.test(verb) &&
+    held.ownVerb === OWN_VERBS['RecordPurchase'] &&
+    !collectsOtherThanGoods(verb, body, held)
+  );
+}
+/** Whether a purchase's head or restatement collects something other than the held goods: no word
+ * after the verb is one of the draft's item words. */
+function collectsOtherThanGoods(verb: string, body: string, held: HeldRecord): boolean {
+  if (!COLLECTS.test(verb) || held.ownVerb !== OWN_VERBS['RecordPurchase']) return false;
+  const words =
+    body
+      .slice(verb.length)
+      .toLowerCase()
+      .match(/\p{L}+/gu) ?? [];
+  return !words.some((w) => !UNIT_WORDS.has(w) && itemWordHeld(w, held.words));
+}
+/* A stock adjustment's own verbs follow its direction: an addition is never a removal's own head
+ * ("No, remove 4 caps from stock not 3 pcs. Add 4 caps to stock not 3 pcs"; Codex on #449 at
+ * 24c82a1). */
+/* Progressive forms included ("I was using 4 caps"; Codex on #449 at f12d1c8). */
+const STOCK_OUT_VERBS =
+  /^(?:used|use|uses|using|took|take|takes|taking|removed|remove|removes|removing)$/iu;
+/* Restocking is adding (Codex on #449 at 92811e4). */
+const STOCK_IN_VERBS = /^(?:added|add|adds|adding|restocked|restock|restocks|restocking)$/iu;
+function ownVerbsOf(kind: string, command: Record<string, unknown>): RegExp | null {
+  if (kind === 'AdjustInventory') {
+    const delta = command['quantityDelta'];
+    if (typeof delta === 'number' && delta < 0) return STOCK_OUT_VERBS;
+    if (typeof delta === 'number' && delta > 0) return STOCK_IN_VERBS;
+  }
+  return OWN_VERBS[kind] ?? null;
+}
+
+/* No payment verb at all: the payment verbs of a kind that has no payment of its own. */
+const NO_PAYMENT = /(?!)/u;
+const MONEY_OUT =
+  /^(?:paid|pay|pays|paying|transferred|transfer|transfers|transferring|sent|send|sends|sending)$/iu;
+const OWN_PAYMENT_VERBS: Readonly<Record<string, RegExp>> = {
+  RecordSale: PAYMENT_VERB,
+  /* An order carries no payment (`RecordOrder` has no payment field): a payment beside it is
+   * another record (Codex on #449 at 8510f8e). */
+  RecordOrder: NO_PAYMENT,
+  RecordPayment: PAYMENT_VERB,
+  RecordPurchase: MONEY_OUT,
+  RecordExpense: MONEY_OUT,
+};
+
+/** A draft's kind: its intent, or what its fields say (a sale's items, a purchase's product). */
+function draftKind(command: Record<string, unknown>): string | null {
+  if (typeof command['intent'] === 'string') return command['intent'];
+  if (Array.isArray(command['items'])) return 'RecordSale';
+  if (typeof command['productMention'] === 'string') return 'RecordPurchase';
+  return null;
+}
+
+/* Words that add a record rather than restate one. */
+/* A clause opened by a word that sets it apart, with an amount of its own. */
+const SEPARATE_CLAUSE =
+  /(?:^|[.;,!?\n])\s*(?:separately|also|additionally|in\s+addition|plus)(?![\p{L}\p{N}]),?[^.;,!?\n]*?(?:\d|(?<![\p{L}\p{N}])(?:the\s+(?:rest|balance|remainder)|half)(?![\p{L}\p{N}]))/iu;
+/* A clause after a sentence break with an amount and a trailing word that adds it ("Diesel 6k as
+ * well", "Diesel 6k too"), verb or none (Codex on #449 at 9e8baf0). */
+const TRAILING_ADDITION =
+  /[.;!?\n][^.;!?\n]*\d[^.;!?\n]*?(?<![\p{L}\p{N}])(?:as\s+well|too|also)\s*(?=$|[.;!?\n])/iu;
+const ADDS_ANOTHER_RECORD =
+  /(?<![\p{L}\p{N}])(?:also|another|again|too|plus|extra|additional|more|separately|as\s+well)(?![\p{L}\p{N}])/iu;
+
+/** A waiting draft's own figures and the words naming what it records. */
+interface HeldRecord {
+  /* Null after a correcting phrase: there, no figure is the draft's to repeat. */
+  readonly figures: DraftFigures | null;
+  readonly words: ReadonlySet<string>;
+  /* Each of its item names as words in order (["seven", "up"]), so a name is matched whole rather
+   * than from words of different items (Codex on #449 at bca8aaa). */
+  readonly names: readonly (readonly string[])[];
+  /* The verbs that state this kind of record, if known. */
+  readonly ownVerb: RegExp | null;
+  /* The payment verbs its own payment may use. */
+  readonly paymentVerb: RegExp | null;
+  /* Each name of the customer it names, as words in order, if any (["bola", "ige"]). */
+  readonly party: readonly (readonly string[])[];
+  /* The draft's own customer names before any name this message corrects it to was added to
+   * `party` (see `withCorrectedCustomer`). */
+  readonly heldParty?: readonly (readonly string[])[];
+  /* Whether it can carry a discount the merchant gives: only a sale (or a draft of unknown kind). */
+  readonly holdsDiscount: boolean;
+  /* Whether it holds a delivery fee of its own: then "Delivery fee 5k" after a correction is that
+   * field, not another item (Codex on #449 at c5f075f). */
+  readonly holdsDeliveryFee?: boolean;
+  /* A purchase's description words ("ankara"), the draft's own only in a head before the first
+   * correcting phrase, where its figures are still checked: after one, "bought diesel 20k not 10k"
+   * is another record (independent review of #449 at 1228206; Codex on #449 at 8510f8e and
+   * 9ffd652). */
+  readonly descriptionWords: ReadonlySet<string>;
+  /* Whether the message is one clause that ends at its only correcting phrase's figure: only then may
+   * a corrected head carry the draft's own purpose or customer (`ownQualifiedItem`; independent review
+   * of #449 at 908330b). */
+  readonly soleCorrection?: boolean;
+}
+
+/** The words naming what a draft records: its items' names and a purchase's product. */
+function heldRecord(
+  command: Record<string, unknown>,
+  /* The names this message gives the draft's customer token, resolved by the caller (in production
+   * the draft holds a vault token, never a name). */
+  customerNames: readonly string[] = [],
+): HeldRecord {
+  const names: string[] = [];
+  const items = Array.isArray(command['items']) ? (command['items'] as unknown[]) : [];
+  for (const item of items) {
+    const name = item && typeof item === 'object' ? (item as { name?: unknown }).name : null;
+    if (typeof name === 'string') names.push(name);
+  }
+  if (typeof command['productMention'] === 'string') names.push(command['productMention']);
+  /* A stock adjustment may say where the stock goes ("remove 4 caps from stock"; Codex on #449 at
+   * a903344). */
+  const kindOf = draftKind(command);
+  /* An expense names what it was for only in its description ("fuel for generator"). */
+  if (command['intent'] === 'RecordExpense' && typeof command['description'] === 'string')
+    names.push(command['description']);
+  const words = new Set<string>();
+  for (const name of names) {
+    for (const w of name.toLowerCase().match(/\p{L}+/gu) ?? []) words.add(w);
+  }
+  if (kindOf === 'AdjustInventory') {
+    for (const w of ['from', 'to', 'into', 'in', 'on', 'off', 'the', 'our', 'my', ...STOCK_PLACES])
+      words.add(w);
+  }
+  const customer = command['customer'];
+  const mention =
+    customer && typeof customer === 'object' ? (customer as { mention?: unknown }).mention : null;
+  const party = [...(typeof mention === 'string' ? [mention] : []), ...customerNames]
+    .map((name) => name.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? [])
+    .filter((words) => words.length > 0);
+  const kind = draftKind(command);
+  const descriptionWords = new Set<string>(
+    kind === 'RecordPurchase' && typeof command['description'] === 'string'
+      ? (command['description'].toLowerCase().match(/\p{L}+/gu) ?? [])
+      : [],
+  );
+  return {
+    descriptionWords,
+    party,
+    holdsDiscount: kind === null || kind === 'RecordSale',
+    holdsDeliveryFee: Number(command['deliveryFee'] ?? 0) > 0,
+    figures: draftFigures(command),
+    words,
+    names: names
+      .map((name) => name.toLowerCase().match(/\p{L}+/gu) ?? [])
+      .filter((ws) => ws.length > 0),
+    ownVerb: kind ? ownVerbsOf(kind, command) : null,
+    paymentVerb: kind ? (OWN_PAYMENT_VERBS[kind] ?? null) : null,
+  };
+}
+
+/** Whether an item word is one of the draft's, singular or plural. */
+function itemWordHeld(word: string, words: ReadonlySet<string>): boolean {
+  if (words.has(word)) return true;
+  for (const w of words) {
+    if (word === `${w}s` || word === `${w}es` || w === `${word}s` || w === `${word}es`) return true;
+  }
+  return false;
+}
+
+/** Whether the draft holds this figure, as a count or as money in kobo. */
+function figureHeld(figure: string, held: DraftFigures): boolean {
+  const plain = Number(figure.replace(/,/gu, ''));
+  const k = figureKobo(figure);
+  return (
+    (Number.isFinite(plain) && held.quantities.includes(plain)) ||
+    (k !== null && held.moneyKobo.includes(k))
+  );
+}
+
+/* A name corrected for another: "Ada not Bola", "it was Ada, not Bola", or "it was Ada" alone (Codex
+ * on #449 at e6eb961). */
+const NAME_CORRECTION =
+  /(?<![\p{L}\p{N}])(?:(?:change|changed|switch|make)[^\S\n]+(?:the[^\S\n]+|it[^\S\n]+)?(?:customer|buyer|client|name|person|payer)?[^\S\n]*to[^\S\n]+\p{L}+|(?:customer|buyer|client|name|payer)[^\S\n]+(?:should[^\S\n]+be|is|was)[^\S\n]+\p{L}+|\p{L}+[\s,]+not[^\S\n]+(?!(?:yet|fully|completely|paid|sure)(?![\p{L}\p{N}]))\p{L}+|(?:it|that|customer|buyer)[^\S\n]+(?:was|is)[^\S\n]+\p{L}+|it['’]s[^\S\n]+\p{L}+)/iu;
+
+/** Whether a clause after the first record verb corrects a name alone, with no record verb of its
+ * own ("Sorry, spent 40k on diesel. Change customer to Ada"; Codex on #449 at 8510f8e): that is the
+ * correction, so the record before it is another. */
+function trailingNameCorrection(text: string): boolean {
+  /* Joined by "and" or "then" as well as by punctuation ("spent 40k on diesel and change customer to
+   * Ada"; Codex on #449 at 7440a8c). */
+  return text
+    .split(/[.;,!?\n]|(?<![\p{L}\p{N}])(?:and|then)(?![\p{L}\p{N}])/iu)
+    .some((clause) => NAME_CORRECTION.test(clause) && recordSegments(clause).length === 0);
+}
+
+/* A clause that corrects a figure of the draft by naming its field ("Price is 50k", "the amount was
+ * 60k", "quantity 4"). */
+const FIELD_FIGURE =
+  /^\s*(?:(?:no|sorry|and|then|so|ok|okay|also)[\s,]+)*(?:the\s+|its\s+|my\s+)?(?:(?:unit\s+|selling\s+)?price|amount|total|cost|quantity|qty|figure|sum)(?:\s+(?:is|was|should\s+be|=|of|to\s+be))?\s*:?\s*(?:₦|NGN|N)?\s*\d/iu;
+
+/* A field that completes a record already stated rather than correcting another ("total 150k"). */
+const TOTAL_FIGURE =
+  /^\s*(?:(?:and|then|so|ok|okay)[\s,]+)*(?:the\s+|its\s+|my\s+)?(?:total|amount|sum)(?![\p{L}\p{N}])/iu;
+
+/** Whether a clause after the first record verb corrects a figure alone, with no record verb of its
+ * own ("Sorry, spent 40k on diesel. Price is 50k"; Codex on #449 at 30952eb): that is the
+ * correction, so the record before it is another. `ownRecord`: the first record restates the waiting
+ * draft (its own verb and item word, opened by at most an apology), so a total or amount after it
+ * is that record's own ("Sorry, sold 3 caps at 50k, total 150k"; Codex on #449 at 6b1e605). */
+function trailingFigureCorrection(text: string, ownRecord = false): boolean {
+  return text
+    .split(/[;,!?\n]|[.](?!\d)|(?<![\p{L}\p{N}])(?:and|then)(?![\p{L}\p{N}])/iu)
+    .slice(1)
+    .some(
+      (clause) =>
+        FIELD_FIGURE.test(clause) &&
+        !(ownRecord && TOTAL_FIGURE.test(clause)) &&
+        recordSegments(clause).length === 0,
+    );
+}
+
+const JOINING_WORD =
+  /^(?:for|on|of|to|from|into|in|at|by|with|the|a|an|and|or|my|our|off|stock|inventory|store|shelf|warehouse)$/u;
+
+/** Whether a record segment restates the waiting draft: the draft's own verb, one of its item words,
+ * and at most an apology before it. */
+function restatesOwnRecord(
+  lead: string,
+  segment: { verb: string; text: string },
+  record: HeldRecord | null,
+): boolean {
+  if (!record?.ownVerb?.test(segment.verb) || !RESTATEMENT_OPENER.test(lead)) return false;
+  /* A joining word the draft's description shares ("for" in "fuel for generator") is no match:
+   * only a word naming the goods or purpose is (Codex on #449 at 717f688). */
+  return (segment.text.toLowerCase().match(/\p{L}+/gu) ?? []).some(
+    (w) => !JOINING_WORD.test(w) && itemWordHeld(w, record.words),
+  );
+}
+
+/** The text without the joiners that end it (spaces, ",", ";", ":", "&", "-", "and"), scanned from
+ * the end so a long run of spaces is read once (Codex on #449 at 3444bd9). */
+function withoutTrailingJoiners(text: string): string {
+  let end = text.length;
+  for (;;) {
+    if (end > 0 && /[\s,;:&-]/u.test(text[end - 1]!)) {
+      end -= 1;
+    } else if (
+      end >= 3 &&
+      /^and$/iu.test(text.slice(end - 3, end)) &&
+      !/[\p{L}\p{N}]/u.test(text[end - 4] ?? '')
+    ) {
+      end -= 3;
+    } else {
+      return text.slice(0, end);
+    }
+  }
+}
+
+/* A comma straight after a time word ("today, for diesel", "yesterday, from Ada") does not close the
+ * payment's own clause (Codex on #449 at 3e1a2a2): the time qualifies the payment, so what follows
+ * is still read as its purpose or party. */
+const TIME_COMMA =
+  /(?<![\p{L}\p{N}])(today|yesterday|tonight|this\s+morning|this\s+afternoon|this\s+evening|last\s+night|last\s+week|this\s+week|(?:on\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))\s*,/giu;
+/* A comma after the payment's method ("I paid 6k not 5k by cash, for diesel") keeps what follows in
+ * the same clause, like a time word's (Codex on #449 at dbbe2ad), with or without the preposition
+ * ("I paid 6k not 5k cash, for diesel"; Codex on #449 at e15278d). */
+const METHOD_COMMA =
+  /(?<![\p{L}\p{N}])((?:(?:in|by|via|through|with)\s+)?(?:cash|transfer|bank\s+transfer|pos|bank|card))\s*,/giu;
+function joinTimeComma(text: string): string {
+  return text.replace(TIME_COMMA, '$1 ').replace(METHOD_COMMA, '$1 ');
+}
+
+/* A figure as a field correction writes it: "4k", "₦4,000", "4000 naira". */
+const HELD_FIELD_FIGURE = String.raw`(?:₦|n)?\d[\d,]*(?:\.\d+)?\s*(?:k|m|naira)?`;
+/** Text with "also", "plus" or "additionally" removed where it opens a clause that only corrects a
+ * named field the waiting draft holds: its delivery fee ("Also delivery fee 4k not 3k", "Plus the
+ * delivery fee should be 4k") or its discount ("Plus discount 4k not 3k"). A field the draft does not
+ * hold ("Also delivery fee 4k" beside a sale with none), or a clause with anything else in it, keeps
+ * its additive word and is read as before (Codex on #449 at e146754). */
+function withoutAdditiveFieldCorrections(text: string, stored: Record<string, unknown>): string {
+  const fields: string[] = [];
+  if (Number(stored['deliveryFee'] ?? 0) > 0)
+    fields.push(String.raw`(?:delivery|shipping)(?:\s+(?:fee|fees|charge|charges|cost))?`);
+  if (Number(stored['discount'] ?? 0) > 0) fields.push('discount');
+  if (fields.length === 0) return text;
+  const field = String.raw`(?:the\s+)?(?:${fields.join('|')})`;
+  const correction = String.raw`(?:${field}\s+(?:(?:is|was)\s+)?${HELD_FIELD_FIGURE}\s*,?\s+(?:not|instead\s+of|rather\s+than)\s+${HELD_FIELD_FIGURE}|${field}\s+(?:should\s+be|is|was)\s+${HELD_FIELD_FIGURE})`;
+  const additive = new RegExp(
+    String.raw`(^|[.;!?\n])(\s*)(?:also|plus|additionally),?\s+(?=${correction}\s*(?:$|[.;!?\n]))`,
+    'giu',
+  );
+  /* Only when every clause is a correction ending at its figure and every later clause is such a
+   * field correction: anything else in the message ("Ada 2 hats") keeps the additive word, and the
+   * message is read as before (independent review of #449 at 908330b). */
+  const clauses = text.split(/[.;!?\n]/u).filter((clause) => clause.trim() !== '');
+  const fieldOnly = new RegExp(
+    String.raw`^\s*(?:(?:also|plus|additionally),?\s+)?${correction}\s*$`,
+    'iu',
+  );
+  if (
+    clauses.length < 2 ||
+    !plainCorrectionClause(clauses[0]!) ||
+    !clauses.slice(1).every((clause) => fieldOnly.test(clause))
+  )
+    return text;
+  return text.replace(additive, '$1$2');
+}
+
+/** Whether a clause is one plain correction and nothing else: at most an opener ("No,"), no joining
+ * word, comma (a thousands separator, "6,000", is none; Codex on #449 at 16a35b1) or additive word, one correcting phrase at its end, and at most one figure before it
+ * ("No, sold 4 caps to Bola not 3"; "Ada 2 hats and sold 4 caps to Bola not 3" is not; independent
+ * review of #449 at 53bebbf). */
+function plainCorrectionClause(clause: string): boolean {
+  const body = clause
+    .replace(/^\s*(?:(?:no+|nope|nah|sorry|correction|oh|ok|okay)\s*[,:!-]?\s*)*/iu, '')
+    /* A comma setting off the correcting phrase ("to Bola, not 3") joins nothing (Codex on #449 at
+     * 5b42f43). */
+    .replace(/,\s*(?=(?:not|instead\s+of|rather\s+than|should\s+be)(?![\p{L}\p{N}]))/iu, ' ');
+  if (
+    /[&+:]|(?<!\d),|,(?!\d{3}(?!\d))|(?<![\p{L}\p{N}])(?:and|then|also|another|plus|too|more|again|extra|additional|separately|as\s+well)(?![\p{L}\p{N}])/iu.test(
+      body,
+    )
+  )
+    return false;
+  const phrases = [
+    ...body.matchAll(
+      /(?<![\p{L}\p{N}])(?:not|instead\s+of|rather\s+than|should\s+be)(?![\p{L}\p{N}])/giu,
+    ),
+  ];
+  if (phrases.length !== 1 || !endsAtCorrection(body)) return false;
+  return (body.slice(0, phrases[0]!.index).match(/\d[\d,.]*/gu) ?? []).length <= 1;
+}
+
+/** Whether a clause ends at a correcting phrase's figure ("No, price 50k not 40k"), with the
+ * pointing words `REPLACED_FIGURE` and `CORRECTING_PHRASE` also allow ("not the 5k"; Codex on #449
+ * at 2269231). */
+function endsAtCorrection(clause: string): boolean {
+  return new RegExp(
+    String.raw`(?<![\p{L}\p{N}])(?:(?:not|instead\s+of|rather\s+than)(?:\s+(?:the|that|this|it|its|it's|was|paid)){0,2}|should\s+be)\s+${HELD_FIELD_FIGURE}\s*$`,
+    'iu',
+  ).test(clause);
+}
+
+/** Whether the words right after a corrected payment's correcting phrase name someone else as its
+ * payer or payee ("I received 50k not 40k from Ada", "Bola paid 50k not 40k to Ada"; Codex on #449
+ * at f95dd93). The merchant ("to me", "to my account"), the held customer paying ("from Bola") and a pronoun are the
+ * record's own; a method ("by transfer") names nobody. */
+function partyAfterCorrection(
+  tail: string,
+  party: readonly (readonly string[])[] | null | undefined,
+  /* The whole message, which may restate the sale to another customer (see `restatedElsewhere`;
+   * Codex on #449 at 6e33f44). */
+  message: string = tail,
+): boolean {
+  /* A comma closing the correcting phrase ("received 50k, not 40k, from Ada") opens the same clause
+   * (Codex on #449 at 3ae789f). */
+  tail = tail.replace(/^\s*,/u, '');
+  /* Anywhere in the payment's own clause, not only right after the correcting phrase or its method
+   * ("by transfer from Ada"; Codex on #449 at 4b63ca7): a time or a method before the party ("I
+   * received 50k not 40k today from Ada") does not hide it (Codex on #449 at ea4f159). Each "from" or
+   * "to" is read up to the next one. */
+  const clause = joinTimeComma(tail).split(/[,.;:!?\n]/u)[0] ?? '';
+  const marks = [...clause.matchAll(/(?<![\p{L}\p{N}])(?:from|to|into)\s+/giu)];
+  return marks.some((mark, i) => {
+    const span = clause.slice(mark.index + mark[0].length, marks[i + 1]?.index ?? clause.length);
+    const rest = span.split(
+      /(?<![\p{L}\p{N}])(?:by|via|through|in|on|and|then|today|yesterday|tonight|(?:this|last)\s+(?:morning|afternoon|evening|night|week))(?![\p{L}\p{N}])/iu,
+    )[0]!;
+    /* Only money going to the merchant ("to me", "into my account") is the merchant's own; money
+     * "from my wallet" comes from the merchant, never the customer (Codex on #449 at c311a6d). */
+    if (TO_MERCHANT.test(rest.trim())) return /^from\s/iu.test(mark[0]);
+    const words = (rest.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? []).filter(
+      (w) => !/^(?:the|a|cash|transfer|pos)$/u.test(w),
+    );
+    if (words.length === 0) return false;
+    /* A pronoun is the customer paying ("from her"); money paid "to her" goes to someone other than
+     * the merchant (Codex on #449 at 7046dfc). */
+    if (
+      words.length === 1 &&
+      /^from\s/iu.test(mark[0]) &&
+      /^(?:her|him|them|customer|client|buyer)$/u.test(words[0]!)
+    )
+      return false;
+    /* The record's own payment comes in, so its customer is only ever the payer ("from Bola"):
+     * money paid "to Bola" goes out, a record of its own (Codex on #449 at 574c81d). */
+    if (!/^from\s/iu.test(mark[0])) return true;
+    return !isParty(words, party) || restatedElsewhere(message, words);
+  });
+}
+
+/* When or how a payment was made, closing a clause ("yesterday", "in cash", "on Monday"). */
+const PAYMENT_QUALIFIER_TAIL = new RegExp(
+  String.raw`(?:\s+(?:${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|cash|transfer|pos|already|(?:in|by|via|through|with)\s+${PAYMENT_CHANNEL}))+\s*$`,
+  'iu',
+);
+/** Whether a purpose follows a corrected payment's correcting phrase, perhaps after its method, that
+ * is not the waiting record's own ("I paid 6k not 5k for diesel" beside a transport expense; Codex
+ * on #449 at 64db4bd): then the payment is for a record of its own. A time ("on Monday") or the
+ * record itself ("for it") is no purpose (`OWN_PURPOSE`, `ON_PURPOSE`). */
+function purposeAfterCorrection(tail: string, held: HeldRecord | null): boolean {
+  /* Anywhere in the payment's own clause, not only right after the correcting phrase: a time or a
+   * method before the purpose ("I paid 6k not 5k today for diesel") does not hide it (Codex on #449
+   * at 4ed1a27). Each "for" or "on" is read up to the next one. */
+  /* A comma closing the correcting phrase ("I paid 6k, not 5k, for diesel") opens the same clause
+   * (Codex on #449 at 3ae789f). */
+  const own = joinTimeComma(tail.replace(/^\s*,/u, '')).split(/[,.;:!?\n]/u)[0] ?? '';
+  const marks = [...own.matchAll(/(?<![\p{L}\p{N}])(?:for|on)\s+/giu)];
+  return marks.some((mark, i) => {
+    const clause = own.slice(mark.index, marks[i + 1]?.index ?? own.length);
+    if (!OWN_PURPOSE.test(clause) && !ON_PURPOSE.test(clause)) return false;
+    /* When or how it was paid after the purpose is no part of it ("for fuel yesterday", "for fuel
+     * in cash"; Codex on #449 at 166a825). */
+    const words = (
+      clause
+        .replace(/^(?:for|on)\s+/iu, '')
+        .replace(PAYMENT_QUALIFIER_TAIL, '')
+        .toLowerCase()
+        .match(/\p{L}+/gu) ?? []
+    ).filter((w) => !/^(?:the|a|an|my|our|his|her|their)$/u.test(w));
+    if (words.length === 0) return false;
+    return !(held && itemWordsHeld(words.join(' '), held.words));
+  });
+}
+
+/** Whether the text from a record verb up to the next correcting phrase is that correction's own
+ * head ("she paid 50k" before "not 40k", "sold 4 wigs" before ", not 3"): one replacement figure, in
+ * the same sentence, with at most one word after it (the item it counts); any figure before it must be
+ * the waiting draft's own, unchanged. A purpose or a party after
+ * the figure ("Paid 6k for diesel, not 5k", "Paid 6k on diesel, not 5k", "Sold 4 caps to Bola, not
+ * 3"), or a second figure, makes it a record of its own (independent review of #449 at f7445d1). */
+function opensNextCorrection(
+  segment: string,
+  held: HeldRecord | null,
+  /* The held customer is the head's subject: "Bola bought 3 caps" restates Bola's sale (Codex on
+   * #449 at db2bc8a). */
+  customerBuys = false,
+): boolean {
+  const head = withoutTrailingJoiners(segment);
+  if (RECORD_SENTENCE_BREAK.test(head)) return false;
+  const figures = [...head.matchAll(ANY_FIGURE)];
+  if (figures.length === 0) return false;
+  /* Figures before the replacement are the corrected record's own only when the waiting draft holds
+   * each of them unchanged and nothing but an item word and "at" or "for" stands between them ("No,
+   * sold 3 caps at 50k not 40k" beside 3 caps at 40k; Codex on #449 at 48af8d5). A figure the draft
+   * does not hold ("No, 4 not 3, sold 2 bags at 10k not 5k" beside 3 bags) or a party between them
+   * is another record. */
+  /* Nothing between the verb and the first figure but whom it was paid to as a pronoun: "sold Ada 3
+   * caps", "sold another 3 caps", "bought from Musa 10 ankara" or "paid Musa 6k" names something else
+   * (independent review of #449 at af6baf7 and 4185f07). */
+  const verb = /^\p{L}+/u.exec(head)?.[0] ?? '';
+  /* Beside a draft, the head's verb is the draft's own kind or its own payment. */
+  if (
+    held &&
+    !held.ownVerb?.test(verb) &&
+    !held.paymentVerb?.test(verb) &&
+    !(customerBuys && held.ownVerb === OWN_VERBS['RecordSale'] && CUSTOMER_BUYS.test(verb)) &&
+    /* Settlement wording for a payment coming in: a waiting payment's own ("Bola cleared 50k not
+     * 40k"; Codex on #449 at d8295da, `credit-3` in the AI eval set) or a sale's own payment ("Bola
+     * settled 50k not 40k"; Codex on #449 at d951051), or money the merchant pays out ("I settled 6k
+     * not 5k" beside an expense; Codex on #449 at 7046dfc). Who settled is checked as for "paid". */
+    !((held.paymentVerb === PAYMENT_VERB || held.paymentVerb === MONEY_OUT) && SETTLES.test(verb))
+  )
+    return false;
+  if (held && collectsOtherThanGoods(verb, head, held)) return false;
+  /* A word that only qualifies the amount names nothing ("paid just 6k", "paid a total of 6k";
+   * Codex on #449 at 82c71f9); whatever stands before it is read as before ("paid Musa just 6k"). */
+  const lead = head
+    .slice(verb.length, figures[0]!.index)
+    .trim()
+    .replace(HEAD_AMOUNT_QUALIFIER, '')
+    .trim();
+  /* "Paid me", "paid us" is money coming in: a sale's or an order's own payment, another record
+   * beside a purchase or an expense. */
+  const pronoun =
+    held?.paymentVerb === PAYMENT_VERB ? /^(?:her|him|them|me|us)$/iu : /^(?:her|him|them)$/iu;
+  /* Or the draft's own item words, then "for", "at" or "@": "bought fuel for 6k" beside "fuel for
+   * generator" (Codex on #449 at 69d4cec). A word the draft does not hold ("diesel", "Musa") is
+   * something else. */
+  const ownWords =
+    /^(\p{L}+(?:[-'’]\p{L}+)*(?:\s+\p{L}+(?:[-'’]\p{L}+)*)*?)(?:\s+(?:for|at)|\s*@)?$/iu.exec(lead);
+  const leadIsOwnItem =
+    !!held &&
+    !!ownWords &&
+    (itemWordsHeld(ownWords[1], held.words) ||
+      (held.figures !== null && itemWordsHeld(ownWords[1], held.descriptionWords)));
+  if (lead !== '' && !pronoun.test(lead) && !leadIsOwnItem) return false;
+  const heldFigures = held?.figures ?? null;
+  if (figures.length > 1 && !heldFigures) return false;
+  for (let i = 0; i + 1 < figures.length; i += 1) {
+    const figure = figures[i]!;
+    if (!figureHeld(figure[1]!.trim(), heldFigures!)) return false;
+    const gap = heldFigureGap(head.slice(figure.index + figure[1]!.length, figures[i + 1]!.index));
+    if (!gap) return false;
+    /* The item words, when there are any, are the draft's own ("3 caps" beside caps, never "3
+     * shoes" beside bags). */
+    if (!itemWordsHeld(gap[1], held!.words)) return false;
+  }
+  const figure = figures.at(-1)!;
+  const after = head.slice(figure.index + figure[1]!.length).trim();
+  if (
+    after === '' ||
+    PAYMENT_METHOD_TAIL.test(after) ||
+    /^(?:cash|transfer|pos|each|naira)$/iu.test(after) ||
+    /* When it happened, before the correcting phrase as after it ("No, Bola paid 50k yesterday,
+     * not 40k"; Codex on #449 at 9ffd652). */
+    HEAD_TIME_TAIL.test(after)
+  )
+    return true;
+  /* One word after the figure is the item it counts, so it must be the draft's own ("paid 6k
+   * diesel" beside fuel, or "at 50k Ada", names something else). With no draft to read, any one
+   * word, as before. */
+  /* When it happened may follow the item ("sold 4 caps yesterday, not 3"; Codex on #449 at
+   * 174f3f9). */
+  const item = after.replace(HEAD_ITEM_TIME, '');
+  if (!held) return /^\p{L}+$/u.test(item);
+  if (HELD_WORDS.test(item) && itemWordsHeld(item, held.words)) return true;
+  return ownQualifiedItem(item, verb, held);
+}
+
+/* After a corrected head's figure: its item words if any, then a purpose ("on fuel", "for the
+ * fuel", "buying fuel", "to buy fuel"; Codex on #449 at 1ee8850) or the customer the sale was made to
+ * ("to Bola"). */
+const HEAD_QUALIFIER =
+  /^(?:(\p{L}+(?:\s+\p{L}+)*?)\s+)?(?:(?:for|on|buy|purchase|buying|purchasing)\s+(?:(?:the|my|our)\s+)?(\p{L}+(?:\s+\p{L}+)*)|to\s+(\p{L}+(?:\s+\p{L}+)*))$/iu;
+/** Whether the words after a corrected head's figure are the draft's own item words followed by the
+ * draft's own purpose ("No, I spent 6k on fuel not 5k" beside a fuel expense) or, for a sale stated
+ * with its own verb, the draft's own customer ("No, sold 4 caps to Bola not 3" beside Bola's sale;
+ * Codex on #449 at e146754). A purpose the draft does not hold ("on diesel"), another customer ("to
+ * Ada"), or money paid "to Bola" beside the sale names something else. */
+function ownQualifiedItem(item: string, verb: string, held: HeldRecord): boolean {
+  /* Only when nothing follows the correction: "…to Bola not 3 and Ada 2 hats" is asked about. */
+  if (!held.soleCorrection) return false;
+  /* "To buy fuel" is the purpose "buy fuel", never a customer "to …". */
+  const m = HEAD_QUALIFIER.exec(item.replace(/(^|\s)to\s+(buy|purchase)(?=\s)/iu, '$1$2'));
+  if (!m) return false;
+  if (m[1] !== undefined && !itemWordsHeld(m[1], held.words)) return false;
+  if (m[2] !== undefined) return itemWordsHeld(m[2], held.words);
+  /* Only the draft's own customer names, never a name this message corrects it to. */
+  const party = held.heldParty ?? held.party;
+  const name = m[3]!.toLowerCase();
+  return (
+    held.ownVerb === OWN_VERBS['RecordSale'] &&
+    !!held.ownVerb?.test(verb) &&
+    party.some((words) => words.join(' ') === name)
+  );
+}
+
+/* A time qualifier after the item a head counts. */
+const HEAD_ITEM_TIME =
+  /\s+(?:today|yesterday|tonight|this\s+(?:morning|afternoon|evening|week)|last\s+(?:night|week))$/iu;
+/* A time qualifier alone after a head's last figure, with an optional payment method before it. */
+const HEAD_TIME_TAIL =
+  /^(?:(?:cash|transfer|pos|(?:in|by|via|through|with)\s+(?:cash|transfer|bank\s+transfer|pos|card))\s+)?(?:today|yesterday|tonight|this\s+(?:morning|afternoon|evening|week)|last\s+(?:night|week))$/iu;
+
+/* The payer, with any auxiliary ("I have", "she has"; Codex on #449 at 35f24f9), that may stand at
+ * the end of a restated record, before its corrected payment's verb. */
+const PAYER_OUT =
+  /(?<![\p{L}\p{N}])(?:(?:i|we)(?:\s+(?:have|had|already|just))*|already|just)\s*$/iu;
+const PAYER_IN =
+  /(?<![\p{L}\p{N}])(?:(?:she|he|they)(?:\s+(?:has|have|had|already|just))*|already|just)\s*$/iu;
+
+/* What may open a message before a restated record: an apology or a "no", nothing else. */
+const RESTATEMENT_OPENER =
+  /^[\s,.;:!-]*(?:(?:no+|nope|nah|sorry|correction|oh|ok|okay)[\s,.;:!-]*)?(?:(?:i|we)\s+)?$/iu;
+
+/** Whether the text is the waiting draft restated whole: one record, opened by at most an apology,
+ * its verb the draft's own kind, every figure the draft's own, nothing between its verb and its first
+ * figure, and no word but the draft's own item word and "at" or "for" around its figures. */
+function restatesDraft(text: string, held: HeldRecord): boolean {
+  const segments = recordSegments(text);
+  if (segments.length !== 1 || !held.figures) return false;
+  const segment = segments[0]!;
+  /* Restated with the draft's own verb: "returned", "borrowed" or "sold" beside a purchase is
+   * another record, whatever its figures (independent review of #449 at 07bc563). */
+  if (!held.ownVerb?.test(segment.verb)) return false;
+  if (collectsOtherThanGoods(segment.verb, segment.text, held)) return false;
+  if (!RESTATEMENT_OPENER.test(text.slice(0, segment.index))) return false;
+  const body = segment.text.replace(/[\s,;:&-]+$/u, '');
+  if (RECORD_SENTENCE_BREAK.test(body)) return false;
+  const figures = [...body.matchAll(ANY_FIGURE)];
+  if (figures.length === 0) return false;
+  if (body.slice(segment.verb.length, figures[0]!.index).trim() !== '') return false;
+  for (let i = 0; i < figures.length; i += 1) {
+    const figure = figures[i]!;
+    if (!figureHeld(figure[1]!.trim(), held.figures)) return false;
+    const end = figure.index + figure[1]!.length;
+    if (i + 1 < figures.length) {
+      const gap = heldFigureGap(body.slice(end, figures[i + 1]!.index));
+      if (!gap || !itemWordsHeld(gap[1], held.words)) return false;
+    } else {
+      let after = body.slice(end).trim();
+      /* The draft's own customer named again ("sold 3 wigs at 30k to Bola, she paid 50k not 40k";
+       * Codex on #449 at 9100718); any other name is another record's party. */
+      const party =
+        /^(.*?)\s*(?<![\p{L}\p{N}])to\s+([\p{L}\p{N}_]+(?:\s+[\p{L}\p{N}_]+){0,5})$/iu.exec(after);
+      if (party && isParty(party[2]!.toLowerCase().split(/\s+/u), held.party))
+        after = party[1]!.trim();
+      if (
+        after !== '' &&
+        after.toLowerCase() !== 'naira' &&
+        !(HELD_WORDS.test(after) && itemWordsHeld(after, held.words))
+      )
+        return false;
+    }
+  }
+  return true;
+}
+
+/** Whether the words before a correction head leave it the correction's own: no subject of its own
+ * ("No, bought 12 ankara not 10"), the merchant, a pronoun or the draft's own customer. Any other name
+ * ("No, 12 not 10. Ada bought 12 ankara, not 10") makes it another party's record (CodeRabbit on #449
+ * at dcaab48). */
+/** The text with the held customer's names taken out, so a digit in a name ("Shop 3") is no figure
+ * (Codex on #449 at d8295da). */
+function withoutPartyNames(
+  text: string,
+  parties: readonly (readonly string[])[] | null | undefined,
+): string {
+  let out = text;
+  for (const words of parties ?? []) {
+    if (words.length === 0) continue;
+    const name = words.map((w) => w.replace(/[^\p{L}\p{N}_]/gu, '')).join(String.raw`\s+`);
+    out = out.replace(new RegExp(String.raw`(?<![\p{L}\p{N}])${name}(?![\p{L}\p{N}])`, 'giu'), ' ');
+  }
+  return out;
+}
+
+/* Settling a balance: a waiting payment's own verbs. */
+const SETTLES = /^(?:settled|settle|settles|settling|cleared|clear|clears|clearing)$/iu;
+/* A customer's buying verbs, a sale's own only with the held customer as subject. */
+/* Every inflection the record scanner reads ("purchases", "buying"; Codex on #449 at 2d806c4). */
+const CUSTOMER_BUYS = /^(?:bought|buy|buys|buying|purchased|purchase|purchases|purchasing)$/iu;
+/** Whether the subject before a head is the held customer by name ("Bola bought 3 caps"). */
+function customerSubject(before: string, held: HeldRecord | null): boolean {
+  const payer = payerSpan(before).words;
+  return payer.length > 0 && isParty(payer, held?.party);
+}
+
+/** A contracted auxiliary read as the words it stands for ("I've paid" as "I have paid"; Codex on
+ * #449 at df1301c, and before a payment's payer at 1ee8850). */
+function expandContractedAuxiliary(text: string): string {
+  return text.replace(
+    /(?<![\p{L}\p{N}])(i|we|you|they)['’](ve|d)(?![\p{L}\p{N}])/giu,
+    (_m, subject: string, aux: string) =>
+      `${subject} ${aux.toLowerCase() === 've' ? 'have' : 'had'}`,
+  );
+}
+
+/** Whether a clause is only a payment by the merchant or a pronoun, with no party or purpose of its
+ * own ("I paid 6k cash", "Paid 6k by transfer"). */
+function ownPaymentClause(clause: string): boolean {
+  const rest = clause
+    .trim()
+    .replace(/^(?:(?:i|we|she|he|they)(?:\s+(?:have|has|had|already|just))*\s+)?/iu, '');
+  return /^(?:paid|pay|pays|transferred|sent)\s/iu.test(rest) && PAYMENT_ONLY.test(rest);
+}
+
+function headSubject(rawBefore: string, held: HeldRecord | null, verb: string): boolean {
+  const before = expandContractedAuxiliary(rawBefore);
+  const words = before.trim().split(/\s+/u);
+  /* "Then" is no subject: the one before it is ("Ada then bought"; CodeRabbit on #449 at 77c1e6d). */
+  while (words.length > 1 && SUBJECT_FILLER.test(words.at(-1) ?? '')) words.pop();
+  /* A subject labelled with a dash ("Ada - paid 50k not 40k") is checked like a colon label (Codex
+   * on #449 at 6cd8353). */
+  if (words.length > 1 && /^[-\u2013\u2014]+$/u.test(words.at(-1) ?? '')) {
+    words.pop();
+    if (figureBeforeVerb(words)) return true;
+    /* The merchant receiving, labelled ("We - collected 50k not 40k"), is the record's own receipt,
+     * as unlabelled (Codex on #449 at 174f3f9). */
+    if (MERCHANT_RECEIVES.test(verb) && MERCHANT_SUBJECT.test(words.at(-1) ?? '')) return true;
+    return !MERCHANT_RECEIVES.test(verb) && isParty(payerSpan(before).words, held?.party);
+  }
+  const last = words.at(-1) ?? '';
+  const token = last.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
+  /* A payer given as a label ("Ada: paid 50k not 40k") is checked like any named payer (Codex on
+   * #449 at 919da72). */
+  /* Only the merchant receives, labelled or not ("Bola: received 50k not 40k" is Bola's receipt,
+   * never the sale's payment; Codex on #449 at 9c01621). */
+  if (token !== '' && /:$/u.test(last)) {
+    /* "I: received 50k not 40k" is the merchant's own receipt (Codex on #449 at 174f3f9). */
+    if (MERCHANT_RECEIVES.test(verb) && /^(?:i|we)$/u.test(token)) return true;
+    return !MERCHANT_RECEIVES.test(verb) && isParty(payerSpan(before).words, held?.party);
+  }
+  /* A numbered payer ("Customer 3 paid 50k not 40k") is a payer of their own (Codex on #449 at
+   * e6eb961). */
+  if (
+    /^\d+$/u.test(token) &&
+    /^(?:customer|client|buyer)$/iu.test((words.at(-2) ?? '').replace(/[^\p{L}]/gu, ''))
+  )
+    return false;
+  /* "A different customer paid 50k not 40k" is not the held customer's head (Codex on #449 at
+   * 30952eb). */
+  if (otherCustomer(words)) return false;
+  /* A subject labelled with a comma ("She, received 50k not 40k", "Ada, paid 50k not 40k", "I,
+   * paid 50k not 40k") is resolved as it is without the comma: its payer and its direction are
+   * checked (Codex on #449 at b9003e0, 5fba889 and 9ffd652). */
+  const commaLabel = token !== '' && /,$/u.test(last) && !/[^\p{L}\p{N}],$/u.test(last);
+  /* A payer named with a digit ("Shop 3 paid 50k not 40k") is a payer of their own (Codex on #449 at
+   * db2bc8a). */
+  if (token === '' || (!commaLabel && /[^\p{L}\p{N}]$/u.test(last)) || figureBeforeVerb(words))
+    return true;
+  /* Only the merchant receives, whatever the held customer's name holds ("Shop 3 received 50k not
+   * 40k"; Codex on #449 at ce02569). */
+  if (/\d/u.test(token))
+    return !MERCHANT_RECEIVES.test(verb) && isParty(payerSpan(before).words, held?.party);
+  /* Only the merchant receives or collects ("Bola received 60k not 50k" is not the sale's payment;
+   * Codex on #449 at f61e3b6). */
+  if (MERCHANT_RECEIVES.test(verb)) return HEAD_CONNECTOR.test(token) || /^(?:i|we)$/iu.test(token);
+  /* Money the merchant pays out is never the payment a sale or an order receives ("I paid her 50k not
+   * 40k"; Codex on #449 at a5a2c98). */
+  /* Settling is paying, so "I settled 50k not 40k" beside a sale is the merchant paying out too
+   * (Codex on #449 at d951051). */
+  if (
+    (PAYMENT_VERB.test(verb) || SETTLES.test(verb)) &&
+    held?.paymentVerb === PAYMENT_VERB &&
+    /^(?:i|we)$/iu.test(token)
+  )
+    return false;
+  /* Beside a record that pays money out, the customer's payment is money coming in (independent
+   * review of #449 at 5f51a5f). */
+  if (
+    (PAYMENT_VERB.test(verb) || SETTLES.test(verb)) &&
+    held?.paymentVerb === MONEY_OUT &&
+    /^(?:she|he|they|customer|you)$/iu.test(token)
+  )
+    return false;
+  if (HEAD_SUBJECT.test(token) || HEAD_CONNECTOR.test(token)) return true;
+  return isParty(payerSpan(before).words, held?.party);
+}
+const HEAD_SUBJECT = /^(?:i|we|she|he|they|customer)$/iu;
+/* The merchant as a subject, with any punctuation around it. */
+const MERCHANT_SUBJECT = /^[^\p{L}\p{N}]*(?:i|we)[^\p{L}\p{N}]*$/iu;
+const HEAD_CONNECTOR =
+  /^(?:and|then|so|ok|okay|yes|yeah|well|no+|nope|nah|sorry|correction|oh|actually|it|was)$/iu;
+
+/* Number words, "one" and "a" only before a scale ("one thousand", "a hundred"): "the one I sold"
+ * and "a bag" state no amount. "Half" alone is a share, not an amount ("paid half now"). */
+const NUMBER_WORD = String.raw`(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|half)`;
+const WRITTEN_AMOUNT = new RegExp(
+  String.raw`(?<![\p{L}\p{N}])(?:(?:one|a)[^\S\n]+(?=(?:hundred|thousand|million)(?![\p{L}\p{N}])))?${NUMBER_WORD}(?:(?:[^\S\n]+|-)(?:and[^\S\n]+)?(?:one|${NUMBER_WORD}))*(?![\p{L}\p{N}])`,
+  'giu',
+);
+
+/** The text with each amount written in words read as a figure ("spent six thousand naira on
+ * diesel"; Codex on #449 at 9c01621): voice transcripts carry them (`voice-2` in the AI eval set).
+ * The figure stands for an amount only, never its value, so it is never one of the draft's own
+ * figures and a record carrying it is counted (failing closed: asked about once). */
+/* The held customer's own name is never an amount, even in number words ("Four Seasons paid 50k";
+ * Codex on #449 at ff81774). */
+function writtenAmountsAsFigures(
+  text: string,
+  parties: readonly (readonly string[])[] | null | undefined = null,
+  /* The waiting record's own words: a product named in number words ("Seven Up") is no amount
+   * (Codex on #449 at 2702c24). */
+  heldWords: ReadonlySet<string> | null | undefined = null,
+  heldNames: readonly (readonly string[])[] = [],
+): string {
+  const names: [number, number][] = [];
+  for (const words of parties ?? []) {
+    const name = words.map((w) => w.replace(/[^\p{L}\p{N}_]/gu, '')).filter((w) => w !== '');
+    if (name.length === 0) continue;
+    const at = new RegExp(
+      String.raw`(?<![\p{L}\p{N}])${name.join(String.raw`\s+`)}(?![\p{L}\p{N}])`,
+      'giu',
+    );
+    for (const m of text.matchAll(at)) names.push([m.index, m.index + m[0].length]);
+  }
+  /* "One" right after a record verb counts that record's goods ("Bola ordered one cap"; Codex on #449
+   * at 7440a8c); elsewhere ("the one I sold") it is no figure. */
+  text = text.replace(ONE_AFTER_VERB, (_one, verb: string, gap: string) => `${verb}${gap}1`);
+  /* "Half" right after a verb that moves goods counts that record's goods ("Sold half a bag of rice
+   * to Ada"; Codex on #449 at 4584dfe); elsewhere ("paid half now") it is a share. */
+  text = text.replace(
+    HALF_AFTER_GOODS_VERB,
+    (_half, verb: string, gap: string) => `${verb}${gap}1`,
+  );
+  /* So does "a" or "an" after a verb that moves goods ("Bola ordered a cap"; Codex on #449 at
+   * 69253bc), its gerund too ("finished buying a cap"; Codex on #449 at 2702c24). */
+  text = text.replace(A_AFTER_GOODS_VERB, (_a, verb: string, gap: string) => `${verb}${gap}1`);
+  /* The same quantities after a recipient between the verb and the goods ("Sold Ada one cap", "Sold
+   * Ada a cap", "Sold Ada half a bag of rice"; Codex on #449 at 15e569d). */
+  text = text.replace(
+    QUANTITY_AFTER_RECIPIENT,
+    (_q, verb: string, gap: string) => `${verb}${gap}1`,
+  );
+  /* The figure is the words' own value, so a quantity spelt out reads as the digits would ("sold
+   * three caps at 50k not 40k" restates the draft's 3 caps; Codex on #449 at 7bdfd2d, 166a825 and
+   * aafb685). Words with no single value stay a figure that is no draft's (failing closed). */
+  return text.replace(WRITTEN_AMOUNT, (words, at: number) =>
+    NOT_AN_AMOUNT.test(text.slice(at + words.length)) ||
+    /^half$/iu.test(words) ||
+    names.some(([from, to]) => at < to && at + words.length > from) ||
+    (!!heldWords &&
+      (words.toLowerCase().match(/\p{L}+/gu) ?? []).every((w) => heldWords.has(w)) &&
+      !/^(?:one|a|and)$/iu.test(words) &&
+      inHeldName(text, at, at + words.length, heldNames))
+      ? words
+      : String(writtenValue(words) ?? 1),
+  );
+}
+const SMALL_NUMBERS: Readonly<Record<string, number>> = {
+  a: 1,
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  eleven: 11,
+  twelve: 12,
+  thirteen: 13,
+  fourteen: 14,
+  fifteen: 15,
+  sixteen: 16,
+  seventeen: 17,
+  eighteen: 18,
+  nineteen: 19,
+  twenty: 20,
+  thirty: 30,
+  forty: 40,
+  fifty: 50,
+  sixty: 60,
+  seventy: 70,
+  eighty: 80,
+  ninety: 90,
+};
+/** The value of an amount in words ("three" 3, "fifty thousand" 50000, "two hundred and five"
+ * 205), or null when the words hold no single value ("half", "five six"). */
+function writtenValue(words: string): number | null {
+  let total = 0;
+  let group = 0;
+  let last: 'small' | 'hundred' | 'scale' | null = null;
+  for (const word of words.toLowerCase().split(/[\s-]+/u)) {
+    if (word === 'and') continue;
+    const small = SMALL_NUMBERS[word];
+    if (small !== undefined) {
+      /* "twenty five" adds; "five six" is no one number. */
+      if (last === 'small' && !(group % 100 >= 20 && group % 10 === 0 && small < 10)) return null;
+      group += small;
+      last = 'small';
+    } else if (word === 'hundred') {
+      if (last === 'hundred') return null;
+      group = (group === 0 ? 1 : group) * 100;
+      last = 'hundred';
+    } else if (word === 'thousand' || word === 'million') {
+      total += (group === 0 ? 1 : group) * (word === 'thousand' ? 1_000 : 1_000_000);
+      group = 0;
+      last = 'scale';
+    } else return null;
+  }
+  const value = total + group;
+  return Number.isSafeInteger(value) && value > 0 ? value : null;
+}
+/* The number words sit inside one held product's whole name, which has a word that is no number
+ * word ("Seven Up"). "Ordered seven caps" beside a held "Seven Up" counts caps (Codex on #449 at
+ * 4584dfe), and so it does when the draft also holds caps: the words of different items never
+ * make a name (Codex on #449 at bca8aaa). */
+function inHeldName(
+  text: string,
+  from: number,
+  to: number,
+  heldNames: readonly (readonly string[])[],
+): boolean {
+  const numberWord = new RegExp(`^${NUMBER_WORD}$`, 'iu');
+  return heldNames.some((name) => {
+    if (name.every((w) => numberWord.test(w))) return false;
+    const whole = new RegExp(
+      String.raw`(?<![\p{L}\p{N}])${name.join(String.raw`(?:[^\S\n]+|-)`)}(?![\p{L}\p{N}])`,
+      'giu',
+    );
+    for (const m of text.matchAll(whole)) {
+      if (m.index <= from && m.index + m[0].length >= to) return true;
+    }
+    return false;
+  });
+}
+const ONE_AFTER_VERB = new RegExp(
+  String.raw`(?<![\p{L}\p{N}])(${RECORD_VERBS})((?:[^\S\n]+(?:just|only))?[^\S\n]+)one(?=[^\S\n]+\p{L})(?![^\S\n]+(?:of|more|another|other|each|days?|weeks?|months?|years?|hours?|minutes?|mins?|times?)(?![\p{L}\p{N}]))`,
+  'giu',
+);
+const HALF_AFTER_GOODS_VERB =
+  /(?<![\p{L}\p{N}])(sold|sell|sells|selling|bought|buy|buys|buying|purchased|purchase|purchases|purchasing|supplied|supply|supplies|collected|collect|collects|collecting|ordered|order|orders)((?:[^\S\n]+(?:just|only))?[^\S\n]+)half(?=[^\S\n]+\p{L})/giu;
+/* A stock movement counts its goods the same way ("Remove a cap from stock"; Codex on #449 at
+ * b9003e0), after every stock verb the gate reads ("Took a cap from stock"; Codex on #449 at
+ * 07ee47d). */
+const A_AFTER_GOODS_VERB =
+  /(?<![\p{L}\p{N}])(sold|sell|sells|selling|bought|buy|buys|buying|purchased|purchase|purchases|purchasing|supplied|supply|supplies|collected|collect|collects|collecting|ordered|order|orders|added|add|adds|removed|remove|removes|restocked|restock|restocks|took|take|takes|used|use|uses)((?:[^\S\n]+(?:just|only))?[^\S\n]+)an?(?=[^\S\n]+\p{L})(?![^\S\n]+(?:discount|few|lot|bit|deposit|while|moment|look|break)(?![\p{L}\p{N}]))/giu;
+/* A verb that hands goods to someone, a recipient of one to three words (Codex on #449 at 89347bd), then "one", "half", "a" or
+ * "an" before the goods. */
+const QUANTITY_AFTER_RECIPIENT =
+  /(?<![\p{L}\p{N}])(sold|sell|sells|selling|supplied|supply|supplies|ordered|order|orders)([^\S\n]+(?!(?:a|an|one|half|the|it|this|that|some|more|another|just|only|to|for|at|of|and|then|me|us|by|on|in|with)(?![\p{L}\p{N}]))\p{L}+(?:[^\S\n]+(?!(?:a|an|one|half|just|only)(?![\p{L}\p{N}]))\p{L}+){0,2}(?:[^\S\n]+(?:just|only))?[^\S\n]+)(?:one|half|an?)(?=[^\S\n]+\p{L})(?![^\S\n]+(?:of|more|another|other|each|discount|few|lot|bit|deposit|while|moment|look|break)(?![\p{L}\p{N}]))/giu;
+/* A time, a count of parts or "ago" after number words: no amount ("paid two days ago", "in two
+ * parts", "with two transfers"; independent review of #449 at a5eaadb). */
+const NOT_AN_AMOUNT =
+  /^[^\S\n]+(?:(?:days?|weeks?|months?|years?|hours?|minutes?|mins?|times?|parts?|instal{1,2}ments?|payments?|transfers?|ago)(?![\p{L}\p{N}])|(?:of\s+them))/iu;
+
+/* Words that end a corrected name: what follows it, never part of it. */
+const NAME_STOP =
+  /^(?:not|and|but|so|then|she|he|they|i|we|her|him|it|paid|pays|pay|is|was|for|to|from|with|by|at|on|in|of|the|a|an|cash|transfer|today|yesterday|now|please|pls|abeg|o|oh|sorry)$/u;
+/* Words that introduce a corrected name, never part of it. */
+const CORRECTED_NAME_LEAD =
+  /^(?:no|nope|sorry|oh|ok|okay|it|its|that|was|is|customer|buyer|client|name|payer|should|be|the)$/u;
+/** The waiting draft with the customer this message corrects it to added to its parties ("it was
+ * Ada not Bola", "change customer to Ada", "customer is Ada"), so the corrected customer paying is
+ * the record's own payment, as "she" is (Codex on #449 at 9ffd652). "X not Y" counts only when Y is
+ * the held customer; anyone else paying stays another record. */
+function withCorrectedCustomer(text: string, record: HeldRecord): HeldRecord {
+  /* An anonymous draft takes a customer assigned outright ("customer is Ada"; Codex on #449 at
+   * aafb685); "X not Y" needs a held Y, so it matches nothing then. */
+  const heldNames = new Set(record.party.map((name) => name.join(' ')));
+  const corrected: string[][] = [];
+  /* The corrected name whole, of up to three words ("it was Ada Ige not Bola"; Codex on #449 at
+   * 92811e4), without the words that introduce it. */
+  for (const m of text.matchAll(
+    /(?<![\p{L}\p{N}'’-])(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,2})[^\S\n]*,?[^\S\n]+not[^\S\n]+(\p{L}+(?:[^\S\n]+\p{L}+){0,2})(?![\p{L}\p{N}])/giu,
+  )) {
+    /* The held name whole, of up to three words ("Ada not Bola Ade Ige"; Codex on #449 at 89347bd). */
+    if (heldNamePrefix(m[2]!, heldNames) === null) continue;
+    /* Read as held and payer names are, a hyphen or an apostrophe parting words ("Ada-Marie",
+     * "O’Neil"; Codex on #449 at c5f075f). */
+    const name = m[1]!.toLowerCase().match(/\p{L}+/gu) ?? [];
+    while (
+      name.length > 0 &&
+      (CORRECTED_NAME_LEAD.test(name[0]!) ||
+        NAME_JOINER.test(name[0]!) ||
+        RECORD_VERB_WORD.test(name[0]!) ||
+        itemWordHeld(name[0]!, record.words))
+    )
+      name.shift();
+    if (name.length > 0) corrected.push(name);
+  }
+  for (const m of text.matchAll(
+    /(?<![\p{L}\p{N}])(?:(?:change|changed|switch|make)[^\S\n]+(?:the[^\S\n]+|it[^\S\n]+)?(?:customer|buyer|client|name|payer)?[^\S\n]*to|(?:customer|buyer|client|payer)[^\S\n]+(?:should[^\S\n]+be|is|was))[^\S\n]+(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,2})(?![\p{L}\p{N}])/giu,
+  )) {
+    /* The corrected name whole, as for "X not Y" ("customer is Ada Ige"; Codex on #449 at
+     * 15e569d), up to the first word that is no part of a name. */
+    const name: string[] = [];
+    for (const part of m[1]!.toLowerCase().split(/\s+/u)) {
+      if (name.length > 0 && (NAME_STOP.test(part) || RECORD_VERB_WORD.test(part))) break;
+      name.push(...(part.match(/\p{L}+/gu) ?? []));
+    }
+    corrected.push(name);
+  }
+  const fresh = corrected.filter(
+    (name) =>
+      !/^(?:it|her|him|them|me|us|the|a|an|my|our|not|no|yes|be)$/u.test(name[0]!) &&
+      !RECORD_VERB_WORD.test(name[0]!),
+  );
+  if (fresh.length === 0) return record;
+  return { ...record, party: [...record.party, ...fresh], heldParty: record.party };
+}
+
+/** The longest run of the first one to three words of `spoken` that is a held customer name, with
+ * where it ends in `spoken`, or null. */
+function heldNamePrefix(
+  spoken: string,
+  heldNames: ReadonlySet<string>,
+): { name: string; end: number } | null {
+  const words = [...spoken.matchAll(/\p{L}+/gu)].slice(0, 3);
+  for (let k = words.length; k > 0; k -= 1) {
+    const name = words
+      .slice(0, k)
+      .map((w) => w[0].toLowerCase())
+      .join(' ');
+    if (heldNames.has(name)) return { name, end: words[k - 1]!.index + words[k - 1]![0].length };
+  }
+  return null;
+}
+
+/* What follows a payment verb to deny that anything was paid, as the whole rest of its clause ("Bola
+ * paid nothing", "Bola paid no money yet"; Codex on #449 at 82c71f9). Anything after it ("paid
+ * nothing yesterday but paid 20k today"), or any payment verb later in the message ("Bola paid nothing.
+ * She paid 20k"; independent review of #449 at 06eb7ae), leaves it read as a payment. */
+const DENIED_PAYMENT = String.raw`(?![^\S\n]+(?:nothing|no[^\S\n]+(?:money|kobo|naira|cash|payment))(?:[^\S\n]+(?:yet|at[^\S\n]+all))?[^\S\n]*(?:$|[.!?;\n](?![\s\S]*(?<![\p{L}\p{N}])(?:paid|pays|pay|paying|sent|send|sends|transferred|transfers|settled|settles|cleared|clears|deposited)(?![\p{L}\p{N}]))))`;
+
+/** Whether the customer a message corrects away from pays after that correction ("No, it was Ada not
+ * Bola. Bola paid 40k cash", "customer is Ada. Bola paid 40k"; CodeRabbit on #449 at 92811e4): the
+ * corrected sale is Ada's, so Bola's payment is not its own and is asked about. The held name still
+ * recognises the correction itself. */
+function replacedCustomerPays(text: string, record: HeldRecord): boolean {
+  const party = record.heldParty ?? record.party;
+  if (party.length === 0) return false;
+  const heldNames = new Set(party.map((name) => name.join(' ')));
+  const replaced: { name: string; from: number }[] = [];
+  for (const m of text.matchAll(
+    /(?<![\p{L}\p{N}])not[^\S\n]+(\p{L}+(?:[^\S\n]+\p{L}+){0,2})(?![\p{L}\p{N}])/giu,
+  )) {
+    const held = heldNamePrefix(m[1]!, heldNames);
+    if (held === null) continue;
+    /* Read on from the end of the held name, not of the words captured after it. */
+    const groupStart = m.index + m[0].length - m[1]!.length;
+    replaced.push({ name: held.name, from: groupStart + held.end });
+  }
+  for (const m of text.matchAll(
+    /(?<![\p{L}\p{N}])(?:(?:change|changed|switch|make)[^\S\n]+(?:the[^\S\n]+|it[^\S\n]+)?(?:customer|buyer|client|name|payer)?[^\S\n]*to|(?:customer|buyer|client|payer)[^\S\n]+(?:should[^\S\n]+be|is|was))[^\S\n]+(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,2})(?![\p{L}\p{N}])/giu,
+  )) {
+    /* The corrected name whole ("customer is Bola Ige" beside Bola Ade is another customer; Codex on
+     * #449 at 174f3f9), up to the first word that is no part of a name, read as
+     * `withCorrectedCustomer` reads it: a hyphen or an apostrophe parts words ("Bola-Marie" is not
+     * Bola Ade; Codex on #449 at a372066). */
+    const corrected: string[] = [];
+    for (const w of m[1]!.toLowerCase().split(/\s+/u)) {
+      if (corrected.length > 0 && (NAME_STOP.test(w) || RECORD_VERB_WORD.test(w))) break;
+      corrected.push(...(w.match(/\p{L}+/gu) ?? []));
+    }
+    if (/^(?:it|her|him|them|me|us|the|a|an|my|our|not|no|yes|be)$/u.test(corrected[0]!)) continue;
+    /* The held customer named again, more or less fully ("customer is Bola" beside Bola Ade, or
+     * "customer is Bola Ade" beside Bola), is no replacement. */
+    const sameCustomer = party.some((name) => {
+      const n = Math.min(name.length, corrected.length);
+      return name.slice(0, n).join(' ') === corrected.slice(0, n).join(' ');
+    });
+    if (sameCustomer) continue;
+    for (const name of heldNames) replaced.push({ name, from: m.index + m[0].length });
+  }
+  /* The merchant receiving from that customer is the same payment ("it was Ada not Bola. I received
+   * the balance from Bola"; Codex on #449 at 3c6a6a6). */
+  const fromReplaced = ({ name, from }: { name: string; from: number }): boolean =>
+    new RegExp(
+      String.raw`(?<![\p{L}\p{N}])(?:received|receive|receives|receiving|collected|collect|collects|collecting|got)(?![\p{L}\p{N}])[^.;!?\n]{0,60}?(?<![\p{L}\p{N}])from[^\S\n]+${name.split(' ').join(String.raw`[^\S\n]+`)}(?![\p{L}\p{N}])`,
+      'iu',
+    ).test(text.slice(from));
+  if (replaced.some(fromReplaced)) return true;
+  /* So is a discount given to that customer ("it was Ada not Bola. I gave Bola 4k discount"; Codex
+   * on #449 at c311a6d). */
+  const discountToReplaced = ({ name, from }: { name: string; from: number }): boolean =>
+    new RegExp(
+      String.raw`(?<![\p{L}\p{N}])(?:gave|give|gives|giving)[^\S\n]+${name.split(' ').join(String.raw`[^\S\n]+`)}(?![\p{L}\p{N}])`,
+      'iu',
+    ).test(text.slice(from));
+  if (replaced.some(discountToReplaced)) return true;
+  return replaced.some(({ name, from }) =>
+    new RegExp(
+      String.raw`(?<![\p{L}\p{N}])${name.split(' ').join(String.raw`[^\S\n]+`)}[^\S\n]*[,:]?(?:[^\S\n]+(?:has|have|had|just|only|already|also|fully|completely|finally))*[^\S\n]+(?:paid|pays|pay|paying|sent|send|sends|transferred|transfers|settled|settles|cleared|clears|deposited)(?![\p{L}\p{N}])${DENIED_PAYMENT}`,
+      'iu',
+    ).test(text.slice(from)),
+  );
+}
+
+/* Words that name a figure of the waiting record, how or when it was paid, or nothing at all, and a
+ * customer's title or possessive ("Mr Bola 60k", "Bola's 60k"; review of #449 at ca67800). A field
+ * said to be unchanged names nothing either ("Price is still 50k"; Codex on #449 at 2d806c4). */
+const NOT_ANOTHER_ITEM =
+  /^(?:cash|transfer|bank|pos|card|opay|moniepoint|palmpay|kuda|discount|total|grand|subtotal|sum|figure|altogether|all|new|correct|actual|right|real|amount|price|cost|rate|unit|units|each|one|per|balance|remaining|outstanding|owing|owes|owe|left|paid|payment|deposit|it|its|was|is|the|a|an|now|today|yesterday|naira|still|same|unchanged|remains|remain|stays|stay|quantity|qty|make|should|be|sorry|no|yes|ok|okay|so|and|then|for|at|of|by|via|in|with|only|just|instead|change|changed|to|not|she|he|they|i|we|her|his|my|our|na|abeg|pls|please|o|oh|thank|thanks|you|sir|ma|madam|boss|s|mr|mrs|miss|ms|dr|chief|alhaji|alhaja|mama|papa|baba|aunty|auntie|uncle|oga|iya)$/iu;
+/* One clause: an optional count, one to four words, an optional label mark, an amount, and at most
+ * how it was paid. */
+const VERBLESS_RECORD =
+  /^[^\S\n]*(?:\d+[^\S\n]+)?(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,3})[^\S\n]*(?:[:\-\u2013][^\S\n]*)?(?:(?:for|at|@)[^\S\n]+)?(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*[^\S\n]*[km]?(?:[^\S\n]+(?:cash|transfer|pos|card|(?:by|via|in|through|with)[^\S\n]+(?:cash|transfer|bank[^\S\n]+transfer|pos|card)))?[^\S\n]*$/iu;
+/* How a verbless record was paid, at its end ("by transfer", "via transfer", "transfer"). */
+const PAYMENT_METHOD_SUFFIX =
+  /(?<![\p{L}\p{N}])(?:(?:by|via|in|through|with)[^\S\n]+)?(?:cash|transfer|bank[^\S\n]+transfer|pos|card)[^\S\n]*$/iu;
+/* How a verbless record was paid, at its start ("Using cash 6k diesel", "I am taking pos 40k for
+ * rent"; independent review of #449 at 2672e71). */
+const PAYMENT_METHOD_PREFIX =
+  /^[^\S\n]*(?:(?:i[^\S\n]+am|i'm|i’m|we[^\S\n]+are|we're|we’re)[^\S\n]+)?(?:using|taking)[^\S\n,]+(?:bank[^\S\n]+transfer|cash|transfer|bank|pos|card)[^\S\n]*,?/iu;
+/* A channel used to make a payment, before its payment verb ("is using transfer to pay", "used
+ * cash to send"); the verb is kept. */
+const PAYMENT_CHANNEL_TO =
+  /(?<![\p{L}\p{N}])(?:(?:is|was|are|were|am|be)[^\S\n]+)?(?:using|used|use|uses|taking|took|take|takes)[^\S\n]+(?:bank[^\S\n]+transfer|cash|transfer|bank|pos|card)[^\S\n]+to[^\S\n]+(pay|send|transfer)(?![\p{L}\p{N}])/giu;
+/* A delivery fee's own name, with nothing else ("delivery", "delivery fee", "shipping charge"). */
+const DELIVERY_FIELD =
+  /^(?:the\s+)?(?:delivery|shipping)(?:\s+(?:fee|fees|charge|charges|cost))?$/iu;
+/* Words that join the parts of a name and name nothing themselves. */
+const NAME_JOINER = /^(?:for|of|the|a|an|to|from|and|in|on|with|at|by|my|our|her|his|their)$/u;
+/** Whether a clause after the correction is a verbless record of something else ("Lace 60k", "Lace:
+ * 60k cash", "10 lace for 60k"; independent reviews of #449 at 676c5ef and 1bfa2d4): no word of it is
+ * the draft's own item, description or customer (a qualifier on the held item, "Ankara fabric 60k",
+ * is the draft's), and some word is neither a figure's name, a payment channel nor filler. */
+function verblessOtherItem(rest: string, held: HeldRecord): boolean {
+  /* "then" joins two verbless records as "and" does ("Diesel 40k then fuel 40k"; Codex on #449 at
+   * 5650fa7). */
+  const clauses = rest.split(/[.;!?\n]|,|(?<![\p{L}\p{N}])(?:and|plus|then)(?![\p{L}\p{N}])/iu);
+  /* The draft holds one delivery fee: a second delivery clause ("Delivery 5k, shipping 3k") is
+   * asked about (independent review of #449 at 71f7c7b). */
+  const deliveryClauses = clauses.filter((clause) => {
+    const m = VERBLESS_RECORD.exec(clause);
+    return !!m && DELIVERY_FIELD.test(m[1]!.trim());
+  }).length;
+  return clauses.some((paidClause) => {
+    const clause = paidClause.replace(PAYMENT_METHOD_PREFIX, '');
+    /* How it was paid is set aside first, so "40k for diesel by transfer" is read as "40k for
+     * diesel" (Codex on #449 at 5650fa7). */
+    const unpaid = clause.replace(PAYMENT_METHOD_SUFFIX, '');
+    if (recordSegments(unpaid).length === 0 && countedOtherRecord(unpaid, held)) return true;
+    const m = VERBLESS_RECORD.exec(clause);
+    /* How it was paid is no verb of its own: "Diesel 40k by transfer" is as verbless as "Diesel 40k
+     * cash" (Codex on #449 at 9adb29c). */
+    if (!m || recordSegments(clause.replace(PAYMENT_METHOD_SUFFIX, '')).length > 0) return false;
+    /* The draft's own delivery fee named again ("Delivery fee 5k" beside a sale that holds one). */
+    if (held.holdsDeliveryFee && deliveryClauses === 1 && DELIVERY_FIELD.test(m[1]!.trim()))
+      return false;
+    /* The customer's whole name is set aside first: it never makes another item the draft's own
+     * ("Bola wig 60k" beside Bola's caps; review of #449 at 9feb7ee). */
+    let spoken = ` ${(m[1]!.toLowerCase().match(/\p{L}+/gu) ?? []).join(' ')} `;
+    for (const name of held.party) {
+      if (name.length > 0) spoken = spoken.split(` ${name.join(' ')} `).join(' ');
+    }
+    const words = spoken.trim() === '' ? [] : spoken.trim().split(' ');
+    /* The item is what comes before a joining "for" or "of": "Diesel for generator 6k" names diesel,
+     * not the draft's generator (CodeRabbit on #449 at 92811e4). */
+    const joiner = words.findIndex((w, i) => i > 0 && /^(?:for|of)$/u.test(w));
+    const head = joiner > 0 ? words.slice(0, joiner) : [];
+    const item = head.some(
+      (w) => !NAME_JOINER.test(w) && !NOT_ANOTHER_ITEM.test(w) && !UNIT_WORDS.has(w),
+    )
+      ? head
+      : words;
+    /* Only a content word of the draft's own names makes it the draft's: "for", "of", "the" join
+     * other names too (final review of #449 at c763a51). Of a held name, only its goods count, not a
+     * qualifier it shares with other goods: "Red shoes 40k" beside held red caps is another item
+     * (Codex on #449 at 7c1e6f0), while "Ankara fabric 40k" beside held ankara names the draft's. */
+    const goods = heldGoodsWords(held);
+    const heldWord = (w: string): boolean => itemWordHeld(w, goods) || held.descriptionWords.has(w);
+    if (item.some((w) => !NAME_JOINER.test(w) && heldWord(w))) {
+      /* The held goods "for" or "to" someone other than the draft's customer (the customer's name
+       * is set aside above) are another record ("Caps for Ada 40k", "Caps to Ada 40k" beside Bola's
+       * caps), as `COUNTED_FOR` reads "3 caps for Ada" (Codex on #449 at 9adb29c and 5650fa7). */
+      const recipientAt = words.findIndex((w, i) => i > 0 && /^(?:for|to)$/u.test(w));
+      /* A pronoun or a customer word is the held customer, as `COUNTED_FOR` reads it (independent
+       * review of #449 at e9065ff). */
+      const forWord = (recipientAt > 0 ? words.slice(recipientAt + 1) : []).filter(
+        (w) => !/^(?:him|them|customer|client|buyer)$/u.test(w),
+      );
+      return forWord.some(
+        (w) =>
+          !NAME_JOINER.test(w) && !NOT_ANOTHER_ITEM.test(w) && !UNIT_WORDS.has(w) && !heldWord(w),
+      );
+    }
+    return words.some((w) => !NOT_ANOTHER_ITEM.test(w) && !UNIT_WORDS.has(w));
+  });
+}
+
+/** The words of the draft's own names that name its goods rather than qualify them: the last word
+ * of each item name, and the word before a joining "of" or "for" ("bag of rice": bag, rice), with any
+ * held word that is in no name (a fused product name, a purchase's product). With no item names, every
+ * held word. */
+function heldGoodsWords(held: HeldRecord): ReadonlySet<string> {
+  if (held.names.length === 0) return held.words;
+  const inNames = new Set(held.names.flat());
+  const goods = new Set([...held.words].filter((w) => !inNames.has(w)));
+  for (const name of held.names) {
+    const content = name.filter((w) => !NAME_JOINER.test(w));
+    if (content.length > 0) goods.add(content[content.length - 1]!);
+    const joiner = name.findIndex((w, i) => i > 0 && /^(?:for|of)$/u.test(w));
+    if (joiner > 0) goods.add(name[joiner - 1]!);
+  }
+  return goods;
+}
+
+/* A count, the goods, "for" or "to" someone, and at most a price ("2 caps for Ada", "3 caps for Ada
+ * at 50k"). */
+const COUNTED_FOR =
+  /^[^\S\n]*\d+[^\S\n]+(\p{L}+(?:[^\S\n]+\p{L}+){0,3}?)[^\S\n]+(?:for|to)[^\S\n]+(\p{L}+(?:[^\S\n]+\p{L}+){0,2}?)(?:[^\S\n]+(?:at|for|@)[^\S\n]+(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*[^\S\n]*[km]?)?[^\S\n]*$/iu;
+/* An amount, then what it was spent on, after "on" or "for" ("50k on diesel") or directly ("6k
+ * diesel"; Codex on #449 at a372066). */
+const AMOUNT_ON =
+  /^[^\S\n]*(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*[^\S\n]*[km]?[^\S\n]+(?:(?:on|for)[^\S\n]+)?(\p{L}+(?:[^\S\n]+\p{L}+){0,3})[^\S\n]*$/iu;
+/** Whether a verbless clause after a correction counts goods for someone other than the draft's
+ * customer, or goods the draft does not hold ("2 caps for Ada", "3 hats for Ada" beside Bola's caps),
+ * or spends an amount on something the draft does not name ("50k on diesel"; independent review of
+ * #449 at 2c6342c). */
+function countedOtherRecord(clause: string, held: HeldRecord): boolean {
+  const content = (words: readonly string[]): string[] =>
+    words.filter((w) => !NAME_JOINER.test(w) && !NOT_ANOTHER_ITEM.test(w) && !UNIT_WORDS.has(w));
+  /* Only the held goods, not a qualifier they share ("40k red shoes" beside red caps; Codex on #449
+   * at 6e5b8b1). */
+  const goodsWords = heldGoodsWords(held);
+  const heldWord = (w: string): boolean =>
+    itemWordHeld(w, goodsWords) || held.descriptionWords.has(w);
+  const counted = COUNTED_FOR.exec(clause);
+  if (counted) {
+    const goods = content(counted[1]!.toLowerCase().split(/\s+/u));
+    const recipient = counted[2]!.toLowerCase().split(/\s+/u);
+    const own =
+      isParty(recipient, held.party) ||
+      (recipient.length === 1 && /^(?:her|him|them|customer|client|buyer)$/u.test(recipient[0]!));
+    return !own || (goods.length > 0 && !goods.some(heldWord));
+  }
+  const spent = AMOUNT_ON.exec(clause);
+  if (spent) {
+    const on = content(spent[1]!.toLowerCase().split(/\s+/u));
+    return on.length > 0 && !on.some(heldWord);
+  }
+  return false;
+}
+
+/** The draft's own customer names that hold a digit ("Shop 3") fused, wherever the message names
+ * them whole, into one word with no digit, so the name's number is never read as a figure ("sold 3
+ * caps at 50k not 40k to Shop 3"; Codex on #449 at 6e5b8b1). A different name ("Shop3" beside a held
+ * "Shop") is not the held name, and keeps its digit. */
+function heldPartiesWithDigitsFused(
+  text: string,
+  record: HeldRecord,
+): { text: string; record: HeldRecord } {
+  const fuse = (words: readonly string[]): readonly string[] =>
+    words.some((w) => /\d/u.test(w))
+      ? [`${words.join('').replace(/\d/gu, (d) => 'abcdefghij'[Number(d)]!)}xnum`]
+      : words;
+  let changed = false;
+  for (const words of record.party) {
+    if (!words.some((w) => /\d/u.test(w))) continue;
+    const whole = new RegExp(
+      String.raw`(?<![\p{L}\p{N}])${words.map((w) => w.replace(/[^\p{L}\p{N}_]/gu, '')).join(String.raw`[^\S\n]+`)}(?![\p{L}\p{N}])`,
+      'giu',
+    );
+    const token = fuse(words)[0]!;
+    text = text.replace(whole, () => {
+      changed = true;
+      return token;
+    });
+  }
+  if (!changed) return { text, record };
+  return {
+    text,
+    record: {
+      ...record,
+      party: record.party.map(fuse),
+      ...(record.heldParty ? { heldParty: record.heldParty.map(fuse) } : {}),
+    },
+  };
+}
+
+/* A word that states a record when it stands alone. */
+const RECORD_VERB_WORD = new RegExp(String.raw`^${RECORD_VERBS}$`, 'iu');
+/* A word that adds a record or joins two clauses when it stands alone ("plus size shirts", "extra
+ * virgin olive oil"; Codex on #449 at 7bdfd2d and 166a825). */
+const NAME_BREAK_WORD =
+  /^(?:also|another|again|too|plus|extra|additional|more|separately|and|then)$/iu;
+/** The waiting draft's own product names that hold a record verb ("order books", "transfer paper",
+ * "return labels") or a word that adds a record or joins clauses ("plus size shirts") fused into one word wherever the message names them whole, and that word added
+ * to the draft's item words, so the name is never read as another record's verb (Codex on #449 at
+ * 9ffd652). A verb outside the held name ("Ada ordered 2 caps") is still read. */
+function heldNamesWithVerbsFused(
+  text: string,
+  record: HeldRecord,
+): { text: string; record: HeldRecord } {
+  const fused = new Set<string>();
+  for (const name of record.names) {
+    if (name.length < 2 || !name.some((w) => RECORD_VERB_WORD.test(w) || NAME_BREAK_WORD.test(w)))
+      continue;
+    const whole = new RegExp(
+      String.raw`(?<![\p{L}\p{N}])${name.join(String.raw`[^\S\n]+`)}(?:e?s)?(?![\p{L}\p{N}])`,
+      'giu',
+    );
+    const joined = name.join('');
+    text = text.replace(whole, () => {
+      fused.add(joined);
+      return joined;
+    });
+  }
+  /* The customer's own names likewise ("More Blessings", "Extra Value Stores"): a word in the name
+   * never adds a record (Codex on #449 at 5713a56). Fused into one word in the message and in the
+   * record's names alike, so the name is still matched as the customer's. */
+  /* Only the draft's own names, never one this message corrects to ("to Ada then Tunde not Bola"
+   * may be two customers), and never a name whose last word is the break word ("Mama Plus"): there
+   * the word may join the next record ("to Mama plus 6k for diesel"; independent review of #449 at
+   * 2f49040). */
+  let partyFused = false;
+  const own = new Set((record.heldParty ?? record.party).map((words) => words.join(' ')));
+  const fuseParty = (words: readonly string[]): readonly string[] =>
+    words.length >= 2 &&
+    own.has(words.join(' ')) &&
+    words.some((w) => NAME_BREAK_WORD.test(w)) &&
+    !NAME_BREAK_WORD.test(words.at(-1)!)
+      ? [words.join('')]
+      : words;
+  for (const words of record.heldParty ?? record.party) {
+    if (fuseParty(words) === words) continue;
+    const whole = new RegExp(
+      String.raw`(?<![\p{L}\p{N}])${words.map((w) => w.replace(/[^\p{L}\p{N}_]/gu, '')).join(String.raw`[^\S\n]+`)}(?![\p{L}\p{N}])`,
+      'giu',
+    );
+    text = text.replace(whole, () => {
+      partyFused = true;
+      return words.join('');
+    });
+  }
+  const party = partyFused
+    ? {
+        party: record.party.map(fuseParty),
+        ...(record.heldParty ? { heldParty: record.heldParty.map(fuseParty) } : {}),
+      }
+    : {};
+  if (fused.size === 0 && !partyFused) return { text, record };
+  return {
+    text,
+    record: { ...record, ...party, words: new Set([...record.words, ...fused]) },
+  };
+}
+
+/**
+ * Whether a correction also states another record (OD-79; owner ruling OWN-102(2): a correction
+ * mixed with another instruction is asked about). The replacement would show only the corrected
+ * record, so another one it carries would be dropped, even when its figures are the draft's
+ * (`correctionHoldsOtherFigures` cannot see that). Read from the correcting phrases, never from
+ * punctuation (independent review of #449 at af4d7b6: "No 4 not 3 sold 4 caps at 50k to Bola"):
+ *  - a record verb with a figure after the correcting phrase it follows, or between two of them
+ *    ("No, 6k not 5k. Paid 6k for diesel as well", "No, 4 not 3. Sold 4 caps at 50k to Bola");
+ *  - a record in its own sentence before the correction ("Paid 6k for diesel. No, 6k not 5k");
+ *  - with no correcting phrase, more than one record ("Sorry, bought fuel for 6k. Paid 6k for
+ *    diesel"); one restated whole is the replacement itself ("Sorry, bought fuel for 6k cash",
+ *    OWN-103(1)), its payment included ("Sorry, sold 3 wigs for 90k, she paid 50k").
+ * A verb before its own correcting phrase is the correction's ("No, she paid 60k, not 50k"), and a
+ * verb with no figure after it states no record ("it was 60k not 50k, paid by transfer"). A bare
+ * payment after the correction is the corrected record's own ("No, 4 not 3. I paid 50k").
+ */
+export function correctionCarriesAnotherRecord(
+  text: string,
+  /* The waiting draft's command, whose unchanged figures a restated record may repeat. */
+  stored?: Record<string, unknown>,
+  /* The names this message gives the draft's own customer (its token's display values), so "no, Ada
+   * paid 150k not 180k" is that customer's payment (CI on #449 at 77c1e6d). */
+  customerNames: readonly string[] = [],
+): boolean {
+  /* Each run of space read as one (a line break kept as one), so no pattern below scans the same
+   * space twice (Codex on #449 at db2bc8a and d8295da). */
+  /* A message this long is no plain correction: asked about at once, so no reader below runs on
+   * unbounded text (Codex on #449 at 8ece022; a WhatsApp text is at most 4,096 characters). */
+  if (text.length > MAX_OTHER_RECORD_TEXT) return true;
+  /* Read every run of space as one before any reader below, the customer-name readers included: a
+   * long run of spaces made them quadratic (CI on #449 at 44d3808). */
+  text = text.replace(/\s+/gu, (space) => (space.includes('\n') ? '\n' : ' '));
+  /* A channel used "to pay" is how that payment was made, so its payer stands before the channel
+   * ("Ada is using transfer to pay 40k" is read as "Ada pay 40k"; bounded review of #449 at
+   * e354c3a: "to" ended the payer, so another party's payment was not counted). */
+  text = text.replace(PAYMENT_CHANNEL_TO, '$1');
+  const named = stored
+    ? heldNamesWithVerbsFused(text, withCorrectedCustomer(text, heldRecord(stored, customerNames)))
+    : null;
+  const numbered = named ? heldPartiesWithDigitsFused(named.text, named.record) : null;
+  if (numbered) text = numbered.text;
+  /* One clause ending at its only correcting phrase's figure (see `HeldRecord.soleCorrection`). */
+  /* A decimal point inside a figure ("6.5k") ends no clause, as `RECORD_SENTENCE_BREAK` (Codex on #449
+   * at f12d1c8). */
+  /* Written amounts read as figures first, so a sole correction may end at one ("not five thousand";
+   * Codex on #449 at 16a35b1). A joining "and" before that reading still rules a sole correction out:
+   * "six thousand and two thousand" would otherwise be read as one figure (independent review of #449
+   * at e35626b). */
+  const joinedBeforeFigures = /(?<![\p{L}\p{N}])and(?![\p{L}\p{N}])/iu.test(text);
+  text = writtenAmountsAsFigures(
+    text.replace(/\s+/gu, (space) => (space.includes('\n') ? '\n' : ' ')),
+    numbered?.record.party,
+    numbered?.record.words,
+    numbered?.record.names,
+  );
+  /* A closing that states nothing after the correction ("… not 5k. Thanks", ", please") leaves it
+   * one correction (Codex on #449 at 1a8f588). */
+  /* Read only in the message's last characters, so a long run of punctuation is never rescanned. */
+  const closing = CORRECTION_CLOSING.exec(text.slice(-64))?.[0].length ?? 0;
+  const messageClauses = text
+    .slice(0, text.length - closing)
+    .split(/[;!?\n]|\.(?!\d)/u)
+    .filter((clause) => clause.trim() !== '');
+  /* A later clause that is only a payment, with no party or purpose of its own ("I paid 6k cash"),
+   * leaves the correction sole (Codex on #449 at 970df5a): that payment is still read on its own
+   * below, as the record's payment or another record. */
+  const soleCorrection =
+    !joinedBeforeFigures &&
+    messageClauses.length >= 1 &&
+    plainCorrectionClause(messageClauses[0]!) &&
+    messageClauses.slice(1).every(ownPaymentClause);
+  const record = numbered ? { ...numbered.record, soleCorrection } : null;
+  /* "Also" or "plus" opening a correction of the draft's own named field ("Also delivery fee 4k not
+   * 3k" beside a sale holding a ₦3,000 delivery fee) adds no record: read as that correction alone
+   * (Codex on #449 at e146754). */
+  if (stored) text = withoutAdditiveFieldCorrections(text, stored);
+  /* A word that adds a record ("also sold 3 caps", "another 10") never restates the draft. */
+  /* Its words always; its figures only where nothing says another record is added. */
+  const wordsOnly = record && { ...record, figures: null };
+  const held = record && !ADDS_ANOTHER_RECORD.test(text) ? record : wordsOnly;
+  if (record && replacedCustomerPays(text, record)) return true;
+  const phrases = [...text.matchAll(CORRECTING_PHRASE)];
+  /* After a correction, a clause opened by "separately", "also", "in addition" with an amount of its
+   * own, a figure or a share ("Separately, fuel 6k cash", "Separately, Bola paid the rest"), is
+   * another record, verb or none (Codex on #449 at 74f4334). */
+  /* With no correcting phrase, after the correction's first record or from the start ("Sorry, bought
+   * fuel for 6k. Separately, fuel 6k cash"; Codex on #449 at 43365f6). */
+  const separateFrom = phrases[0]?.index ?? recordSegments(text)[0]?.index ?? 0;
+  if (SEPARATE_CLAUSE.test(text.slice(separateFrom))) return true;
+  if (TRAILING_ADDITION.test(text.slice(separateFrom))) return true;
+  /* A known kind with no payment of its own (a stock adjustment) takes none: a payment beside it is
+   * another record ("No, quantity was 4000. Paid 3000 cash"; CodeRabbit on #449 at 46023f2). */
+  const ownPayment = record ? (record.paymentVerb ?? (record.ownVerb ? NO_PAYMENT : null)) : null;
+  if (phrases.length === 0) {
+    /* The waiting draft restated whole, then its customer changed in a clause of its own ("Sorry,
+     * sold 3 caps at 40k. Change customer to Ada"): one correction (Codex on #449 at 9ffd652). Any
+     * other record before the change ("Sorry, spent 40k on diesel. Change customer to Ada") is not
+     * the draft restated, and stays counted below. */
+    if (held?.figures && trailingNameCorrection(text)) {
+      const withoutChange = text
+        .split(/(?<=[.;,!?\n])/u)
+        .filter((clause) => !(NAME_CORRECTION.test(clause) && recordSegments(clause).length === 0))
+        .join('');
+      if (withoutChange !== text && restatesDraft(withoutChange.replace(/[\s.,;:!?]+$/u, ''), held))
+        return false;
+    }
+    /* A figure before the first record verb, not that verb's own passive figure, is the correction's
+     * own clause ("No, fuel was 6k. Paid 6k for diesel as well"; Codex on #449 at a903344). */
+    const first = recordSegments(text)[0];
+    const lead = first ? text.slice(0, first.index) : '';
+    /* Only the figure of a passive clause right before the verb is that verb's own; a figure in an
+     * earlier clause is still the correction's ("No, fuel was 6k. 6k was spent on diesel";
+     * CodeRabbit on #449 at 77c1e6d). */
+    /* So is a correction of a name alone ("No, it was Ada not Bola. Spent 50k on diesel"; Codex on
+     * #449 at 3444bd9). */
+    const leadClause =
+      first &&
+      (/\d/u.test(withoutPartyNames(lead, record?.party).replace(PASSIVE_FIGURE, '')) ||
+        NAME_CORRECTION.test(lead) ||
+        trailingNameCorrection(text.slice(first.index)) ||
+        trailingFigureCorrection(text.slice(first.index), restatesOwnRecord(lead, first, record)))
+        ? 1
+        : 0;
+    /* Its own payment may follow it ("No, price was 50k, Bola paid 40k cash"; Codex on #449 at
+     * 77c1e6d). */
+    /* A waiting payment corrected by that clause is itself the record's one payment: another
+     * payment after it is another record ("Sorry, amount was 60k. Bola paid 50k cash"; Codex on
+     * #449 at 46023f2). */
+    const leadPaid = leadClause === 1 && !!stored && draftKind(stored) === 'RecordPayment';
+    /* A verbless record after the clause that carries the correction's first figure ("No, fuel was
+     * 6k. Diesel 6k cash"; CodeRabbit on #449 at 92811e4), as after a correcting phrase. */
+    if (record) {
+      const figure = /\d/u.exec(text);
+      const rest = figure ? text.slice(figure.index) : '';
+      const cut = /[.;!?\n,]|(?<![\p{L}\p{N}])(?:and|plus)(?![\p{L}\p{N}])/iu.exec(
+        rest.replace(/^[\d,.]+/u, (digits) => ' '.repeat(digits.length)),
+      );
+      /* After a restated record ("Sorry, sold 4 caps at 50k to Bola, delivery charge 5k") one
+       * delivery clause is its own field; any other verbless record after it is still another
+       * ("No, sold 4 caps at 40k to Bola. Diesel 40k"; Codex on #449 at 7c1e6f0). */
+      const restatedHead =
+        !!cut && recordSegments(text.slice(0, (figure?.index ?? 0) + cut.index)).length > 0;
+      if (
+        cut &&
+        verblessOtherItem(
+          rest.slice(cut.index + cut[0].length),
+          restatedHead ? { ...record, holdsDeliveryFee: true } : record,
+        )
+      )
+        return true;
+      /* A correction of a name alone carries no figure: a verbless record in the clause after it is
+       * still another ("No, it was Ada not Bola. Diesel 40k"; Codex on #449 at 9adb29c). */
+      const named = NAME_CORRECTION.exec(text.slice(0, figure?.index ?? text.length));
+      if (named) {
+        const after = text.slice(named.index + named[0].length);
+        const end = /[.;!?\n,]|(?<![\p{L}\p{N}])(?:and|plus|then)(?![\p{L}\p{N}])/iu.exec(after);
+        if (
+          end &&
+          recordSegments(text.slice(0, named.index + named[0].length + end.index)).length === 0 &&
+          verblessOtherItem(after.slice(end.index + end[0].length), record)
+        )
+          return true;
+      }
+    }
+    return (
+      leadClause +
+        recordsStated(
+          text,
+          leadClause === 1,
+          ownPayment,
+          held,
+          {
+            paid: leadPaid,
+            party: record?.party ?? null,
+            holdsDiscount: record?.holdsDiscount ?? true,
+          },
+          '',
+        ) >
+      1
+    );
+  }
+  /* A corrected payment head ("Bola paid 60k not 50k") is the record's one payment: a payment after
+   * it is another (Codex on #449 at f61e3b6). The allowance is shared by every part of the message. */
+  const payment = {
+    paid: false,
+    party: record?.party ?? null,
+    holdsDiscount: record?.holdsDiscount ?? true,
+    words: record?.words ?? null,
+  };
+  for (let i = 0; i < phrases.length; i += 1) {
+    const start = i === 0 ? 0 : phrases[i - 1]!.index + phrases[i - 1]![0].length;
+    const head = recordSegments(text.slice(start, phrases[i]!.index)).at(-1);
+    /* A settled head is that payment too ("Bola settled 50k not 40k"; Codex on #449 at 637ad46). */
+    if (!head || !(PAYMENT_VERB.test(head.verb) || SETTLES.test(head.verb))) continue;
+    /* Collecting the held goods is the purchase itself, never its payment, at a corrected head too
+     * ("No, collected 10 ankara for 60k not 50k. I paid 50k not 40k"; Codex on #449 at dbbe2ad). */
+    if (collectsHeldGoods(head.verb, head.text, held)) continue;
+    /* A second corrected payment head is a second payment ("No, Bola paid 60k not 50k. Then paid
+     * 50k not 40k"; Codex on #449 at 3cbdce6). */
+    if (payment.paid) return true;
+    payment.paid = true;
+  }
+  /* A waiting payment is itself the payment: one after its correction is another ("No, 60k not 50k.
+   * Then she paid 50k cash"; Codex on #449 at aeea6c2). */
+  /* After a leading negation ("No, not 50k, Bola paid 60k"; Codex on #449 at a903344) the payment
+   * that follows is the replacement itself. */
+  if (
+    stored &&
+    draftKind(stored) === 'RecordPayment' &&
+    /\d/u.test(text.slice(0, phrases[0]!.index))
+  )
+    payment.paid = true;
+  /* After each correcting phrase, up to the next one or the end. Before a next one, the last verb
+   * may open that correction ("price 60k not 50k, she paid 50k not 40k", Codex on #449 at a90eef3). */
+  /* The correcting phrases whose head was taken as the record's own corrected payment. */
+  const paymentHeads = new Set<number>();
+  for (let i = 0; i < phrases.length; i += 1) {
+    const from = phrases[i]!.index + phrases[i]![0].length;
+    const to = i + 1 < phrases.length ? phrases[i + 1]!.index : text.length;
+    let slice = text.slice(from, to);
+    if (
+      paymentHeads.has(i) &&
+      ownPayment === PAYMENT_VERB &&
+      partyAfterCorrection(slice, record?.party, text)
+    )
+      return true;
+    /* Or a purpose of its own ("I paid 6k not 5k for diesel"; Codex on #449 at 64db4bd). */
+    if (paymentHeads.has(i) && purposeAfterCorrection(slice, record)) return true;
+    if (i + 1 < phrases.length) {
+      const last = recordSegments(slice).at(-1);
+      /* Only a record restated before the first correcting phrase may repeat the draft's figures;
+       * after one, a second record whose figures match the draft's would be waved through
+       * (independent review of #449 at af6baf7). */
+      if (
+        last &&
+        headSubject(slice.slice(0, slice.length - last.text.length), record, last.verb) &&
+        /* "Also, I bought 12 ankara, not 10" adds a record (CodeRabbit on #449 at 77c1e6d). */
+        !ADDS_ANOTHER_RECORD.test(slice.slice(0, slice.length - last.text.length)) &&
+        /* A payment to someone else is not the record's own ("Bola paid him 50k not 40k"). */
+        !payeeElsewhere(last.text, ownPayment) &&
+        /* Nor the held customer's, when the message restates the sale to another customer ("No,
+         * sold 3 caps at 50k not 40k to Ada. Bola paid 50k not 40k"; Codex on #449 at 9e8baf0). */
+        !heldPayerRestatedElsewhere(
+          slice.slice(0, slice.length - last.text.length),
+          last.verb,
+          record,
+          text,
+        ) &&
+        opensNextCorrection(
+          last.text,
+          wordsOnly,
+          customerSubject(slice.slice(0, slice.length - last.text.length), record),
+        )
+      ) {
+        slice = slice.slice(0, slice.length - last.text.length);
+        if (PAYMENT_VERB.test(last.verb) || SETTLES.test(last.verb)) paymentHeads.add(i + 1);
+      }
+    }
+    if (recordsStated(slice, true, ownPayment, null, payment, null, text) > 0) return true;
+  }
+  /* Before the first one, a whole sentence that states a record. The sentence the correction itself
+   * opens in may carry its own verb ("No, she paid 60k not 50k"), but no record before that one
+   * ("Sorry, paid 6k for diesel, the fuel was 6k not 5k", independent review of #449 at f7445d1). */
+  const sentences = text.slice(0, phrases[0]!.index).split(RECORD_SENTENCE_BREAK);
+  let opening = sentences.pop() ?? '';
+  const openingStarts = sentences.length === 0;
+  const last = recordSegments(opening).at(-1);
+  let paymentHead = false;
+  if (
+    last &&
+    headSubject(opening.slice(0, opening.length - last.text.length), record, last.verb) &&
+    /* "Separately, I paid 6k not 5k" adds a record (CodeRabbit on #449 at 25009bf). */
+    !ADDS_ANOTHER_RECORD.test(opening.slice(0, opening.length - last.text.length)) &&
+    !payeeElsewhere(last.text, ownPayment) &&
+    opensNextCorrection(
+      last.text,
+      held,
+      customerSubject(opening.slice(0, opening.length - last.text.length), record),
+    )
+  ) {
+    opening = opening.slice(0, opening.length - last.text.length);
+    paymentHead = PAYMENT_VERB.test(last.verb) || SETTLES.test(last.verb);
+  }
+  /* The waiting record restated whole in the sentence its payment is corrected in ("Sorry, bought
+   * 10 ankara for 50k, paid 50k not 40k"; Codex on #449 at 4185f07) is that record, not another. */
+  /* Its payer belongs to that payment's head, not to the restated record ("Sorry, bought 10 ankara
+   * for 50k, I paid 50k not 40k"; Codex on #449 at 7930836): the merchant on money going out, the
+   * customer on money coming in. Any other payer is left on the record, which then restates nothing. */
+  /* The merchant also receives or collects a sale's payment ("I received 50k not 40k"; Codex on #449
+   * at 995b13d). */
+  if (paymentHead && last) {
+    const merchantPays = held?.paymentVerb === MONEY_OUT || MERCHANT_RECEIVES.test(last.verb);
+    const before = opening;
+    opening = opening.replace(merchantPays ? PAYER_OUT : PAYER_IN, '');
+    /* The sale's own customer as the payer ("to Bola, Bola paid 50k not 40k"; Codex on #449 at
+     * dc533e9), with any auxiliary. */
+    const named = payerSpan(before);
+    if (opening === before && !merchantPays && isParty(named.words, held?.party))
+      opening = before.slice(0, named.index);
+  }
+  /* Its payer or payee may follow the correcting phrase too ("No, I received 50k not 40k from Ada";
+   * Codex on #449 at f95dd93). */
+  if (
+    paymentHead &&
+    ownPayment === PAYMENT_VERB &&
+    partyAfterCorrection(
+      text.slice(phrases[0]!.index + phrases[0]![0].length, phrases[1]?.index ?? text.length),
+      record?.party,
+      text,
+    )
+  )
+    return true;
+  /* Or a purpose of its own after it ("No, I paid 6k not 5k cash for diesel"; Codex on #449 at
+   * 64db4bd). */
+  if (
+    paymentHead &&
+    purposeAfterCorrection(
+      text.slice(phrases[0]!.index + phrases[0]![0].length, phrases[1]?.index ?? text.length),
+      record,
+    )
+  )
+    return true;
+  /* A clause after a correcting phrase with no verb, naming something the draft does not hold and an
+   * amount ("No, bought ankara for 60k not 50k. Lace 60k"), is another record even when its figure is
+   * the corrected one, which `correctionHoldsOtherFigures` cannot see (independent review of #449 at
+   * 676c5ef). */
+  if (record && verblessOtherItem(text.slice(phrases[0]!.index + phrases[0]![0].length), record))
+    return true;
+  /* So is one in a whole clause before the first correcting phrase ("No, diesel 40k. Bola bought 4
+   * caps not 3"; Codex on #449 at 6e5b8b1). The clause holding the phrase is the correction's own. */
+  if (record) {
+    let before = text.slice(0, phrases[0]!.index);
+    /* A phrase opened by "not" right after a comma corrects the clause before that comma: "No, 4
+     * for Ada, not 3" is one correction, its "4 for Ada" the corrected figure (CI on #449 at
+     * a5aff5e). */
+    if (/^not(?![\p{L}\p{N}])/iu.test(phrases[0]![0]) && /,[^\S\n]*$/u.test(before))
+      before = before.replace(/,[^\S\n]*$/u, '');
+    /* A clause joined by "and", "plus" or "then" ends there too ("No, diesel 40k and Bola bought 4
+     * caps not 3"; Codex on #449 at a5aff5e). */
+    const clauseEnd = Math.max(
+      ...[
+        ...before.matchAll(/[.;!?\n,]|(?<![\p{L}\p{N}])(?:and|plus|then)(?![\p{L}\p{N}])/giu),
+      ].map((m) => m.index + m[0].length),
+      0,
+    );
+    if (clauseEnd > 0 && verblessOtherItem(before.slice(0, clauseEnd), record)) return true;
+  }
+  const restated = paymentHead && held?.figures ? restatesDraft(opening, held) : false;
+  /* The waiting record restated in the sentence just before its corrected payment ("Sorry, bought 10
+   * phones for 50k. Paid 50k not 40k"; Codex on #449 at a903344). */
+  if (
+    paymentHead &&
+    held?.figures &&
+    !restated &&
+    /* Nothing of its own before the payment: "Bought 10 ankara for 50k. No, paid 50k not 40k"
+     * corrects a record stated before it, so that one stays another record. */
+    /^[\s,.;:!-]*$/u.test(opening) &&
+    sentences.length > 0 &&
+    restatesDraft(sentences.at(-1)!, held)
+  )
+    sentences.pop();
+  return (
+    /* A denial of the waiting record ("I didn't buy 10 ankara.") states none (Codex on #449 at
+     * dc533e9). */
+    (!restated &&
+      recordsStated(
+        opening,
+        false,
+        ownPayment,
+        held,
+        payment,
+        openingStarts ? text.slice(opening.length) : null,
+        text,
+      ) > 0) ||
+    sentences.some(
+      (sentence) => recordsStated(sentence, false, ownPayment, held, payment, null, text) > 0,
+    )
+  );
 }
 
 /** The field a correction's clause names for its figure, if it names one. */

@@ -288,7 +288,7 @@ describe('who is due', () => {
         plan: 'chat',
         cycleStartedAt: new Date(),
         renewsAt,
-        anchorDay: renewsAt.getUTCDate(),
+        anchorDay: new Date(renewsAt.getTime() + 3_600_000).getUTCDate(),
       });
       applied();
       await held;

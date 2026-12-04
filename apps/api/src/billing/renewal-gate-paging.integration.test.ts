@@ -69,7 +69,7 @@ async function dueBusiness(): Promise<string> {
       plan: 'chat',
       cycleStartedAt: new Date(renewsAt.getTime() - 30 * DAY),
       renewsAt,
-      anchorDay: renewsAt.getUTCDate(),
+      anchorDay: new Date(renewsAt.getTime() + 3_600_000).getUTCDate(),
     }),
   );
   return business.id;

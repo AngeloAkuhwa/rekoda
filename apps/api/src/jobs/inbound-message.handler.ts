@@ -20,6 +20,7 @@ import {
   replacedFiguresFit,
   unnamedFiguresChanged,
   correctionHoldsOtherFigures,
+  correctionCarriesAnotherRecord,
   correctionWordsExplained,
   orderPreview,
   orderQuestion,
@@ -6054,6 +6055,8 @@ async function correctionInheritance(
     jobId: string | null;
     /** Whether the gateway issued this message any customer token, recorded or provisional. */
     namesSomeone: boolean;
+    /** The tokens this message was issued, whose display values name the draft's own customer. */
+    tokens: LiveTokens;
   },
 ): Promise<Inherited> {
   const none = { kind: 'none' } as const;
@@ -6143,6 +6146,19 @@ async function correctionInheritance(
       command as unknown as Record<string, unknown>,
     )
   ) {
+    return { kind: 'unclear', ask: draftNamesSomeone(stored, target) ? 'customer' : 'correction' };
+  }
+  /* Nor may it state another record in its own clause (OD-79, OWN-102(2)), whose figures may be the
+   * draft's: "No, 6k not 5k. Paid 6k for diesel as well" beside a waiting expense, or "No, 4 not 3.
+   * Sold 4 caps at 50k to Bola" beside an anonymous sale. The replacement would show only the
+   * corrected record, so it is asked about and nothing is replaced. Checked before a named customer
+   * is taken as the correction's own, whatever kind the draft is. */
+  /* The names this message gives the draft's own customer token ("no, Ada paid 150k not 180k"), so
+   * that customer named as the payer is the draft's own (CI on #449 at 77c1e6d). Compared here and
+   * never logged; the gate sees only this message's own words. */
+  const storedToken = customerTokenOf(stored);
+  const storedNames = storedToken ? facetValuesOf(input.tokens, storedToken) : [];
+  if (correctionCarriesAnotherRecord(input.rawText, stored, storedNames)) {
     return { kind: 'unclear', ask: draftNamesSomeone(stored, target) ? 'customer' : 'correction' };
   }
 
@@ -6529,6 +6545,7 @@ async function interpretedReply(
       messageId: conversationMessageId,
       jobId,
       namesSomeone: tokens.displays.size > 0 || (tokens.provisional?.size ?? 0) > 0,
+      tokens,
     });
     if (carried.kind === 'unclear') {
       await refundMessage(tx, businessId, eventId, period);
