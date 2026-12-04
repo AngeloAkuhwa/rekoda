@@ -1469,9 +1469,12 @@ const PAYMENT_ONLY = new RegExp(
   String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?(?:\s+(?:cash|transfer|pos|already|in\s+full|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|(?:in|by|via|through|with)\s+${PAYMENT_CHANNEL}|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|orders?|sale))))*(?:[\s,;-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?)?${PAYMENT_CLOSING}[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
   'iu',
 );
-/* The merchant's own destination at the end of a payment, with what may close it. */
-const OWN_DESTINATION =
-  /\s(?:to|into)\s(?:me|us|(?:my|our)\s(?:own\s)?(?:account|bank|acct|shop|business|store|pos|wallet)(?:\s(?:account|bank|acct|wallet))?)([\s,.;!:&-]*)$/iu;
+/* The merchant's own destination at the end of a payment, with what may close it, perhaps after when
+ * or how it was paid ("into my account yesterday", "to me by transfer"; Codex on #449 at 16a35b1). */
+const OWN_DESTINATION = new RegExp(
+  String.raw`\s(?:to|into)\s(?:me|us|(?:my|our)\s(?:own\s)?(?:account|bank|acct|shop|business|store|pos|wallet)(?:\s(?:account|bank|acct|wallet))?)(?=(?:\s+(?:cash|transfer|pos|already|in\s+full|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|(?:in|by|via|through|with)\s+${PAYMENT_CHANNEL}))*${PAYMENT_CLOSING}[\s,.;!:&-]*$)`,
+  'iu',
+);
 /* How a payment was made, after its figure ("in cash", "by transfer"): no purpose or party. */
 const PAYMENT_METHOD_TAIL =
   /^(?:in|by|via|through|with)\s+(?:cash|transfer|bank\s+transfer|pos|card)$/iu;
@@ -1539,7 +1542,7 @@ function paysForStatedRecord(
    * b5ee0fd). Beside an expense or a purchase, money into the merchant's account is a movement of its
    * own and stays another record (independent review of #449 at ec2bc6a). */
   if (ownPayment !== null && ownPayment !== MONEY_OUT && ownPayment !== NO_PAYMENT)
-    paymentText = paymentText.replace(OWN_DESTINATION, '$1');
+    paymentText = paymentText.replace(OWN_DESTINATION, '');
   if (!(PAYMENT_VERB.test(segment.verb) || settles) || !PAYMENT_ONLY.test(paymentText))
     return false;
   if (ownPayment && (settles ? ownPayment === NO_PAYMENT : !ownPayment.test(segment.verb)))
@@ -1860,8 +1863,10 @@ function paymentMethodTransfer(before: string, after: string, tail: string | nul
   }
   /* A receipt's source may stand between ("received 40k from Bola via transfer"; Codex on #449 at
    * 44d3808); whose source it is, the receipt itself is checked for. */
+  /* So may the merchant's own destination ("paid 40k to me by transfer"; Codex on #449 at 16a35b1),
+   * which only an incoming payment's reading strips (see `paysForStatedRecord`). */
   if (
-    !/\d(?:\s*[km])?(?:\s+from\s+\p{L}+(?:\s+\p{L}+){0,2})?\s+(?:in|by|via|through|with)(?:\s+(?:a|bank))?\s*$/iu.test(
+    !/\d(?:\s*[km])?(?:\s+from\s+\p{L}+(?:\s+\p{L}+){0,2}|\s+(?:to|into)\s+(?:me|us|(?:my|our)\s+(?:own\s+)?(?:account|bank|acct|shop|business|store|pos|wallet)(?:\s+(?:account|bank|acct|wallet))?))?\s+(?:in|by|via|through|with)(?:\s+(?:a|bank))?\s*$/iu.test(
       before,
     )
   )
@@ -3049,7 +3054,7 @@ function withoutAdditiveFieldCorrections(text: string, stored: Record<string, un
 }
 
 /** Whether a clause is one plain correction and nothing else: at most an opener ("No,"), no joining
- * word, comma or additive word, one correcting phrase at its end, and at most one figure before it
+ * word, comma (a thousands separator, "6,000", is none; Codex on #449 at 16a35b1) or additive word, one correcting phrase at its end, and at most one figure before it
  * ("No, sold 4 caps to Bola not 3"; "Ada 2 hats and sold 4 caps to Bola not 3" is not; independent
  * review of #449 at 53bebbf). */
 function plainCorrectionClause(clause: string): boolean {
@@ -3059,7 +3064,7 @@ function plainCorrectionClause(clause: string): boolean {
      * 5b42f43). */
     .replace(/,\s*(?=(?:not|instead\s+of|rather\s+than|should\s+be)(?![\p{L}\p{N}]))/iu, ' ');
   if (
-    /[,&+:]|(?<![\p{L}\p{N}])(?:and|then|also|another|plus|too|more|again|extra|additional|separately|as\s+well)(?![\p{L}\p{N}])/iu.test(
+    /[&+:]|(?<!\d),|,(?!\d{3}(?!\d))|(?<![\p{L}\p{N}])(?:and|then|also|another|plus|too|more|again|extra|additional|separately|as\s+well)(?![\p{L}\p{N}])/iu.test(
       body,
     )
   )
@@ -4040,6 +4045,14 @@ export function correctionCarriesAnotherRecord(
   /* One clause ending at its only correcting phrase's figure (see `HeldRecord.soleCorrection`). */
   /* A decimal point inside a figure ("6.5k") ends no clause, as `RECORD_SENTENCE_BREAK` (Codex on #449
    * at f12d1c8). */
+  /* Written amounts read as figures first, so a sole correction may end at one ("not five thousand";
+   * Codex on #449 at 16a35b1). */
+  text = writtenAmountsAsFigures(
+    text.replace(/\s+/gu, (space) => (space.includes('\n') ? '\n' : ' ')),
+    numbered?.record.party,
+    numbered?.record.words,
+    numbered?.record.names,
+  );
   /* A closing that states nothing after the correction ("… not 5k. Thanks", ", please") leaves it
    * one correction (Codex on #449 at 1a8f588). */
   /* Read only in the message's last characters, so a long run of punctuation is never rescanned. */
@@ -4050,12 +4063,6 @@ export function correctionCarriesAnotherRecord(
     .filter((clause) => clause.trim() !== '');
   const soleCorrection = messageClauses.length === 1 && plainCorrectionClause(messageClauses[0]!);
   const record = numbered ? { ...numbered.record, soleCorrection } : null;
-  text = writtenAmountsAsFigures(
-    text.replace(/\s+/gu, (space) => (space.includes('\n') ? '\n' : ' ')),
-    record?.party,
-    record?.words,
-    record?.names,
-  );
   /* "Also" or "plus" opening a correction of the draft's own named field ("Also delivery fee 4k not
    * 3k" beside a sale holding a ₦3,000 delivery fee) adds no record: read as that correction alone
    * (Codex on #449 at e146754). */
