@@ -3848,10 +3848,20 @@ function heldNamesWithVerbsFused(
   /* The customer's own names likewise ("More Blessings", "Extra Value Stores"): a word in the name
    * never adds a record (Codex on #449 at 5713a56). Fused into one word in the message and in the
    * record's names alike, so the name is still matched as the customer's. */
+  /* Only the draft's own names, never one this message corrects to ("to Ada then Tunde not Bola"
+   * may be two customers), and never a name whose last word is the break word ("Mama Plus"): there
+   * the word may join the next record ("to Mama plus 6k for diesel"; independent review of #449 at
+   * 2f49040). */
   let partyFused = false;
+  const own = new Set((record.heldParty ?? record.party).map((words) => words.join(' ')));
   const fuseParty = (words: readonly string[]): readonly string[] =>
-    words.length >= 2 && words.some((w) => NAME_BREAK_WORD.test(w)) ? [words.join('')] : words;
-  for (const words of [...record.party, ...(record.heldParty ?? [])]) {
+    words.length >= 2 &&
+    own.has(words.join(' ')) &&
+    words.some((w) => NAME_BREAK_WORD.test(w)) &&
+    !NAME_BREAK_WORD.test(words.at(-1)!)
+      ? [words.join('')]
+      : words;
+  for (const words of record.heldParty ?? record.party) {
     if (fuseParty(words) === words) continue;
     const whole = new RegExp(
       String.raw`(?<![\p{L}\p{N}])${words.map((w) => w.replace(/[^\p{L}\p{N}_]/gu, '')).join(String.raw`[^\S\n]+`)}(?![\p{L}\p{N}])`,
