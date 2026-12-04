@@ -90,3 +90,23 @@ describe("a discount's article is not its recipient (Codex on #449 at 5713a56)",
     },
   );
 });
+
+describe('a held name ending in a joining word never hides another record (independent review of #449 at 2f49040)', () => {
+  const capsToMamaPlus = { ...capsToBola, customer: { kind: 'mention', mention: 'Mama Plus' } };
+  const capsToMamaAnd = { ...capsToBola, customer: { kind: 'mention', mention: 'Mama And' } };
+  it.each([
+    [capsToMamaPlus, 'Mama Plus', 'No, sold 4 caps not 3 to Mama plus 2 hats to Ada at 5k'],
+    [capsToMamaPlus, 'Mama Plus', 'No, sold 4 caps not 3 to Mama plus 6k for diesel'],
+    [capsToMamaPlus, 'Mama Plus', 'No, sold 4 caps not 3. Mama plus 6k for diesel'],
+    [capsToMamaAnd, 'Mama And', 'No, sold 4 caps not 3 to Mama and 6k for diesel'],
+  ])('%#: is still another record', (held, name, text) => {
+    expect(correctionCarriesAnotherRecord(text, held, [name])).toBe(true);
+  });
+  it('a name the message corrects to is not fused: "Ada then Tunde" may be two customers', () => {
+    expect(
+      correctionCarriesAnotherRecord('No, sold 4 caps to Ada then Tunde not Bola', capsToBola, [
+        'Bola',
+      ]),
+    ).toBe(true);
+  });
+});
