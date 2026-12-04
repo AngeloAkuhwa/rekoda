@@ -1,0 +1,81 @@
+/**
+ * The three Codex threads on #449 at f12d1c8 (OD-79, OWN-102(2); owner instruction of 4 Dec 2026,
+ * "fix all open comments on 449"). All three failed closed: a single correction was asked about as
+ * though it carried another record. Each is now one correction, and the neighbouring shapes that do
+ * carry another record are pinned beside them so the fix cannot fail open.
+ */
+import { describe, expect, it } from 'vitest';
+import { correctionCarriesAnotherRecord } from './gates.js';
+
+const fuelExpense = {
+  intent: 'RecordExpense',
+  description: 'fuel',
+  amount: 5_000,
+  category: 'fuel',
+};
+const capsToBolaPaid = {
+  intent: 'RecordSale',
+  customer: { kind: 'mention', mention: 'Bola' },
+  items: [{ name: 'caps', quantity: 3, unitPrice: 50_000 }],
+  reportedPayment: { amount: 40_000 },
+};
+const removeCaps = { intent: 'AdjustInventory', productMention: 'caps', quantityDelta: -3 };
+const addCaps = { intent: 'AdjustInventory', productMention: 'caps', quantityDelta: 3 };
+
+describe('a decimal point inside a figure is no clause boundary (Codex on #449 at f12d1c8)', () => {
+  it.each(['No, I paid 6.5k for fuel not 5k', 'No, I spent 6.5k on fuel not 5k'])(
+    '%s is one correction',
+    (text) => {
+      expect(correctionCarriesAnotherRecord(text, fuelExpense)).toBe(false);
+    },
+  );
+  it.each([
+    'No, I paid 6.5k for diesel not 5k',
+    'No, I paid 6.5k for fuel not 5k. Paid 2.5k for diesel',
+  ])('another purpose is still another record: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, fuelExpense)).toBe(true);
+  });
+});
+
+describe("a conversational closing after the record's own payment (Codex on #449 at f12d1c8)", () => {
+  it.each([
+    'No, 4 not 3. Bola paid 40k. Thanks',
+    'No, 4 not 3. Bola paid 40k. Thank you',
+    'No, 4 not 3. Bola paid 40k please',
+    'No, 4 not 3. Bola paid 40k abeg',
+    'No, 4 not 3. Bola paid 40k o',
+  ])('%s is one correction', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBolaPaid, ['Bola'])).toBe(false);
+  });
+  it.each([
+    'No, 4 not 3. Bola paid 40k. Thanks. Paid 6k for diesel',
+    'No, 4 not 3. Bola paid 40k thanks, Ada paid 20k',
+    'No, 4 not 3. Ada paid 40k. Thanks',
+  ])('another record is still another record: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBolaPaid, ['Bola'])).toBe(true);
+  });
+});
+
+describe("a stock adjustment's progressive verbs are its own (Codex on #449 at f12d1c8)", () => {
+  it.each([
+    'No, I was using 4 caps not 3',
+    'No, I was taking 4 caps not 3',
+    'No, I was removing 4 caps not 3',
+  ])('%s corrects a removal', (text) => {
+    expect(correctionCarriesAnotherRecord(text, removeCaps)).toBe(false);
+  });
+  it.each(['No, I was adding 4 caps not 3', 'No, I was restocking 4 caps not 3'])(
+    '%s corrects an addition',
+    (text) => {
+      expect(correctionCarriesAnotherRecord(text, addCaps)).toBe(false);
+    },
+  );
+  it.each([
+    ['No, I was adding 4 caps not 3', removeCaps],
+    ['No, I was restocking 4 caps not 3', removeCaps],
+    ['No, I was using 4 caps not 3', addCaps],
+    ['No, I was removing 4 caps not 3', addCaps],
+  ])('the opposite direction is still another record: %s', (text, draft) => {
+    expect(correctionCarriesAnotherRecord(text, draft)).toBe(true);
+  });
+});
