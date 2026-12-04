@@ -1451,7 +1451,7 @@ const SAME_PAYER =
  * at c5f075f). A purpose, a party or anything else after it ("paid 6k for diesel",
  * "paid 6k on diesel", "paid the mechanic 6k", "paid 6k as well") is a record of its own. */
 /* When a payment was made ("yesterday evening", "last month"; Codex on #449 at aafb685). */
-const PAYMENT_WHEN = String.raw`(?:(?:today|yesterday|tonight)(?:\s+(?:morning|afternoon|evening|night))?|this\s+(?:morning|afternoon|evening|week|month)|last\s+(?:night|week|month))`;
+const PAYMENT_WHEN = String.raw`(?:now|just\s+now|(?:today|yesterday|tonight)(?:\s+(?:morning|afternoon|evening|night))?|this\s+(?:morning|afternoon|evening|week|month)|last\s+(?:night|week|month))`;
 /* How it was made, a named wallet or bank app included ("via opay"; Codex on #449 at aafb685). */
 /* A channel a payment was made through, a named Nigerian bank included ("via GTBank", "through
  * Zenith Bank"; Codex on #449 at 5713a56). Read only after "in", "by", "via", "through" or "with". */
@@ -1474,6 +1474,9 @@ const SPEND_FIGURE_BEFORE = new RegExp(
   String.raw`(?<![\p{L}\p{N}])(?:spent|spend|spends|spending|paid|pay|pays|paying)(?:[^\S\n]+(?:her|him|them|me|us|you))?(?:[^\S\n]+${AMOUNT_QUALIFIER})?[^\S\n]+(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?[^\S\n]+(?:to[^\S\n]+)?$`,
   'iu',
 );
+/* The same qualifiers at the end of a corrected head's lead ("paid the full 6k not 5k"; Codex on #449
+ * at 970df5a). */
+const HEAD_AMOUNT_QUALIFIER = new RegExp(String.raw`(?:^|\s+)${AMOUNT_QUALIFIER}$`, 'iu');
 const PAYMENT_ONLY = new RegExp(
   String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?(?:\s+${AMOUNT_QUALIFIER})?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?(?:\s+(?:cash|transfer|pos|already|in\s+full|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|(?:in|by|via|through|with)\s+${PAYMENT_CHANNEL}|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|orders?|sale))))*(?:[\s,;-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?)?${PAYMENT_CLOSING}[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
   'iu',
@@ -3250,7 +3253,7 @@ function opensNextCorrection(
   const lead = head
     .slice(verb.length, figures[0]!.index)
     .trim()
-    .replace(/(?:^|\s+)(?:just|only|exactly|(?:a\s+)?total\s+of|the\s+sum\s+of)$/iu, '')
+    .replace(HEAD_AMOUNT_QUALIFIER, '')
     .trim();
   /* "Paid me", "paid us" is money coming in: a sale's or an order's own payment, another record
    * beside a purchase or an expense. */
@@ -3427,6 +3430,15 @@ function expandContractedAuxiliary(text: string): string {
     (_m, subject: string, aux: string) =>
       `${subject} ${aux.toLowerCase() === 've' ? 'have' : 'had'}`,
   );
+}
+
+/** Whether a clause is only a payment by the merchant or a pronoun, with no party or purpose of its
+ * own ("I paid 6k cash", "Paid 6k by transfer"). */
+function ownPaymentClause(clause: string): boolean {
+  const rest = clause
+    .trim()
+    .replace(/^(?:(?:i|we|she|he|they)(?:\s+(?:have|has|had|already|just))*\s+)?/iu, '');
+  return /^(?:paid|pay|pays|transferred|sent)\s/iu.test(rest) && PAYMENT_ONLY.test(rest);
 }
 
 function headSubject(rawBefore: string, held: HeldRecord | null, verb: string): boolean {
@@ -4129,10 +4141,14 @@ export function correctionCarriesAnotherRecord(
     .slice(0, text.length - closing)
     .split(/[;!?\n]|\.(?!\d)/u)
     .filter((clause) => clause.trim() !== '');
+  /* A later clause that is only a payment, with no party or purpose of its own ("I paid 6k cash"),
+   * leaves the correction sole (Codex on #449 at 970df5a): that payment is still read on its own
+   * below, as the record's payment or another record. */
   const soleCorrection =
     !joinedBeforeFigures &&
-    messageClauses.length === 1 &&
-    plainCorrectionClause(messageClauses[0]!);
+    messageClauses.length >= 1 &&
+    plainCorrectionClause(messageClauses[0]!) &&
+    messageClauses.slice(1).every(ownPaymentClause);
   const record = numbered ? { ...numbered.record, soleCorrection } : null;
   /* "Also" or "plus" opening a correction of the draft's own named field ("Also delivery fee 4k not
    * 3k" beside a sale holding a ₦3,000 delivery fee) adds no record: read as that correction alone
