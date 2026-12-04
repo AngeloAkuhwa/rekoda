@@ -15,6 +15,13 @@
 - **Differential check** against `970df5a` (365,088 evaluations, four drafts): all 5,984 changed results moved from asking to one correction, and each matches what `970df5a` already returned for the plain phrasing ("now" or "the full" removed) or for the correction and the payment read separately. 0 unexplained, no fail-open.
 - **Tests:** `gates-correction-round-970df5a.test.ts` (15). Core: 5,864 tests, typecheck, lint and Prettier green locally; api `src/ai` 309 pass.
 - **Status:** CODE COMPLETE, PR OPEN, not merged, not deployed. The owner merges (OWN-99). The owner's stopping-rule question is still unanswered: each Codex round on this phrase-reading gate finds about three new fail-closed phrasings.
+- **Left OPEN for the owner's stopping rule or the next run (scheduled run, 4 Dec 2026):** exact-head CI is green on `0afa1d8`. Codex at `0afa1d8` posted five more P2s. All five fail closed and none failed open:
+  - a payment time ("now", a weekday) before the correcting phrase;
+  - a relative payment after a sole correction ("I paid in full", "Paid the balance");
+  - explanatory text after a denied payment ("Bola paid nothing, she only asked for the price");
+  - a corrected customer name of more than three words;
+  - "half" normalised to 1 in a restated sale.
+    This run fixed six P2s over two rounds (`1ee8850`, `970df5a`). The count per round went 3, 3, 5.
 
 ## OD-79 PR, 4 Dec 2026 Codex round at 1ee8850 (history)
 
