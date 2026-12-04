@@ -6,7 +6,11 @@
 > where it names a document, that document may since have been archived
 > (see `REKODA_REFERENCE_MANIFEST.md`).
 
-## OD-79 PR, 4 Dec 2026 owner-directed fix of the open threads (read first)
+## OD-79 PR, 4 Dec 2026 Codex round at 5713a56 (read first)
+
+- **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. Codex at `5713a56` posted three P2s, all failing closed: a named bank as the sale's own payment channel ("Bola paid 40k via GTBank"), an additive word in the held customer's name ("More Blessings"), and a discount's article read into its recipient ("I gave her a 4k discount"). Fixed in `2f49040` (RED `db19b90`) under the owner's 4 Dec instruction to fix every open comment. An independent read-only review of `2f49040` found 1 IMPORTANT fail-open (a held name ending in a joining word, "Mama Plus", swallowed the word joining another record: "to Mama plus 6k for diesel") and 1 MINOR (a name the message corrects to was fused); both fixed in `0b5c5c8` (RED `1915f6f`). Tests: `packages/core/src/gates-correction-round-5713a56.test.ts`. Core: 5,654 tests, typecheck and Prettier green locally. Known gap, older than this round and left alone here: a loose figure with a purpose and no verb after the customer's name ("to Bola 6k for diesel") is not counted as another record. CODE COMPLETE, PR OPEN, not merged, not deployed. Next: exact-head CI and one Codex round on the new head; the owner merges (OWN-99).
+
+## OD-79 PR, 4 Dec 2026 owner-directed fix of the open threads (history)
 
 - **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. The owner instructed "fix all open comments on 449", which settles the held fail-closed threads: they are fixed in #449, not deferred. All fourteen open Codex threads are fixed in `b4512d4` (RED `56c96a7`): 18 failing cases plus 20 fail-open controls in `gates-correction-round-open-threads-449.test.ts`. Two earlier deferral pins were flipped to match (`gates-correction-round-15e569d.test.ts` "sold three caps" and "plus size shirts"; `gates-correction-round-c5f075f.test.ts` "I didn't pay 5k. I paid 6k"); the other controls next to them are unchanged and pass. Core: typecheck, prettier, build and 5,629 tests green locally. CODE COMPLETE, PR OPEN, not merged, not deployed. Next: exact-head CI, then one new Codex round and an independent review on the new head; the owner merges (OWN-99).
 
