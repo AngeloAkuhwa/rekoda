@@ -1453,7 +1453,10 @@ const SAME_PAYER =
 /* When a payment was made ("yesterday evening", "last month"; Codex on #449 at aafb685). */
 const PAYMENT_WHEN = String.raw`(?:(?:today|yesterday|tonight)(?:\s+(?:morning|afternoon|evening|night))?|this\s+(?:morning|afternoon|evening|week|month)|last\s+(?:night|week|month))`;
 /* How it was made, a named wallet or bank app included ("via opay"; Codex on #449 at aafb685). */
-const PAYMENT_CHANNEL = String.raw`(?:cash|transfer|bank\s+transfer|pos|bank|card|opay|palmpay|moniepoint|kuda|paystack|ussd)`;
+/* A channel a payment was made through, a named Nigerian bank included ("via GTBank", "through
+ * Zenith Bank"; Codex on #449 at 5713a56). Read only after "in", "by", "via", "through" or "with". */
+const NAMED_BANK = String.raw`(?:gt\s*bank|gtb|zenith|access|uba|first\s*bank|fcmb|fidelity|sterling|wema|union\s+bank|stanbic(?:\s+ibtc)?|ecobank|polaris|keystone|providus|alat)(?:\s+bank)?`;
+const PAYMENT_CHANNEL = String.raw`(?:cash|transfer|bank\s+transfer|pos|bank|card|opay|palmpay|moniepoint|kuda|paystack|ussd|${NAMED_BANK})`;
 const PAYMENT_ONLY = new RegExp(
   String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?(?:\s+(?:cash|transfer|pos|already|in\s+full|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|(?:in|by|via|through|with)\s+${PAYMENT_CHANNEL}|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|orders?|sale))))*(?:[\s,;-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?)?[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
   'iu',
@@ -2132,10 +2135,12 @@ function ownOpeningFigure(before: string, after: string, tail: string | null): b
   return !/\d/u.test(`${after}${tail}`.replace(CORRECTING_PHRASE, ' '));
 }
 
-/* What follows "gave" when it states a discount: at most a two-word recipient, then "a" and a figure
- * with "discount", or "a discount of" a figure, and nothing after. */
+/* What follows "gave" when it states a discount: at most a three-word recipient, then "a" and a figure
+ * with "discount", or "a discount of" a figure, and nothing after. The recipient is read as short as
+ * it can be, so the article is the discount's ("her a 4k discount" names "her"; Codex on #449 at
+ * 5713a56). */
 const GAVE_DISCOUNT =
-  /^\s+(?:(\p{L}+(?:\s+\p{L}+){0,2})\s+)??(?:(?:a\s+)?(?:₦|n|ngn\s*)?\d[\d,.]*\s*(?:k|m|naira)?\s+discount|a\s+discount\s+of\s+(?:₦|n|ngn\s*)?\d[\d,.]*\s*(?:k|m|naira)?)\s*[.!]?\s*$/iu;
+  /^\s+(?:(\p{L}+(?:\s+\p{L}+){0,2}?)\s+)??(?:(?:a\s+)?(?:₦|n|ngn\s*)?\d[\d,.]*\s*(?:k|m|naira)?\s+discount|a\s+discount\s+of\s+(?:₦|n|ngn\s*)?\d[\d,.]*\s*(?:k|m|naira)?)\s*[.!]?\s*$/iu;
 /* Participles that describe an item after a bare count ("3 used phones", "4 returned bags"). */
 const ITEM_PARTICIPLE = /^(?:used|returned)$/iu;
 
@@ -3840,8 +3845,34 @@ function heldNamesWithVerbsFused(
       return joined;
     });
   }
-  if (fused.size === 0) return { text, record };
-  return { text, record: { ...record, words: new Set([...record.words, ...fused]) } };
+  /* The customer's own names likewise ("More Blessings", "Extra Value Stores"): a word in the name
+   * never adds a record (Codex on #449 at 5713a56). Fused into one word in the message and in the
+   * record's names alike, so the name is still matched as the customer's. */
+  let partyFused = false;
+  const fuseParty = (words: readonly string[]): readonly string[] =>
+    words.length >= 2 && words.some((w) => NAME_BREAK_WORD.test(w)) ? [words.join('')] : words;
+  for (const words of [...record.party, ...(record.heldParty ?? [])]) {
+    if (fuseParty(words) === words) continue;
+    const whole = new RegExp(
+      String.raw`(?<![\p{L}\p{N}])${words.map((w) => w.replace(/[^\p{L}\p{N}_]/gu, '')).join(String.raw`[^\S\n]+`)}(?![\p{L}\p{N}])`,
+      'giu',
+    );
+    text = text.replace(whole, () => {
+      partyFused = true;
+      return words.join('');
+    });
+  }
+  const party = partyFused
+    ? {
+        party: record.party.map(fuseParty),
+        ...(record.heldParty ? { heldParty: record.heldParty.map(fuseParty) } : {}),
+      }
+    : {};
+  if (fused.size === 0 && !partyFused) return { text, record };
+  return {
+    text,
+    record: { ...record, ...party, words: new Set([...record.words, ...fused]) },
+  };
 }
 
 /**
