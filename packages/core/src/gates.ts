@@ -1414,7 +1414,7 @@ export function correctionHoldsOtherFigures(
 }
 
 /* A verb that states a record of its own: a sale, a payment, a purchase, an expense or an order. */
-const RECORD_VERBS = String.raw`(?:sold|sell|sells|selling|paid|pay|pays|bought|buy|buys|purchased|purchase|spent|spend|spends|ordered|order|orders|received|receive|receives|collected|collect|collects|charged|charge|invoiced|invoice|transferred|transfer|transfers|sent|send|sends|took|take|takes|taking|gave|give|gives|got|get|gets|used|use|uses|using|refunded|refund|refunds|lent|lend|lends|borrowed|borrow|borrows|returned|return|returns|added|add|adds|removed|remove|removes|spending|paying|buying|receiving|collecting|settled|settles|settle|settling|cleared|clears|clear|clearing|supplied|supply|supplying|restocked|restock|restocks|transferring|sending|refunding|giving|lending|borrowing|charges|charging|invoices|invoicing|purchases|purchasing|ordering|returning|adding|removing|restocking)`;
+const RECORD_VERBS = String.raw`(?:sold|sell|sells|selling|paid|pay|pays|bought|buy|buys|purchased|purchase|spent|spend|spends|ordered|order|orders|received|receive|receives|collected|collect|collects|charged|charge|invoiced|invoice|transferred|transfer|transfers|sent|send|sends|took|take|takes|taking(?![^\S\n,]+(?:cash|transfer|bank|pos|card))|gave|give|gives|got|get|gets|used|use|uses|using(?![^\S\n,]+(?:cash|transfer|bank|pos|card))|refunded|refund|refunds|lent|lend|lends|borrowed|borrow|borrows|returned|return|returns|added|add|adds|removed|remove|removes|spending|paying|buying|receiving|collecting|settled|settles|settle|settling|cleared|clears|clear|clearing|supplied|supply|supplying|restocked|restock|restocks|transferring|sending|refunding|giving|lending|borrowing|charges|charging|invoices|invoicing|purchases|purchasing|ordering|returning|adding|removing|restocking)`;
 const RECORD_VERB_AT = new RegExp(
   String.raw`(?<![\p{L}\p{N}])${RECORD_VERBS}(?![\p{L}\p{N}])`,
   'giu',
@@ -3575,7 +3575,11 @@ function verblessOtherItem(rest: string, held: HeldRecord): boolean {
        * is set aside above) are another record ("Caps for Ada 40k", "Caps to Ada 40k" beside Bola's
        * caps), as `COUNTED_FOR` reads "3 caps for Ada" (Codex on #449 at 9adb29c and 5650fa7). */
       const recipientAt = words.findIndex((w, i) => i > 0 && /^(?:for|to)$/u.test(w));
-      const forWord = recipientAt > 0 ? words.slice(recipientAt + 1) : [];
+      /* A pronoun or a customer word is the held customer, as `COUNTED_FOR` reads it (independent
+       * review of #449 at e9065ff). */
+      const forWord = (recipientAt > 0 ? words.slice(recipientAt + 1) : []).filter(
+        (w) => !/^(?:him|them|customer|client|buyer)$/u.test(w),
+      );
       return forWord.some(
         (w) =>
           !NAME_JOINER.test(w) && !NOT_ANOTHER_ITEM.test(w) && !UNIT_WORDS.has(w) && !heldWord(w),
