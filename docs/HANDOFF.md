@@ -6,7 +6,11 @@
 > where it names a document, that document may since have been archived
 > (see `REKODA_REFERENCE_MANIFEST.md`).
 
-## OD-79 PR, 4 Dec 2026 later scheduled run (read first)
+## OD-79 PR, 4 Dec 2026 owner-directed fix of the open threads (read first)
+
+- **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. The owner instructed "fix all open comments on 449", which settles the held fail-closed threads: they are fixed in #449, not deferred. All fourteen open Codex threads are fixed in `b4512d4` (RED `56c96a7`): 18 failing cases plus 20 fail-open controls in `gates-correction-round-open-threads-449.test.ts`. Two earlier deferral pins were flipped to match (`gates-correction-round-15e569d.test.ts` "sold three caps" and "plus size shirts"; `gates-correction-round-c5f075f.test.ts` "I didn't pay 5k. I paid 6k"); the other controls next to them are unchanged and pass. Core: typecheck, prettier, build and 5,629 tests green locally. CODE COMPLETE, PR OPEN, not merged, not deployed. Next: exact-head CI, then one new Codex round and an independent review on the new head; the owner merges (OWN-99).
+
+## OD-79 PR, 4 Dec 2026 later scheduled run (history)
 
 - **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. No owner reply since the earlier run. The one known fail-open gap left by the bounded review of `e354c3a` (another party paying by a channel, "Ada is using transfer to pay 40k") is fixed in `6fa1939` (RED `57ebdf7`). CODE COMPLETE, PR OPEN, not merged, not deployed.
 - **Still held for the owner:** the fail-closed MINOR threads (10 open, asking books nothing) and the stopping rule for Codex phrasing rounds. The owner merges (OWN-99). No new Codex round was requested on this head, to avoid restarting the phrasing loop before the ruling.
