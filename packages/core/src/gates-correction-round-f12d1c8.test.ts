@@ -123,3 +123,23 @@ describe("a progressive 'giving' states the sale's own discount (Codex on #449 a
     expect(correctionCarriesAnotherRecord(text, capsWithDiscount, ['Bola'])).toBe(true);
   });
 });
+
+/* The Codex thread on #449 at 1a8f588, also failing closed. */
+describe('a conversational closing after a sole correction (Codex on #449 at 1a8f588)', () => {
+  it.each([
+    ['No, I spent 6k on fuel not 5k. Thanks', fuelExpenseLong],
+    ['No, I spent 6k on fuel not 5k, please', fuelExpenseLong],
+    ['No, I spent 6k on fuel not 5k abeg', fuelExpenseLong],
+    ['No, sold 4 caps to Bola not 3. Thank you', capsToBola],
+  ])('%s is one correction', (text, draft) => {
+    expect(correctionCarriesAnotherRecord(text, draft, ['Bola'])).toBe(false);
+  });
+  it.each([
+    ['No, I spent 6k on fuel not 5k. Thanks. Paid 2k for diesel', fuelExpenseLong],
+    ['No, I spent 6k on diesel not 5k. Thanks', fuelExpenseLong],
+    ['No, sold 4 caps to Bola not 3. Thanks. Ada 2 hats at 5k', capsToBola],
+    ['No, sold 4 caps to Ada not 3, please', capsToBola],
+  ])('another record is still another record: %s', (text, draft) => {
+    expect(correctionCarriesAnotherRecord(text, draft, ['Bola'])).toBe(true);
+  });
+});
