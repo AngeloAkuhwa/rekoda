@@ -1482,9 +1482,10 @@ const PAYMENT_METHOD_TAIL =
 const BALANCE_BEFORE =
   /(?<![\p{L}\p{N}])(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?[\s,.;:&-]*(?:(?:and|then)[\s,]*)?$/iu;
 /* The held customer as a receipt's source, the name stopping at when or how it was paid, a weekday
- * included ("from Bola on Tuesday"; Codex on #449 at 5650fa7). */
+ * included ("from Bola on Tuesday"; Codex on #449 at 5650fa7). A name's own hyphen or apostrophe is
+ * part of it ("from Ada-Marie", "from O'Neil"; Codex on #449 at 2269231 and 82c71f9). */
 const PAYMENT_SOURCE = new RegExp(
-  String.raw`\sfrom\s(\p{L}+(?:\s(?!(?:today|yesterday|tonight|this|last|on|cash|transfer|pos|in|by|via|through|with|already)(?![\p{L}\p{N}]))[\p{L}\p{N}]+){0,2})((?:\s(?:${PAYMENT_WHEN}|(?:on|last|this)\s(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|cash|transfer|pos|already|(?:in|by|via|through|with)\s${PAYMENT_CHANNEL}))*[\s,.;!:&-]*)$`,
+  String.raw`\sfrom\s(\p{L}+(?:[-'’]\p{L}+)*(?:\s(?!(?:today|yesterday|tonight|this|last|on|cash|transfer|pos|in|by|via|through|with|already)(?![\p{L}\p{N}]))[\p{L}\p{N}]+(?:[-'’][\p{L}\p{N}]+)*){0,2})((?:\s(?:${PAYMENT_WHEN}|(?:on|last|this)\s(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|cash|transfer|pos|already|(?:in|by|via|through|with)\s${PAYMENT_CHANNEL}))*[\s,.;!:&-]*)$`,
   'iu',
 );
 /* With the gerund ("I finished receiving the balance from Ada"; Codex on #449 at dbbe2ad). */
@@ -1533,7 +1534,9 @@ function paysForStatedRecord(
     /* The source's name stops at when or how it was paid ("from Bola yesterday", "from Bola by
      * transfer"; Codex on #449 at 44d3808), which stay for \`PAYMENT_ONLY\` to read. */
     const source = PAYMENT_SOURCE.exec(paymentText);
-    const words = source ? source[1]!.toLowerCase().split(' ') : [];
+    /* Read as `heldRecord` reads the draft's customer, so "Ada-Marie" and "O’Neil" compare as
+     * the held names do (Codex on #449 at 2269231). */
+    const words = source ? (source[1]!.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? []) : [];
     if (source && isParty(words, party) && !restatedElsewhere(message, words))
       paymentText = paymentText.slice(0, source.index) + source[2]!;
   }
@@ -1669,7 +1672,7 @@ function payeeElsewhere(segment: string, ownPayment: RegExp | null): boolean {
 /* A completed receipt's auxiliary is no subject either ("I finished receiving 40k"; Codex on #449 at
  * 85c85ca). */
 const SUBJECT_FILLER =
-  /^(?:has|have|had|already|just|did|then|so|fully|completely|finished|completed)$/iu;
+  /^(?:has|have|had|already|just|only|did|then|so|fully|completely|finished|completed)$/iu;
 
 /** A third person labelled with a comma as the whole clause before the verb, after any auxiliary
  * ("She, received the balance", "They, already received 40k"; Codex on #449 at 85c85ca and
@@ -3078,10 +3081,12 @@ function plainCorrectionClause(clause: string): boolean {
   return (body.slice(0, phrases[0]!.index).match(/\d[\d,.]*/gu) ?? []).length <= 1;
 }
 
-/** Whether a clause ends at a correcting phrase's figure ("No, price 50k not 40k"). */
+/** Whether a clause ends at a correcting phrase's figure ("No, price 50k not 40k"), with the
+ * pointing words `REPLACED_FIGURE` and `CORRECTING_PHRASE` also allow ("not the 5k"; Codex on #449
+ * at 2269231). */
 function endsAtCorrection(clause: string): boolean {
   return new RegExp(
-    String.raw`(?<![\p{L}\p{N}])(?:not|instead\s+of|rather\s+than|should\s+be)\s+${HELD_FIELD_FIGURE}\s*$`,
+    String.raw`(?<![\p{L}\p{N}])(?:(?:not|instead\s+of|rather\s+than)(?:\s+(?:the|that|this|it|its|it's|was|paid)){0,2}|should\s+be)\s+${HELD_FIELD_FIGURE}\s*$`,
     'iu',
   ).test(clause);
 }
@@ -3207,7 +3212,13 @@ function opensNextCorrection(
   )
     return false;
   if (held && collectsOtherThanGoods(verb, head, held)) return false;
-  const lead = head.slice(verb.length, figures[0]!.index).trim();
+  /* A word that only qualifies the amount names nothing ("paid just 6k", "paid a total of 6k";
+   * Codex on #449 at 82c71f9); whatever stands before it is read as before ("paid Musa just 6k"). */
+  const lead = head
+    .slice(verb.length, figures[0]!.index)
+    .trim()
+    .replace(/(?:^|\s+)(?:just|only|exactly|(?:a\s+)?total\s+of|the\s+sum\s+of)$/iu, '')
+    .trim();
   /* "Paid me", "paid us" is money coming in: a sale's or an order's own payment, another record
    * beside a purchase or an expense. */
   const pronoun =
@@ -3687,6 +3698,11 @@ function heldNamePrefix(
   return null;
 }
 
+/* What follows a payment verb to deny that anything was paid, as the whole rest of its clause ("Bola
+ * paid nothing", "Bola paid no money yet"; Codex on #449 at 82c71f9). Anything after it ("paid
+ * nothing yesterday but paid 20k today") leaves the clause read as a payment. */
+const DENIED_PAYMENT = String.raw`(?![^\S\n]+(?:nothing|no[^\S\n]+(?:money|kobo|naira|cash|payment))(?:[^\S\n]+(?:yet|at[^\S\n]+all))?[^\S\n]*(?:$|[.!?;\n]))`;
+
 /** Whether the customer a message corrects away from pays after that correction ("No, it was Ada not
  * Bola. Bola paid 40k cash", "customer is Ada. Bola paid 40k"; CodeRabbit on #449 at 92811e4): the
  * corrected sale is Ada's, so Bola's payment is not its own and is asked about. The held name still
@@ -3745,7 +3761,7 @@ function replacedCustomerPays(text: string, record: HeldRecord): boolean {
   if (replaced.some(discountToReplaced)) return true;
   return replaced.some(({ name, from }) =>
     new RegExp(
-      String.raw`(?<![\p{L}\p{N}])${name.split(' ').join(String.raw`[^\S\n]+`)}[^\S\n]*[,:]?(?:[^\S\n]+(?:has|have|had|just|already|also|fully|completely|finally))*[^\S\n]+(?:paid|pays|pay|paying|sent|send|sends|transferred|transfers|settled|settles|cleared|clears|deposited)(?![\p{L}\p{N}])`,
+      String.raw`(?<![\p{L}\p{N}])${name.split(' ').join(String.raw`[^\S\n]+`)}[^\S\n]*[,:]?(?:[^\S\n]+(?:has|have|had|just|already|also|fully|completely|finally))*[^\S\n]+(?:paid|pays|pay|paying|sent|send|sends|transferred|transfers|settled|settles|cleared|clears|deposited)(?![\p{L}\p{N}])${DENIED_PAYMENT}`,
       'iu',
     ).test(text.slice(from)),
   );
