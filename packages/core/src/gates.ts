@@ -1460,6 +1460,11 @@ const PAYMENT_CHANNEL = String.raw`(?:cash|transfer|bank\s+transfer|pos|bank|car
 /* A conversational closing that states nothing ("Bola paid 40k. Thanks", "paid 40k abeg"; Codex on
  * #449 at f12d1c8). */
 const PAYMENT_CLOSING = String.raw`(?:[\s,.;!:&-]+(?:thanks|thank\s+(?:you|u)|thx|please|pls|abeg|o|oh|sir|ma))*`;
+/* The same closings at the very end of a message (see `correctionCarriesAnotherRecord`). */
+const CORRECTION_CLOSING = new RegExp(
+  String.raw`(?:[\s,.;!:&-]+(?:thanks|thank\s+(?:you|u)|thx|please|pls|abeg|o|oh|sir|ma))+[\s,.;!:&-]*$`,
+  'iu',
+);
 const PAYMENT_ONLY = new RegExp(
   String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?(?:\s+(?:cash|transfer|pos|already|in\s+full|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|(?:in|by|via|through|with)\s+${PAYMENT_CHANNEL}|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|orders?|sale))))*(?:[\s,;-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?)?${PAYMENT_CLOSING}[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
   'iu',
@@ -4035,7 +4040,14 @@ export function correctionCarriesAnotherRecord(
   /* One clause ending at its only correcting phrase's figure (see `HeldRecord.soleCorrection`). */
   /* A decimal point inside a figure ("6.5k") ends no clause, as `RECORD_SENTENCE_BREAK` (Codex on #449
    * at f12d1c8). */
-  const messageClauses = text.split(/[;!?\n]|\.(?!\d)/u).filter((clause) => clause.trim() !== '');
+  /* A closing that states nothing after the correction ("… not 5k. Thanks", ", please") leaves it
+   * one correction (Codex on #449 at 1a8f588). */
+  /* Read only in the message's last characters, so a long run of punctuation is never rescanned. */
+  const closing = CORRECTION_CLOSING.exec(text.slice(-64))?.[0].length ?? 0;
+  const messageClauses = text
+    .slice(0, text.length - closing)
+    .split(/[;!?\n]|\.(?!\d)/u)
+    .filter((clause) => clause.trim() !== '');
   const soleCorrection = messageClauses.length === 1 && plainCorrectionClause(messageClauses[0]!);
   const record = numbered ? { ...numbered.record, soleCorrection } : null;
   text = writtenAmountsAsFigures(
