@@ -112,3 +112,24 @@ describe('the replaced customer denying a payment (Codex on #449 at 82c71f9)', (
     expect(correctionCarriesAnotherRecord(text, capsToBolaUnpaid, ['Bola'])).toBe(true);
   });
 });
+
+describe('the replaced customer still paying after the fixes above (independent review of #449 at 06eb7ae)', () => {
+  it.each([
+    'No, customer is Ada not Bola. Bola only paid 20k',
+    'No, it was Ada not Bola. Bola only paid 20k',
+    'No, it was Ada not Bola. Bola only sent 20k',
+    'No, customer is Ada not Bola. Bola paid no money. She paid 20k',
+    'No, customer is Ada not Bola. Bola paid nothing. She sent 20k yesterday',
+  ])('%s is another record', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBolaUnpaid, ['Bola'])).toBe(true);
+  });
+  it('a payment beside a sale already paid is another record', () => {
+    expect(
+      correctionCarriesAnotherRecord(
+        'No, it was Ada not Bola. Bola only transferred 20k',
+        capsTo('Bola'),
+        ['Bola'],
+      ),
+    ).toBe(true);
+  });
+});
