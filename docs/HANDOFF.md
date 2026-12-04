@@ -6,7 +6,11 @@
 > where it names a document, that document may since have been archived
 > (see `REKODA_REFERENCE_MANIFEST.md`).
 
-## OD-79 PR, 4 Dec 2026 Codex round at 5b42f43 (read first)
+## OD-79 PR, 4 Dec 2026 Codex round at 1a8f588 (read first)
+
+- **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. Exact-head CI was green on `1a8f588`. Codex at `1a8f588` posted one more fail-closed P2: a conversational closing after a single correction ("No, I spent 6k on fuel not 5k. Thanks") stopped it counting as one correction. Fixed in `528df4a` (RED `9e43fe9`, 8 more cases in `gates-correction-round-f12d1c8.test.ts`, 41 in all). The closing is read only in the message's last 64 characters, so no long text is rescanned. A differential check against `1a8f588` (10,584 inputs: foreign records before and after closings, three drafts) changed only the intended correction-plus-closing cases. Core: 5,749 tests, typecheck and lint green locally; api `src/ai` 309 pass. CODE COMPLETE, PR OPEN, not merged, not deployed. The owner merges (OWN-99). The owner's stopping rule for Codex phrasing rounds is still open: this run fixed six fail-closed P2s across three rounds.
+
+## OD-79 PR, 4 Dec 2026 Codex round at 5b42f43 (history)
 
 - **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. Exact-head CI was green on `5b42f43`. Codex at `5b42f43` posted two more fail-closed P2s: a comma before the negated figure ("No, sold 4 caps to Bola, not 3") and a progressive discount verb ("No, I am giving her a 5k discount not 4k"). Fixed in `a4211f2` (RED `86abc01`, 12 more cases in `gates-correction-round-f12d1c8.test.ts`, 33 in all). A bounded independent read-only review of `a4211f2` (about 1.3 million differential checks against `5b42f43`) found 0 BLOCKING / 0 IMPORTANT / 0 MINOR. Core: 5,741 tests, typecheck and lint green locally; api `src/ai` 309 pass. Every Codex round on this phrase-reading gate still finds new fail-closed phrasings (asking books nothing); the owner's stopping rule for these rounds is still the open question. CODE COMPLETE, PR OPEN, not merged, not deployed. The owner merges (OWN-99).
 
