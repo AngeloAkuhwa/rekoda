@@ -75,3 +75,47 @@ describe("an additive word before a correction of the sale's own field (Codex on
     expect(correctionCarriesAnotherRecord(text, draft, ['Bola'])).toBe(true);
   });
 });
+
+/* The independent review of 908330b: accepting the draft's own purpose or customer in the head, or
+ * dropping an additive word before a held-field correction, uncovered older readings of what follows
+ * the correction. Both are now taken only when nothing else follows the correction. */
+const capsAndHats = {
+  ...capsToBola,
+  items: [
+    { name: 'caps', quantity: 3, unitPrice: 40_000 },
+    { name: 'hats', quantity: 2, unitPrice: 5_000 },
+  ],
+};
+describe('nothing may follow an accepted purpose, customer or field correction (independent review of #449 at 908330b)', () => {
+  it.each([
+    ['No, sold 4 caps to Bola not 3 and Ada 2 hats', capsToBola],
+    ['No, sold 4 caps to Bola not 3 and Ada 2 hats at 5k', capsToBola],
+    ['No, sold 4 caps to Bola not 3 and Ada 2 caps', capsToBola],
+    ['No, sold 4 caps to Bola not 3 and Ada 2 hats', capsAndHats],
+    ['No, sold 4 caps to Bola not 3 and another 2 to Ada', capsToBola],
+    ['No, sold 4 caps to Bola not 3 and Ada 2 more', capsToBola],
+    ['No, sold 4 caps to Bola not 3 and Ada too', capsToBola],
+    ['No, sold 4 caps to Bola not 3. Ada too', capsToBola],
+    ['No, sold 4 caps to Bola not 3; Ada 2 hats at 5k', capsToBola],
+    ['No, 4 caps not 3. Also delivery fee 4k not 3k. Ada 2 hats', capsWithDelivery],
+    ['No, 4 caps not 3. Ada 2 hats. Also delivery fee 4k not 3k', capsWithDelivery],
+    ['No, 4 caps not 3. Also delivery fee 4k not 3k. Ada 2 hats at 5k', capsWithDelivery],
+    ['No, 4 caps not 3. Also delivery fee 4k not 3k. 2 caps 50k to Ada', capsWithDelivery],
+  ])('%s is another record', (text, draft) => {
+    expect(correctionCarriesAnotherRecord(text, draft, ['Bola'])).toBe(true);
+  });
+  it.each([
+    'No, I spent 6k on fuel not 5k and also 2k on fuel',
+    'No, I spent 6k on fuel not 5k. Another 2k on fuel',
+    'No, I spent 6k on fuel not 5k and another 2k on fuel',
+    'No, I spent 6k on fuel not 5k and 2k on generator',
+    'No, I spent 6k on generator not 5k and 2k on fuel',
+    'No, I spent 6k on fuel not 5k, 2k on fuel',
+    'No, I spent 6k on fuel not 5k. 2k on fuel',
+    'No, I spent 6k on fuel not 5k and 2k fuel',
+    'No, I spent 6k on fuel not 5k and 2k on fuel yesterday',
+    'No, I spent 6k on fuel not 5k and Bola 2k',
+  ])('%s is another record', (text) => {
+    expect(correctionCarriesAnotherRecord(text, fuelExpense, ['Bola'])).toBe(true);
+  });
+});
