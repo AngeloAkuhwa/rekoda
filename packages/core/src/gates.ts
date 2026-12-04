@@ -1414,7 +1414,7 @@ export function correctionHoldsOtherFigures(
 }
 
 /* A verb that states a record of its own: a sale, a payment, a purchase, an expense or an order. */
-const RECORD_VERBS = String.raw`(?:sold|sell|sells|selling|paid|pay|pays|bought|buy|buys|purchased|purchase|spent|spend|spends|ordered|order|orders|received|receive|receives|collected|collect|collects|charged|charge|invoiced|invoice|transferred|transfer|transfers|sent|send|sends|took|take|takes|gave|give|gives|got|get|gets|used|use|uses|refunded|refund|refunds|lent|lend|lends|borrowed|borrow|borrows|returned|return|returns|added|add|adds|removed|remove|removes|spending|paying|buying|receiving|collecting|settled|settles|settle|settling|cleared|clears|clear|clearing|supplied|supply|supplying|restocked|restock|restocks|transferring|sending|refunding|giving|lending)`;
+const RECORD_VERBS = String.raw`(?:sold|sell|sells|selling|paid|pay|pays|bought|buy|buys|purchased|purchase|spent|spend|spends|ordered|order|orders|received|receive|receives|collected|collect|collects|charged|charge|invoiced|invoice|transferred|transfer|transfers|sent|send|sends|took|take|takes|gave|give|gives|got|get|gets|used|use|uses|refunded|refund|refunds|lent|lend|lends|borrowed|borrow|borrows|returned|return|returns|added|add|adds|removed|remove|removes|spending|paying|buying|receiving|collecting|settled|settles|settle|settling|cleared|clears|clear|clearing|supplied|supply|supplying|restocked|restock|restocks|transferring|sending|refunding|giving|lending|borrowing|charges|charging|invoices|invoicing|purchases|purchasing|ordering|returning|adding|removing|restocking)`;
 const RECORD_VERB_AT = new RegExp(
   String.raw`(?<![\p{L}\p{N}])${RECORD_VERBS}(?![\p{L}\p{N}])`,
   'giu',
@@ -1726,8 +1726,10 @@ function payerSpan(before: string): { words: string[]; index: number; comma?: tr
 function restatedElsewhere(before: string, payer: readonly string[]): boolean {
   const named: string[][] = [];
   for (const sale of before.matchAll(
-    /* Every verb that states a sale (`OWN_VERBS.RecordSale`; Codex on #449 at 9e8baf0). */
-    /(?<![\p{L}\p{N}])(?:sold|sell|sells|selling|charged|charge|charges|invoiced|invoice)(?![\p{L}\p{N}])[^.!?;\n]*/giu,
+    /* Every verb that states a sale (`OWN_VERBS.RecordSale`; Codex on #449 at 9e8baf0), to the end of
+     * its sentence; a decimal point is no sentence end ("at 40.5k", as `RECORD_SENTENCE_BREAK`; Codex
+     * on #449 at 9adb29c). */
+    /(?<![\p{L}\p{N}])(?:sold|sell|sells|selling|charged|charge|charges|invoiced|invoice)(?![\p{L}\p{N}])(?:[^.!?;\n]|[.!?](?=\d))*/giu,
   )) {
     for (const to of sale[0].matchAll(/(?<![\p{L}\p{N}])to\s+/giu)) {
       /* Read with its digits, as `heldRecord` and `payerSpan` read names ("Shop 3", "Shop3"; Codex on
@@ -2958,7 +2960,7 @@ function partyAfterCorrection(
   return marks.some((mark, i) => {
     const span = clause.slice(mark.index + mark[0].length, marks[i + 1]?.index ?? clause.length);
     const rest = span.split(
-      /(?<![\p{L}\p{N}])(?:by|via|through|in|on|and|then|today|yesterday)(?![\p{L}\p{N}])/iu,
+      /(?<![\p{L}\p{N}])(?:by|via|through|in|on|and|then|today|yesterday|tonight|(?:this|last)\s+(?:morning|afternoon|evening|night|week))(?![\p{L}\p{N}])/iu,
     )[0]!;
     /* Only money going to the merchant ("to me", "into my account") is the merchant's own; money
      * "from my wallet" comes from the merchant, never the customer (Codex on #449 at c311a6d). */
@@ -3512,6 +3514,9 @@ const NOT_ANOTHER_ITEM =
  * how it was paid. */
 const VERBLESS_RECORD =
   /^[^\S\n]*(?:\d+[^\S\n]+)?(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,3})[^\S\n]*(?:[:\-\u2013][^\S\n]*)?(?:(?:for|at|@)[^\S\n]+)?(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*[^\S\n]*[km]?(?:[^\S\n]+(?:cash|transfer|pos|card|(?:by|via|in|through|with)[^\S\n]+(?:cash|transfer|bank[^\S\n]+transfer|pos|card)))?[^\S\n]*$/iu;
+/* How a verbless record was paid, at its end ("by transfer", "via transfer", "transfer"). */
+const PAYMENT_METHOD_SUFFIX =
+  /(?<![\p{L}\p{N}])(?:(?:by|via|in|through|with)[^\S\n]+)?(?:cash|transfer|bank[^\S\n]+transfer|pos|card)[^\S\n]*$/iu;
 /* A delivery fee's own name, with nothing else ("delivery", "delivery fee", "shipping charge"). */
 const DELIVERY_FIELD =
   /^(?:the\s+)?(?:delivery|shipping)(?:\s+(?:fee|fees|charge|charges|cost))?$/iu;
@@ -3532,7 +3537,9 @@ function verblessOtherItem(rest: string, held: HeldRecord): boolean {
   return clauses.some((clause) => {
     if (recordSegments(clause).length === 0 && countedOtherRecord(clause, held)) return true;
     const m = VERBLESS_RECORD.exec(clause);
-    if (!m || recordSegments(clause).length > 0) return false;
+    /* How it was paid is no verb of its own: "Diesel 40k by transfer" is as verbless as "Diesel 40k
+     * cash" (Codex on #449 at 9adb29c). */
+    if (!m || recordSegments(clause.replace(PAYMENT_METHOD_SUFFIX, '')).length > 0) return false;
     /* The draft's own delivery fee named again ("Delivery fee 5k" beside a sale that holds one). */
     if (held.holdsDeliveryFee && deliveryClauses === 1 && DELIVERY_FIELD.test(m[1]!.trim()))
       return false;
@@ -3557,12 +3564,17 @@ function verblessOtherItem(rest: string, held: HeldRecord): boolean {
      * qualifier it shares with other goods: "Red shoes 40k" beside held red caps is another item
      * (Codex on #449 at 7c1e6f0), while "Ankara fabric 40k" beside held ankara names the draft's. */
     const goods = heldGoodsWords(held);
-    if (
-      item.some(
-        (w) => !NAME_JOINER.test(w) && (itemWordHeld(w, goods) || held.descriptionWords.has(w)),
-      )
-    )
-      return false;
+    const heldWord = (w: string): boolean => itemWordHeld(w, goods) || held.descriptionWords.has(w);
+    if (item.some((w) => !NAME_JOINER.test(w) && heldWord(w))) {
+      /* The held goods "for" someone other than the draft's customer (the customer's name is set
+       * aside above) are another record ("Caps for Ada 40k" beside Bola's caps), as `COUNTED_FOR`
+       * reads "3 caps for Ada" (Codex on #449 at 9adb29c). */
+      const forWord = joiner > 0 && words[joiner] === 'for' ? words.slice(joiner + 1) : [];
+      return forWord.some(
+        (w) =>
+          !NAME_JOINER.test(w) && !NOT_ANOTHER_ITEM.test(w) && !UNIT_WORDS.has(w) && !heldWord(w),
+      );
+    }
     return words.some((w) => !NOT_ANOTHER_ITEM.test(w) && !UNIT_WORDS.has(w));
   });
 }
@@ -3765,6 +3777,19 @@ export function correctionCarriesAnotherRecord(
         )
       )
         return true;
+      /* A correction of a name alone carries no figure: a verbless record in the clause after it is
+       * still another ("No, it was Ada not Bola. Diesel 40k"; Codex on #449 at 9adb29c). */
+      const named = NAME_CORRECTION.exec(text.slice(0, figure?.index ?? text.length));
+      if (named) {
+        const after = text.slice(named.index + named[0].length);
+        const end = /[.;!?\n,]|(?<![\p{L}\p{N}])(?:and|plus|then)(?![\p{L}\p{N}])/iu.exec(after);
+        if (
+          end &&
+          recordSegments(text.slice(0, named.index + named[0].length + end.index)).length === 0 &&
+          verblessOtherItem(after.slice(end.index + end[0].length), record)
+        )
+          return true;
+      }
     }
     return (
       leadClause +
@@ -3939,7 +3964,14 @@ export function correctionCarriesAnotherRecord(
      * a5aff5e). */
     if (/^not(?![\p{L}\p{N}])/iu.test(phrases[0]![0]) && /,[^\S\n]*$/u.test(before))
       before = before.replace(/,[^\S\n]*$/u, '');
-    const clauseEnd = Math.max(...[...before.matchAll(/[.;!?\n,]/gu)].map((m) => m.index + 1), 0);
+    /* A clause joined by "and", "plus" or "then" ends there too ("No, diesel 40k and Bola bought 4
+     * caps not 3"; Codex on #449 at a5aff5e). */
+    const clauseEnd = Math.max(
+      ...[
+        ...before.matchAll(/[.;!?\n,]|(?<![\p{L}\p{N}])(?:and|plus|then)(?![\p{L}\p{N}])/giu),
+      ].map((m) => m.index + m[0].length),
+      0,
+    );
     if (clauseEnd > 0 && verblessOtherItem(before.slice(0, clauseEnd), record)) return true;
   }
   const restated = paymentHead && held?.figures ? restatesDraft(opening, held) : false;
