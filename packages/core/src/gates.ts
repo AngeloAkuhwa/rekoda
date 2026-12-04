@@ -1457,8 +1457,11 @@ const PAYMENT_WHEN = String.raw`(?:(?:today|yesterday|tonight)(?:\s+(?:morning|a
  * Zenith Bank"; Codex on #449 at 5713a56). Read only after "in", "by", "via", "through" or "with". */
 const NAMED_BANK = String.raw`(?:gt\s*bank|gtb|zenith|access|uba|first\s*bank|fcmb|fidelity|sterling|wema|union\s+bank|stanbic(?:\s+ibtc)?|ecobank|polaris|keystone|providus|alat)(?:\s+bank)?`;
 const PAYMENT_CHANNEL = String.raw`(?:cash|transfer|bank\s+transfer|pos|bank|card|opay|palmpay|moniepoint|kuda|paystack|ussd|${NAMED_BANK})`;
+/* A conversational closing that states nothing ("Bola paid 40k. Thanks", "paid 40k abeg"; Codex on
+ * #449 at f12d1c8). */
+const PAYMENT_CLOSING = String.raw`(?:[\s,.;!:&-]+(?:thanks|thank\s+(?:you|u)|thx|please|pls|abeg|o|oh|sir|ma))*`;
 const PAYMENT_ONLY = new RegExp(
-  String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?(?:\s+(?:cash|transfer|pos|already|in\s+full|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|(?:in|by|via|through|with)\s+${PAYMENT_CHANNEL}|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|orders?|sale))))*(?:[\s,;-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?)?[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
+  String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?(?:\s+(?:cash|transfer|pos|already|in\s+full|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|(?:in|by|via|through|with)\s+${PAYMENT_CHANNEL}|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|orders?|sale))))*(?:[\s,;-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?)?${PAYMENT_CLOSING}[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
   'iu',
 );
 /* The merchant's own destination at the end of a payment, with what may close it. */
@@ -2756,9 +2759,11 @@ function collectsOtherThanGoods(verb: string, body: string, held: HeldRecord): b
 /* A stock adjustment's own verbs follow its direction: an addition is never a removal's own head
  * ("No, remove 4 caps from stock not 3 pcs. Add 4 caps to stock not 3 pcs"; Codex on #449 at
  * 24c82a1). */
-const STOCK_OUT_VERBS = /^(?:used|use|uses|took|take|takes|removed|remove|removes)$/iu;
+/* Progressive forms included ("I was using 4 caps"; Codex on #449 at f12d1c8). */
+const STOCK_OUT_VERBS =
+  /^(?:used|use|uses|using|took|take|takes|taking|removed|remove|removes|removing)$/iu;
 /* Restocking is adding (Codex on #449 at 92811e4). */
-const STOCK_IN_VERBS = /^(?:added|add|adds|restocked|restock|restocks)$/iu;
+const STOCK_IN_VERBS = /^(?:added|add|adds|adding|restocked|restock|restocks|restocking)$/iu;
 function ownVerbsOf(kind: string, command: Record<string, unknown>): RegExp | null {
   if (kind === 'AdjustInventory') {
     const delta = command['quantityDelta'];
@@ -4026,7 +4031,9 @@ export function correctionCarriesAnotherRecord(
   const numbered = named ? heldPartiesWithDigitsFused(named.text, named.record) : null;
   if (numbered) text = numbered.text;
   /* One clause ending at its only correcting phrase's figure (see `HeldRecord.soleCorrection`). */
-  const messageClauses = text.split(/[.;!?\n]/u).filter((clause) => clause.trim() !== '');
+  /* A decimal point inside a figure ("6.5k") ends no clause, as `RECORD_SENTENCE_BREAK` (Codex on #449
+   * at f12d1c8). */
+  const messageClauses = text.split(/[;!?\n]|\.(?!\d)/u).filter((clause) => clause.trim() !== '');
   const soleCorrection = messageClauses.length === 1 && plainCorrectionClause(messageClauses[0]!);
   const record = numbered ? { ...numbered.record, soleCorrection } : null;
   text = writtenAmountsAsFigures(
