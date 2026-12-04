@@ -2997,6 +2997,28 @@ function joinTimeComma(text: string): string {
   return text.replace(TIME_COMMA, '$1 ').replace(METHOD_COMMA, '$1 ');
 }
 
+/* A figure as a field correction writes it: "4k", "₦4,000", "4000 naira". */
+const HELD_FIELD_FIGURE = String.raw`(?:₦|n)?\d[\d,]*(?:\.\d+)?\s*(?:k|m|naira)?`;
+/** Text with "also", "plus" or "additionally" removed where it opens a clause that only corrects a
+ * named field the waiting draft holds: its delivery fee ("Also delivery fee 4k not 3k", "Plus the
+ * delivery fee should be 4k") or its discount ("Plus discount 4k not 3k"). A field the draft does not
+ * hold ("Also delivery fee 4k" beside a sale with none), or a clause with anything else in it, keeps
+ * its additive word and is read as before (Codex on #449 at e146754). */
+function withoutAdditiveFieldCorrections(text: string, stored: Record<string, unknown>): string {
+  const fields: string[] = [];
+  if (Number(stored['deliveryFee'] ?? 0) > 0)
+    fields.push(String.raw`(?:delivery|shipping)(?:\s+(?:fee|fees|charge|charges|cost))?`);
+  if (Number(stored['discount'] ?? 0) > 0) fields.push('discount');
+  if (fields.length === 0) return text;
+  const field = String.raw`(?:the\s+)?(?:${fields.join('|')})`;
+  const correction = String.raw`(?:${field}\s+(?:(?:is|was)\s+)?${HELD_FIELD_FIGURE}\s*,?\s+(?:not|instead\s+of|rather\s+than)\s+${HELD_FIELD_FIGURE}|${field}\s+(?:should\s+be|is|was)\s+${HELD_FIELD_FIGURE})`;
+  const additive = new RegExp(
+    String.raw`(^|[.;!?\n])(\s*)(?:also|plus|additionally),?\s+(?=${correction}\s*(?:$|[.;!?\n]))`,
+    'giu',
+  );
+  return text.replace(additive, '$1$2');
+}
+
 /** Whether the words right after a corrected payment's correcting phrase name someone else as its
  * payer or payee ("I received 50k not 40k from Ada", "Bola paid 50k not 40k to Ada"; Codex on #449
  * at f95dd93). The merchant ("to me", "to my account"), the held customer paying ("from Bola") and a pronoun are the
@@ -3163,7 +3185,32 @@ function opensNextCorrection(
    * 174f3f9). */
   const item = after.replace(HEAD_ITEM_TIME, '');
   if (!held) return /^\p{L}+$/u.test(item);
-  return HELD_WORDS.test(item) && itemWordsHeld(item, held.words);
+  if (HELD_WORDS.test(item) && itemWordsHeld(item, held.words)) return true;
+  return ownQualifiedItem(item, verb, held);
+}
+
+/* After a corrected head's figure: its item words if any, then a purpose ("on fuel", "for the
+ * fuel") or the customer the sale was made to ("to Bola"). */
+const HEAD_QUALIFIER =
+  /^(?:(\p{L}+(?:\s+\p{L}+)*?)\s+)?(?:(?:for|on)\s+(?:(?:the|my|our)\s+)?(\p{L}+(?:\s+\p{L}+)*)|to\s+(\p{L}+(?:\s+\p{L}+)*))$/iu;
+/** Whether the words after a corrected head's figure are the draft's own item words followed by the
+ * draft's own purpose ("No, I spent 6k on fuel not 5k" beside a fuel expense) or, for a sale stated
+ * with its own verb, the draft's own customer ("No, sold 4 caps to Bola not 3" beside Bola's sale;
+ * Codex on #449 at e146754). A purpose the draft does not hold ("on diesel"), another customer ("to
+ * Ada"), or money paid "to Bola" beside the sale names something else. */
+function ownQualifiedItem(item: string, verb: string, held: HeldRecord): boolean {
+  const m = HEAD_QUALIFIER.exec(item);
+  if (!m) return false;
+  if (m[1] !== undefined && !itemWordsHeld(m[1], held.words)) return false;
+  if (m[2] !== undefined) return itemWordsHeld(m[2], held.words);
+  /* Only the draft's own customer names, never a name this message corrects it to. */
+  const party = held.heldParty ?? held.party;
+  const name = m[3]!.toLowerCase();
+  return (
+    held.ownVerb === OWN_VERBS['RecordSale'] &&
+    !!held.ownVerb?.test(verb) &&
+    party.some((words) => words.join(' ') === name)
+  );
 }
 
 /* A time qualifier after the item a head counts. */
@@ -3933,6 +3980,10 @@ export function correctionCarriesAnotherRecord(
     record?.words,
     record?.names,
   );
+  /* "Also" or "plus" opening a correction of the draft's own named field ("Also delivery fee 4k not
+   * 3k" beside a sale holding a ₦3,000 delivery fee) adds no record: read as that correction alone
+   * (Codex on #449 at e146754). */
+  if (stored) text = withoutAdditiveFieldCorrections(text, stored);
   /* A word that adds a record ("also sold 3 caps", "another 10") never restates the draft. */
   /* Its words always; its figures only where nothing says another record is added. */
   const wordsOnly = record && { ...record, figures: null };
