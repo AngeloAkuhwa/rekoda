@@ -1475,9 +1475,13 @@ const OWN_DESTINATION = new RegExp(
   String.raw`\s(?:to|into)\s(?:me|us|(?:my|our)\s(?:own\s)?(?:account|bank|acct|shop|business|store|pos|wallet)(?:\s(?:account|bank|acct|wallet))?)(?=(?:\s+(?:cash|transfer|pos|already|in\s+full|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|(?:in|by|via|through|with)\s+${PAYMENT_CHANNEL}))*${PAYMENT_CLOSING}[\s,.;!:&-]*$)`,
   'iu',
 );
-/* How a payment was made, after its figure ("in cash", "by transfer"): no purpose or party. */
-const PAYMENT_METHOD_TAIL =
-  /^(?:in|by|via|through|with)\s+(?:cash|transfer|bank\s+transfer|pos|card)$/iu;
+/* How a payment was made, after its figure ("in cash", "by transfer", "via GTBank"): no purpose or
+ * party. The channels are `PAYMENT_CHANNEL`'s, wherever the channel stands (Codex on #449 at
+ * df1301c). */
+const PAYMENT_METHOD_TAIL = new RegExp(
+  String.raw`^(?:in|by|via|through|with)\s+${PAYMENT_CHANNEL}$`,
+  'iu',
+);
 /* The text ends with a balance figure ("balance 40k, "). */
 const BALANCE_BEFORE =
   /(?<![\p{L}\p{N}])(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?[\s,.;:&-]*(?:(?:and|then)[\s,]*)?$/iu;
@@ -3383,7 +3387,14 @@ function customerSubject(before: string, held: HeldRecord | null): boolean {
   return payer.length > 0 && isParty(payer, held?.party);
 }
 
-function headSubject(before: string, held: HeldRecord | null, verb: string): boolean {
+function headSubject(rawBefore: string, held: HeldRecord | null, verb: string): boolean {
+  /* A contracted auxiliary is read as the words it stands for ("I've paid" as "I have paid"; Codex
+   * on #449 at df1301c). */
+  const before = rawBefore.replace(
+    /(?<![\p{L}\p{N}])(i|we|you|they)['’](ve|d)(?![\p{L}\p{N}])/giu,
+    (_m, subject: string, aux: string) =>
+      `${subject} ${aux.toLowerCase() === 've' ? 'have' : 'had'}`,
+  );
   const words = before.trim().split(/\s+/u);
   /* "Then" is no subject: the one before it is ("Ada then bought"; CodeRabbit on #449 at 77c1e6d). */
   while (words.length > 1 && SUBJECT_FILLER.test(words.at(-1) ?? '')) words.pop();
