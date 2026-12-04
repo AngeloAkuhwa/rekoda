@@ -3030,11 +3030,35 @@ function withoutAdditiveFieldCorrections(text: string, stored: Record<string, un
   );
   if (
     clauses.length < 2 ||
-    !endsAtCorrection(clauses[0]!) ||
+    !plainCorrectionClause(clauses[0]!) ||
     !clauses.slice(1).every((clause) => fieldOnly.test(clause))
   )
     return text;
   return text.replace(additive, '$1$2');
+}
+
+/** Whether a clause is one plain correction and nothing else: at most an opener ("No,"), no joining
+ * word, comma or additive word, one correcting phrase at its end, and at most one figure before it
+ * ("No, sold 4 caps to Bola not 3"; "Ada 2 hats and sold 4 caps to Bola not 3" is not; independent
+ * review of #449 at 53bebbf). */
+function plainCorrectionClause(clause: string): boolean {
+  const body = clause.replace(
+    /^\s*(?:(?:no+|nope|nah|sorry|correction|oh|ok|okay)\s*[,:!-]?\s*)*/iu,
+    '',
+  );
+  if (
+    /[,&+:]|(?<![\p{L}\p{N}])(?:and|then|also|another|plus|too|more|again|extra|additional|separately|as\s+well)(?![\p{L}\p{N}])/iu.test(
+      body,
+    )
+  )
+    return false;
+  const phrases = [
+    ...body.matchAll(
+      /(?<![\p{L}\p{N}])(?:not|instead\s+of|rather\s+than|should\s+be)(?![\p{L}\p{N}])/giu,
+    ),
+  ];
+  if (phrases.length !== 1 || !endsAtCorrection(body)) return false;
+  return (body.slice(0, phrases[0]!.index).match(/\d[\d,.]*/gu) ?? []).length <= 1;
 }
 
 /** Whether a clause ends at a correcting phrase's figure ("No, price 50k not 40k"). */
@@ -4003,14 +4027,7 @@ export function correctionCarriesAnotherRecord(
   if (numbered) text = numbered.text;
   /* One clause ending at its only correcting phrase's figure (see `HeldRecord.soleCorrection`). */
   const messageClauses = text.split(/[.;!?\n]/u).filter((clause) => clause.trim() !== '');
-  const soleCorrection =
-    messageClauses.length === 1 &&
-    endsAtCorrection(messageClauses[0]!) &&
-    (
-      text.match(
-        /(?<![\p{L}\p{N}])(?:not|instead\s+of|rather\s+than|should\s+be)(?![\p{L}\p{N}])/giu,
-      ) ?? []
-    ).length === 1;
+  const soleCorrection = messageClauses.length === 1 && plainCorrectionClause(messageClauses[0]!);
   const record = numbered ? { ...numbered.record, soleCorrection } : null;
   text = writtenAmountsAsFigures(
     text.replace(/\s+/gu, (space) => (space.includes('\n') ? '\n' : ' ')),
