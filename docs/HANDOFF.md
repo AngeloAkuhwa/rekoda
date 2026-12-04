@@ -6,7 +6,17 @@
 > where it names a document, that document may since have been archived
 > (see `REKODA_REFERENCE_MANIFEST.md`).
 
-## OD-79 PR, 4 Dec 2026 Codex round at 1ee8850 (read first)
+## OD-79 PR, 4 Dec 2026 Codex round at 970df5a (read first)
+
+- **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. Exact-head CI was green on `970df5a`. Codex at `970df5a` posted three more fail-closed P2s, fixed in `f3a69c6` (RED `2e98256`):
+  - "the full" / "a full" in a corrected payment head ("No, I paid the full 6k not 5k"): the head's lead now strips the shared `AMOUNT_QUALIFIER` (`HEAD_AMOUNT_QUALIFIER`);
+  - "now" as when the record's own payment was made ("I paid 6k now"): added to `PAYMENT_WHEN`;
+  - an own-purpose correction followed by only its own payment ("No, I spent 6k on fuel not 5k. I paid 6k cash"): `soleCorrection` now allows later clauses that are only a payment with no party or purpose (`ownPaymentClause`); that payment is still read on its own as before.
+- **Differential check** against `970df5a` (365,088 evaluations, four drafts): all 5,984 changed results moved from asking to one correction, and each matches what `970df5a` already returned for the plain phrasing ("now" or "the full" removed) or for the correction and the payment read separately. 0 unexplained, no fail-open.
+- **Tests:** `gates-correction-round-970df5a.test.ts` (15). Core: 5,864 tests, typecheck, lint and Prettier green locally; api `src/ai` 309 pass.
+- **Status:** CODE COMPLETE, PR OPEN, not merged, not deployed. The owner merges (OWN-99). The owner's stopping-rule question is still unanswered: each Codex round on this phrase-reading gate finds about three new fail-closed phrasings.
+
+## OD-79 PR, 4 Dec 2026 Codex round at 1ee8850 (history)
 
 - **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. Exact-head CI was green on `1ee8850`. Codex at `1ee8850` posted three more fail-closed P2s, fixed in `9b2ca5e` (RED `f5aa7d3`):
   - an amount qualifier in the record's own payment ("I paid exactly 6k", "just", "only", "a total of", "the full"): `PAYMENT_ONLY` now reads `AMOUNT_QUALIFIER` after the verb, as `opensNextCorrection` already did in a correction head;
