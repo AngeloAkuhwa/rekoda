@@ -2063,7 +2063,8 @@ function gaveDiscount(
   /* The whole message, which may restate the sale to another customer (see `restatedElsewhere`). */
   message: string = text,
 ): boolean {
-  if (!/^(?:gave|give|gives)$/iu.test(m[0])) return false;
+  /* Progressive form included ("I am giving her a 5k discount"; Codex on #449 at 5b42f43). */
+  if (!/^(?:gave|give|gives|giving)$/iu.test(m[0])) return false;
   const after = text.slice((m.index ?? 0) + m[0].length);
   /* Up to the next record verb: a clause with a verb of its own ("I gave her 4k discount, she paid
    * 40k cash") is a segment of its own, judged as the sale's own payment or as another record (Codex
@@ -3047,10 +3048,11 @@ function withoutAdditiveFieldCorrections(text: string, stored: Record<string, un
  * ("No, sold 4 caps to Bola not 3"; "Ada 2 hats and sold 4 caps to Bola not 3" is not; independent
  * review of #449 at 53bebbf). */
 function plainCorrectionClause(clause: string): boolean {
-  const body = clause.replace(
-    /^\s*(?:(?:no+|nope|nah|sorry|correction|oh|ok|okay)\s*[,:!-]?\s*)*/iu,
-    '',
-  );
+  const body = clause
+    .replace(/^\s*(?:(?:no+|nope|nah|sorry|correction|oh|ok|okay)\s*[,:!-]?\s*)*/iu, '')
+    /* A comma setting off the correcting phrase ("to Bola, not 3") joins nothing (Codex on #449 at
+     * 5b42f43). */
+    .replace(/,\s*(?=(?:not|instead\s+of|rather\s+than|should\s+be)(?![\p{L}\p{N}]))/iu, ' ');
   if (
     /[,&+:]|(?<![\p{L}\p{N}])(?:and|then|also|another|plus|too|more|again|extra|additional|separately|as\s+well)(?![\p{L}\p{N}])/iu.test(
       body,
