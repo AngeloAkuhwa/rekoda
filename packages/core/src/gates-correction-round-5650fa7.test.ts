@@ -51,6 +51,15 @@ describe('OD-79, Codex on #449 at 5650fa7', () => {
     },
   );
   it.each([
+    ['"I am using cash"', 'No, Bola bought 4 caps not 3. I am using cash 40k for diesel'],
+    ['"Using cash"', 'No, Bola bought 4 caps not 3. Using cash 6k diesel'],
+    ['"using card"', 'No, Bola bought 4 caps not 3. using card 6k on fuel'],
+    ['"Taking bank"', 'No, Bola bought 4 caps not 3. Taking bank 40k for rent'],
+    ['"Taking cash" from another party', 'No, Bola bought 4 caps not 3. Taking cash 40k from Ada'],
+  ])('a record led by %s is another record (independent review of 2672e71)', (_label, text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBola, ['Bola'])).toBe(true);
+  });
+  it.each([
     ['held goods "for" another customer', 'No, Bola bought 4 caps not 3. Caps for Ada 40k'],
     ['an amount-first expense', 'No, Bola bought 4 caps not 3. 40k for diesel'],
     ['verbless records joined by "and"', 'No, Bola bought 4 caps not 3. Diesel 40k and fuel 40k'],
