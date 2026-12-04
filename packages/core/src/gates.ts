@@ -2828,6 +2828,10 @@ interface HeldRecord {
    * is another record (independent review of #449 at 1228206; Codex on #449 at 8510f8e and
    * 9ffd652). */
   readonly descriptionWords: ReadonlySet<string>;
+  /* Whether the message is one clause that ends at its only correcting phrase's figure: only then may
+   * a corrected head carry the draft's own purpose or customer (`ownQualifiedItem`; independent review
+   * of #449 at 908330b). */
+  readonly soleCorrection?: boolean;
 }
 
 /** The words naming what a draft records: its items' names and a purchase's product. */
@@ -3016,7 +3020,29 @@ function withoutAdditiveFieldCorrections(text: string, stored: Record<string, un
     String.raw`(^|[.;!?\n])(\s*)(?:also|plus|additionally),?\s+(?=${correction}\s*(?:$|[.;!?\n]))`,
     'giu',
   );
+  /* Only when every clause is a correction ending at its figure and every later clause is such a
+   * field correction: anything else in the message ("Ada 2 hats") keeps the additive word, and the
+   * message is read as before (independent review of #449 at 908330b). */
+  const clauses = text.split(/[.;!?\n]/u).filter((clause) => clause.trim() !== '');
+  const fieldOnly = new RegExp(
+    String.raw`^\s*(?:(?:also|plus|additionally),?\s+)?${correction}\s*$`,
+    'iu',
+  );
+  if (
+    clauses.length < 2 ||
+    !endsAtCorrection(clauses[0]!) ||
+    !clauses.slice(1).every((clause) => fieldOnly.test(clause))
+  )
+    return text;
   return text.replace(additive, '$1$2');
+}
+
+/** Whether a clause ends at a correcting phrase's figure ("No, price 50k not 40k"). */
+function endsAtCorrection(clause: string): boolean {
+  return new RegExp(
+    String.raw`(?<![\p{L}\p{N}])(?:not|instead\s+of|rather\s+than|should\s+be)\s+${HELD_FIELD_FIGURE}\s*$`,
+    'iu',
+  ).test(clause);
 }
 
 /** Whether the words right after a corrected payment's correcting phrase name someone else as its
@@ -3199,6 +3225,8 @@ const HEAD_QUALIFIER =
  * Codex on #449 at e146754). A purpose the draft does not hold ("on diesel"), another customer ("to
  * Ada"), or money paid "to Bola" beside the sale names something else. */
 function ownQualifiedItem(item: string, verb: string, held: HeldRecord): boolean {
+  /* Only when nothing follows the correction: "…to Bola not 3 and Ada 2 hats" is asked about. */
+  if (!held.soleCorrection) return false;
   const m = HEAD_QUALIFIER.exec(item);
   if (!m) return false;
   if (m[1] !== undefined && !itemWordsHeld(m[1], held.words)) return false;
@@ -3972,8 +4000,18 @@ export function correctionCarriesAnotherRecord(
     ? heldNamesWithVerbsFused(text, withCorrectedCustomer(text, heldRecord(stored, customerNames)))
     : null;
   const numbered = named ? heldPartiesWithDigitsFused(named.text, named.record) : null;
-  const record = numbered?.record ?? null;
   if (numbered) text = numbered.text;
+  /* One clause ending at its only correcting phrase's figure (see `HeldRecord.soleCorrection`). */
+  const messageClauses = text.split(/[.;!?\n]/u).filter((clause) => clause.trim() !== '');
+  const soleCorrection =
+    messageClauses.length === 1 &&
+    endsAtCorrection(messageClauses[0]!) &&
+    (
+      text.match(
+        /(?<![\p{L}\p{N}])(?:not|instead\s+of|rather\s+than|should\s+be)(?![\p{L}\p{N}])/giu,
+      ) ?? []
+    ).length === 1;
+  const record = numbered ? { ...numbered.record, soleCorrection } : null;
   text = writtenAmountsAsFigures(
     text.replace(/\s+/gu, (space) => (space.includes('\n') ? '\n' : ' ')),
     record?.party,
