@@ -6,7 +6,12 @@
 > where it names a document, that document may since have been archived
 > (see `REKODA_REFERENCE_MANIFEST.md`).
 
-## OD-79 PR, 4 Dec 2026 scheduled run (read first)
+## OD-79 PR, 4 Dec 2026 later scheduled run (read first)
+
+- **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. No owner reply since the earlier run. The one known fail-open gap left by the bounded review of `e354c3a` (another party paying by a channel, "Ada is using transfer to pay 40k") is fixed in `6fa1939` (RED `57ebdf7`). CODE COMPLETE, PR OPEN, not merged, not deployed.
+- **Still held for the owner:** the fail-closed MINOR threads (10 open, asking books nothing) and the stopping rule for Codex phrasing rounds. The owner merges (OWN-99). No new Codex round was requested on this head, to avoid restarting the phrasing loop before the ruling.
+
+## OD-79 PR, 4 Dec 2026 scheduled run (history)
 
 - **main:** `d9e87dc` (unchanged). **Active PR:** #449 (OD-79), branch `angelo/magical-bell-lo667y`. Codex at `5650fa7` posted six P2s: the four failing open are fixed (RED `e3c90d7`, fix `e9065ff`); an independent review of `e9065ff` found 1 IMPORTANT new fail-open ("Paid 6k using transfer for diesel") and a MINOR, fixed after RED `1028069`. The CI failure at `5650fa7` was the aggregate gate job hitting a GitHub HTTP 502 (every shard passed). CODE COMPLETE, PR OPEN, not merged, not deployed.
 - **Held for the owner:** the fail-closed MINOR threads (asking books nothing), listed in the OD-79 row of `REKODA_LAUNCH_READINESS.md`. The owner merges (the 19 Nov freeze suspended OWN-26; no later ruling restores it). Every Codex round on this phrase-reading gate has found new phrasings; an owner ruling on whether further phrasing gaps block #449 or follow in their own PR would end the loop.
