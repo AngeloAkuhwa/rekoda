@@ -103,3 +103,23 @@ describe('a restated sale’s customer read with the digits of its name (Codex o
     ).toBe(false);
   });
 });
+
+describe('the clause a trailing "not" corrects stays the correction’s own (CI on #449 at a5aff5e)', () => {
+  const wigsToAda = {
+    intent: 'RecordSale',
+    customer: { kind: 'token', token: 'tok_customer_1' },
+    items: [{ name: 'wig', quantity: 3, unitPrice: 50_000 }],
+    reportedPayment: 100_000,
+  };
+  it.each([
+    ['for the customer', 'No, 4 for Ada, not 3'],
+    ['without the customer', 'No, 4 not 3'],
+  ])('a corrected count %s stays one correction', (_label, text) => {
+    expect(correctionCarriesAnotherRecord(text, wigsToAda, ['Ada'])).toBe(false);
+  });
+  it('a verbless record in a clause before it is still another record', () => {
+    expect(
+      correctionCarriesAnotherRecord('No, diesel 40k, 4 for Ada, not 3', wigsToAda, ['Ada']),
+    ).toBe(true);
+  });
+});
