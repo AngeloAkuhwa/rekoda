@@ -119,3 +119,28 @@ describe('nothing may follow an accepted purpose, customer or field correction (
     expect(correctionCarriesAnotherRecord(text, fuelExpense, ['Bola'])).toBe(true);
   });
 });
+
+describe('nothing may come before an accepted purpose, customer or field correction (independent review of #449 at 53bebbf)', () => {
+  const withDeliveryAndDiscount = { ...capsWithDelivery, discount: 3_000 };
+  it.each([
+    ['No, Ada 2 hats and sold 4 caps to Bola not 3', capsToBola],
+    ['No, Ada 2 hats and sold 4 caps to Bola not 3', capsAndHats],
+    ['Ada 2 hats and sold 4 caps to Bola not 3', capsToBola],
+    ['No, Ada 2 caps and sold 4 caps to Bola not 3', capsToBola],
+    ['No, Ada 2 hats and I spent 6k on fuel not 5k', fuelExpense],
+    ['Ada 2 hats, price 50k not 40k. Also delivery fee 4k not 3k', capsWithDelivery],
+    ['No, Ada 2 hats, 4 caps not 3. Also delivery fee 4k not 3k', capsWithDelivery],
+    ['No, 2 caps 50k to Ada, 4 caps not 3. Also delivery fee 4k not 3k', capsWithDelivery],
+    ['No, 2 caps 50k to Ada and 4 caps not 3. Also delivery fee 4k not 3k', capsWithDelivery],
+    ['No, 4 caps not 3 and Ada 2 hats at 5k not 4k. Also delivery fee 4k not 3k', capsWithDelivery],
+    [
+      'No, 4 caps not 3, 2 caps to Ada at 50k not 40k. Also delivery fee 4k not 3k',
+      capsWithDelivery,
+    ],
+    ['No, 4 caps not 3 & Ada 2 hats at 5k, not 4k. Also delivery fee 4k not 3k', capsWithDelivery],
+    ['Also 2 caps 50k to Ada not 3. Also delivery fee 4k not 3k', capsWithDelivery],
+    ['Another 2 hats, 4 caps not 3. Also delivery fee 4k not 3k', withDeliveryAndDiscount],
+  ])('%s is another record', (text, draft) => {
+    expect(correctionCarriesAnotherRecord(text, draft, ['Bola'])).toBe(true);
+  });
+});
