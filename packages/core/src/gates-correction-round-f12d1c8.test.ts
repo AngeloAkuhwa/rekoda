@@ -79,3 +79,47 @@ describe("a stock adjustment's progressive verbs are its own (Codex on #449 at f
     expect(correctionCarriesAnotherRecord(text, draft)).toBe(true);
   });
 });
+
+/* The two Codex threads on #449 at 5b42f43, also failing closed. */
+const capsToBola = {
+  intent: 'RecordSale',
+  customer: { kind: 'mention', mention: 'Bola' },
+  items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
+  reportedPayment: null,
+};
+const fuelExpenseLong = { ...fuelExpense, description: 'fuel for generator' };
+const capsWithDiscount = { ...capsToBola, discount: 4_000 };
+
+describe('a comma before the negated figure (Codex on #449 at 5b42f43)', () => {
+  it.each([
+    ['No, sold 4 caps to Bola, not 3', capsToBola],
+    ['No, I spent 6k on fuel, not 5k', fuelExpenseLong],
+    ['No, I paid 6k for fuel, not 5k', fuelExpense],
+  ])('%s is one correction', (text, draft) => {
+    expect(correctionCarriesAnotherRecord(text, draft, ['Bola'])).toBe(false);
+  });
+  it.each([
+    ['No, sold 4 caps to Ada, not 3', capsToBola],
+    ['No, sold 4 caps to Bola, 2 hats to Ada, not 3', capsToBola],
+    ['No, I spent 6k on diesel, not 5k', fuelExpenseLong],
+    ['No, I spent 6k on fuel, 2k on diesel, not 5k', fuelExpenseLong],
+  ])('another record is still another record: %s', (text, draft) => {
+    expect(correctionCarriesAnotherRecord(text, draft, ['Bola'])).toBe(true);
+  });
+});
+
+describe("a progressive 'giving' states the sale's own discount (Codex on #449 at 5b42f43)", () => {
+  it.each(['No, I am giving her a 5k discount not 4k', 'No, giving her 5k discount not 4k'])(
+    '%s is one correction',
+    (text) => {
+      expect(correctionCarriesAnotherRecord(text, capsWithDiscount, ['Bola'])).toBe(false);
+    },
+  );
+  it.each([
+    'No, I am giving Ada a 5k discount not 4k',
+    'No, I am giving her a 5k discount not 4k. Giving Ada 2 hats at 5k',
+    'No, I am giving her 5k not 4k',
+  ])('another record is still another record: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsWithDiscount, ['Bola'])).toBe(true);
+  });
+});
