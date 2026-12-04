@@ -6,7 +6,12 @@
 > where it names a document, that document may since have been archived
 > (see `REKODA_REFERENCE_MANIFEST.md`).
 
-## OD-79 PR, 2 Dec 2026 update (read first)
+## OD-79 PR, 4 Dec 2026 scheduled run (read first)
+
+- **main:** `d9e87dc` (unchanged). **Active PR:** #449 (OD-79), branch `angelo/magical-bell-lo667y`. Codex at `5650fa7` posted six P2s: the four failing open are fixed (RED `e3c90d7`, fix `e9065ff`); an independent review of `e9065ff` found 1 IMPORTANT new fail-open ("Paid 6k using transfer for diesel") and a MINOR, fixed after RED `1028069`. The CI failure at `5650fa7` was the aggregate gate job hitting a GitHub HTTP 502 (every shard passed). CODE COMPLETE, PR OPEN, not merged, not deployed.
+- **Held for the owner:** the fail-closed MINOR threads (asking books nothing), listed in the OD-79 row of `REKODA_LAUNCH_READINESS.md`. The owner merges (the 19 Nov freeze suspended OWN-26; no later ruling restores it). Every Codex round on this phrase-reading gate has found new phrasings; an owner ruling on whether further phrasing gaps block #449 or follow in their own PR would end the loop.
+
+## OD-79 PR, 2 Dec 2026 update (history)
 
 - **main:** `d9e87dc` (#448, issue #438 with the OD-81 fix, merged by the owner 1 Dec 2026; not deployed; STAGING ACCEPTANCE PENDING; WhatsApp erasure stays off until the owner sets `WHATSAPP_DATA_ERASURE_ENABLED=1`). #449's branch has main merged in.
 - **Active PR:** #449 (OD-79), branch `angelo/magical-bell-lo667y`. On the owner's instruction (1 Dec 2026: fix the open comment and make the PR merge-ready), the thread held for the owner is fixed: a record restated before the first correcting phrase may repeat the waiting draft's own unchanged figures. RED `ba49015` and `c2a8b21`, fix `ed5dd65`.
