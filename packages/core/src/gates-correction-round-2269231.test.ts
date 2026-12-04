@@ -133,3 +133,34 @@ describe('the replaced customer still paying after the fixes above (independent 
     ).toBe(true);
   });
 });
+
+describe('a named channel before the correcting phrase (Codex on #449 at df1301c)', () => {
+  const capsToBolaPaid40k = { ...capsToBolaUnpaid, reportedPayment: 40_000 };
+  it.each(['No, Bola paid 50k via GTBank, not 40k', 'No, Bola paid 50k via opay, not 40k'])(
+    '%s is one correction',
+    (text) => {
+      expect(correctionCarriesAnotherRecord(text, capsToBolaPaid40k, ['Bola'])).toBe(false);
+    },
+  );
+  it.each([
+    'No, Bola paid 50k via GTBank to Musa, not 40k',
+    'No, Ada paid 50k via GTBank, not 40k',
+  ])('another party is still another record: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBolaPaid40k, ['Bola'])).toBe(true);
+  });
+});
+
+describe('a contracted subject before the payment verb (Codex on #449 at df1301c)', () => {
+  it.each(["No, I've paid 6k not 5k", 'No, I’ve paid 6k not 5k', "No, we've spent 6k not 5k"])(
+    '%s is one correction',
+    (text) => {
+      expect(correctionCarriesAnotherRecord(text, fuelExpense)).toBe(false);
+    },
+  );
+  it.each(["No, they've paid 6k not 5k", "No, I've paid 6k not 5k. Paid 2k for diesel"])(
+    'another record is still another record: %s',
+    (text) => {
+      expect(correctionCarriesAnotherRecord(text, fuelExpense)).toBe(true);
+    },
+  );
+});
