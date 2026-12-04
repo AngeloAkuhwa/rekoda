@@ -28,6 +28,29 @@ describe('OD-79, Codex on #449 at 5650fa7', () => {
     expect(correctionCarriesAnotherRecord(text, capsToBola, ['Bola'])).toBe(true);
   });
   it.each([
+    ['"using" a channel', 'No, Bola bought 4 caps not 3. Paid 6k using transfer for diesel'],
+    [
+      '"using" a channel, commas',
+      'No, Bola bought 4 caps not 3. Paid 6k, using transfer, for diesel',
+    ],
+    ['"taking" a channel', 'No, Bola bought 4 caps not 3. Paid 6k taking cash for diesel'],
+  ])(
+    'a payment %s with a purpose is another record (independent review of e9065ff)',
+    (_label, text) => {
+      expect(correctionCarriesAnotherRecord(text, capsToBola, ['Bola'])).toBe(true);
+    },
+  );
+  it.each([
+    ['"him"', 'No, Bola bought 4 caps not 3. Caps to him 40k'],
+    ['"customer"', 'No, Bola bought 4 caps not 3. Caps to customer 40k'],
+    ['"them"', 'No, Bola bought 4 caps not 3. Caps to them 40k'],
+  ])(
+    'control: the held goods to %s stay one correction (independent review of e9065ff)',
+    (_label, text) => {
+      expect(correctionCarriesAnotherRecord(text, capsToBola, ['Bola'])).toBe(false);
+    },
+  );
+  it.each([
     ['held goods "for" another customer', 'No, Bola bought 4 caps not 3. Caps for Ada 40k'],
     ['an amount-first expense', 'No, Bola bought 4 caps not 3. 40k for diesel'],
     ['verbless records joined by "and"', 'No, Bola bought 4 caps not 3. Diesel 40k and fuel 40k'],
