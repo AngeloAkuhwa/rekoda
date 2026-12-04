@@ -143,3 +143,48 @@ describe('a conversational closing after a sole correction (Codex on #449 at 1a8
     expect(correctionCarriesAnotherRecord(text, draft, ['Bola'])).toBe(true);
   });
 });
+
+/* The three Codex threads on #449 at 16a35b1, also failing closed. */
+const capsToBolaPaid40 = { ...capsToBola, reportedPayment: { amount: 40_000 } };
+describe('a thousands separator and a written amount in a sole correction (Codex on #449 at 16a35b1)', () => {
+  it.each([
+    'No, I spent 6,000 on fuel not 5,000',
+    'No, I spent 6k on fuel not five thousand',
+    'No, I spent six thousand on fuel not 5k',
+  ])('%s is one correction', (text) => {
+    expect(correctionCarriesAnotherRecord(text, fuelExpenseLong)).toBe(false);
+  });
+  it.each([
+    'No, I spent 6,000 on diesel not 5,000',
+    'No, I spent 6,000 on fuel, 2,000 on diesel not 5,000',
+    'No, I spent 6k on diesel not five thousand',
+  ])('another purpose is still another record: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, fuelExpenseLong)).toBe(true);
+  });
+});
+
+describe("a when or how after the merchant's own destination (Codex on #449 at 16a35b1)", () => {
+  it.each([
+    'No, 4 not 3. Bola paid 40k into my account yesterday',
+    'No, 4 not 3. Bola paid 40k to me by transfer',
+    'No, 4 not 3. Bola paid 40k into my account by transfer yesterday. Thanks',
+  ])('%s is one correction', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBolaPaid40, ['Bola'])).toBe(false);
+  });
+  it.each([
+    'No, 4 not 3. Ada paid 40k into my account yesterday',
+    'No, 4 not 3. Bola paid 40k into my account yesterday for diesel',
+    'No, 4 not 3. Bola paid 40k to me by transfer. Ada paid 20k',
+  ])('another record is still another record: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBolaPaid40, ['Bola'])).toBe(true);
+  });
+  it('money into the account beside an expense is still another record', () => {
+    expect(
+      correctionCarriesAnotherRecord(
+        'No, 6k not 5k. Bola paid 40k into my account yesterday',
+        fuelExpenseLong,
+        ['Bola'],
+      ),
+    ).toBe(true);
+  });
+});
