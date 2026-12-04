@@ -1414,7 +1414,7 @@ export function correctionHoldsOtherFigures(
 }
 
 /* A verb that states a record of its own: a sale, a payment, a purchase, an expense or an order. */
-const RECORD_VERBS = String.raw`(?:sold|sell|sells|selling|paid|pay|pays|bought|buy|buys|purchased|purchase|spent|spend|spends|ordered|order|orders|received|receive|receives|collected|collect|collects|charged|charge|invoiced|invoice|transferred|transfer|transfers|sent|send|sends|took|take|takes|gave|give|gives|got|get|gets|used|use|uses|refunded|refund|refunds|lent|lend|lends|borrowed|borrow|borrows|returned|return|returns|added|add|adds|removed|remove|removes|spending|paying|buying|receiving|collecting|settled|settles|settle|settling|cleared|clears|clear|clearing|supplied|supply|supplying|restocked|restock|restocks|transferring|sending|refunding|giving|lending|borrowing|charges|charging|invoices|invoicing|purchases|purchasing|ordering|returning|adding|removing|restocking)`;
+const RECORD_VERBS = String.raw`(?:sold|sell|sells|selling|paid|pay|pays|bought|buy|buys|purchased|purchase|spent|spend|spends|ordered|order|orders|received|receive|receives|collected|collect|collects|charged|charge|invoiced|invoice|transferred|transfer|transfers|sent|send|sends|took|take|takes|taking|gave|give|gives|got|get|gets|used|use|uses|using|refunded|refund|refunds|lent|lend|lends|borrowed|borrow|borrows|returned|return|returns|added|add|adds|removed|remove|removes|spending|paying|buying|receiving|collecting|settled|settles|settle|settling|cleared|clears|clear|clearing|supplied|supply|supplying|restocked|restock|restocks|transferring|sending|refunding|giving|lending|borrowing|charges|charging|invoices|invoicing|purchases|purchasing|ordering|returning|adding|removing|restocking)`;
 const RECORD_VERB_AT = new RegExp(
   String.raw`(?<![\p{L}\p{N}])${RECORD_VERBS}(?![\p{L}\p{N}])`,
   'giu',
@@ -3527,7 +3527,9 @@ const NAME_JOINER = /^(?:for|of|the|a|an|to|from|and|in|on|with|at|by|my|our|her
  * the draft's own item, description or customer (a qualifier on the held item, "Ankara fabric 60k",
  * is the draft's), and some word is neither a figure's name, a payment channel nor filler. */
 function verblessOtherItem(rest: string, held: HeldRecord): boolean {
-  const clauses = rest.split(/[.;!?\n]|,|(?<![\p{L}\p{N}])(?:and|plus)(?![\p{L}\p{N}])/iu);
+  /* "then" joins two verbless records as "and" does ("Diesel 40k then fuel 40k"; Codex on #449 at
+   * 5650fa7). */
+  const clauses = rest.split(/[.;!?\n]|,|(?<![\p{L}\p{N}])(?:and|plus|then)(?![\p{L}\p{N}])/iu);
   /* The draft holds one delivery fee: a second delivery clause ("Delivery 5k, shipping 3k") is
    * asked about (independent review of #449 at 71f7c7b). */
   const deliveryClauses = clauses.filter((clause) => {
@@ -3535,7 +3537,10 @@ function verblessOtherItem(rest: string, held: HeldRecord): boolean {
     return !!m && DELIVERY_FIELD.test(m[1]!.trim());
   }).length;
   return clauses.some((clause) => {
-    if (recordSegments(clause).length === 0 && countedOtherRecord(clause, held)) return true;
+    /* How it was paid is set aside first, so "40k for diesel by transfer" is read as "40k for
+     * diesel" (Codex on #449 at 5650fa7). */
+    const unpaid = clause.replace(PAYMENT_METHOD_SUFFIX, '');
+    if (recordSegments(unpaid).length === 0 && countedOtherRecord(unpaid, held)) return true;
     const m = VERBLESS_RECORD.exec(clause);
     /* How it was paid is no verb of its own: "Diesel 40k by transfer" is as verbless as "Diesel 40k
      * cash" (Codex on #449 at 9adb29c). */
@@ -3566,10 +3571,11 @@ function verblessOtherItem(rest: string, held: HeldRecord): boolean {
     const goods = heldGoodsWords(held);
     const heldWord = (w: string): boolean => itemWordHeld(w, goods) || held.descriptionWords.has(w);
     if (item.some((w) => !NAME_JOINER.test(w) && heldWord(w))) {
-      /* The held goods "for" someone other than the draft's customer (the customer's name is set
-       * aside above) are another record ("Caps for Ada 40k" beside Bola's caps), as `COUNTED_FOR`
-       * reads "3 caps for Ada" (Codex on #449 at 9adb29c). */
-      const forWord = joiner > 0 && words[joiner] === 'for' ? words.slice(joiner + 1) : [];
+      /* The held goods "for" or "to" someone other than the draft's customer (the customer's name
+       * is set aside above) are another record ("Caps for Ada 40k", "Caps to Ada 40k" beside Bola's
+       * caps), as `COUNTED_FOR` reads "3 caps for Ada" (Codex on #449 at 9adb29c and 5650fa7). */
+      const recipientAt = words.findIndex((w, i) => i > 0 && /^(?:for|to)$/u.test(w));
+      const forWord = recipientAt > 0 ? words.slice(recipientAt + 1) : [];
       return forWord.some(
         (w) =>
           !NAME_JOINER.test(w) && !NOT_ANOTHER_ITEM.test(w) && !UNIT_WORDS.has(w) && !heldWord(w),
