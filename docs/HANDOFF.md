@@ -6,7 +6,11 @@
 > where it names a document, that document may since have been archived
 > (see `REKODA_REFERENCE_MANIFEST.md`).
 
-## OD-79 PR, 4 Dec 2026 Codex round at e146754 (read first)
+## OD-79 PR, 4 Dec 2026 Codex round at f12d1c8 (read first)
+
+- **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. Codex at `f12d1c8` posted three P2s, all failing closed: a decimal figure split the correction into two clauses ("No, I paid 6.5k for fuel not 5k"), a conversational closing after the record's own payment counted as another record ("No, 4 not 3. Bola paid 40k. Thanks"), and a stock adjustment's progressive verb was not its own ("No, I was using 4 caps not 3"). Fixed in `0715f97` (RED `1167a72`) under the owner's 4 Dec instruction to fix every open comment. Tests: `packages/core/src/gates-correction-round-f12d1c8.test.ts` (21). Core: 5,729 tests, typecheck, lint and Prettier green locally; api `src/ai` 309 pass. CODE COMPLETE, PR OPEN, not merged, not deployed. Next: exact-head CI and one Codex round; the owner merges (OWN-99).
+
+## OD-79 PR, 4 Dec 2026 Codex round at e146754 (history)
 
 - **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. Codex at `e146754` posted two P2s, both failing closed: the draft's own purpose or held customer in a corrected head ("No, I spent 6k on fuel not 5k" beside a fuel expense, "No, sold 4 caps to Bola not 3" beside Bola's sale) and an additive word before a correction of a held field ("Also delivery fee 4k not 3k"). Fixed in `908330b` (RED `eb35797`) under the owner's 4 Dec instruction to fix every open comment. An independent read-only review of `908330b` found IMPORTANT fail-opens: accepting those shapes removed the only thing that made older unread follow-on records ask ("…to Bola not 3 and Ada 2 hats", "Ada 2 hats and sold 4 caps to Bola not 3"). Both acceptances are now taken only in a plain correction clause with nothing before or after it (`soleCorrection`, `plainCorrectionClause`): `53bebbf` (RED `a30bde0`) and `7d60c22` (RED `f84ce64`). Tests: `packages/core/src/gates-correction-round-e146754.test.ts` (54). Core: 5,708 tests, typecheck, lint and Prettier green locally; api `src/ai` 309 pass. The older fail-open gaps recorded below (follow-on records with no verb or sentence break after the customer's name) are unchanged and still await the owner's ruling. CODE COMPLETE, PR OPEN, not merged, not deployed. Next: exact-head CI and one Codex round; the owner merges (OWN-99).
 
