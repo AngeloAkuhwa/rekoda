@@ -6,7 +6,11 @@
 > where it names a document, that document may since have been archived
 > (see `REKODA_REFERENCE_MANIFEST.md`).
 
-## OD-79 PR, 4 Dec 2026 Codex round at f12d1c8 (read first)
+## OD-79 PR, 4 Dec 2026 Codex round at 5b42f43 (read first)
+
+- **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. Exact-head CI was green on `5b42f43`. Codex at `5b42f43` posted two more fail-closed P2s: a comma before the negated figure ("No, sold 4 caps to Bola, not 3") and a progressive discount verb ("No, I am giving her a 5k discount not 4k"). Fixed in `a4211f2` (RED `86abc01`, 12 more cases in `gates-correction-round-f12d1c8.test.ts`, 33 in all). A bounded independent read-only review of `a4211f2` (about 1.3 million differential checks against `5b42f43`) found 0 BLOCKING / 0 IMPORTANT / 0 MINOR. Core: 5,741 tests, typecheck and lint green locally; api `src/ai` 309 pass. Every Codex round on this phrase-reading gate still finds new fail-closed phrasings (asking books nothing); the owner's stopping rule for these rounds is still the open question. CODE COMPLETE, PR OPEN, not merged, not deployed. The owner merges (OWN-99).
+
+## OD-79 PR, 4 Dec 2026 Codex round at f12d1c8 (history)
 
 - **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. Codex at `f12d1c8` posted three P2s, all failing closed: a decimal figure split the correction into two clauses ("No, I paid 6.5k for fuel not 5k"), a conversational closing after the record's own payment counted as another record ("No, 4 not 3. Bola paid 40k. Thanks"), and a stock adjustment's progressive verb was not its own ("No, I was using 4 caps not 3"). Fixed in `0715f97` (RED `1167a72`) under the owner's 4 Dec instruction to fix every open comment. Tests: `packages/core/src/gates-correction-round-f12d1c8.test.ts` (21). Core: 5,729 tests, typecheck, lint and Prettier green locally; api `src/ai` 309 pass. A bounded independent read-only review of `0715f97` (about 425,000 differential checks against `f12d1c8`) found 0 BLOCKING / 0 IMPORTANT. It also found two older gaps, the same at `f12d1c8` and added to the owner-held list: a denial followed by a record of another kind ("Sorry, I didn't pay 5k. Sold 2 hats to Ada" next to a fuel expense) is read as a replacement, and another record with no figure ("Sold hats to Ada. 4 caps to Bola not 3") is not counted. CODE COMPLETE, PR OPEN, not merged, not deployed. Next: exact-head CI and one Codex round; the owner merges (OWN-99).
 
