@@ -3700,8 +3700,9 @@ function heldNamePrefix(
 
 /* What follows a payment verb to deny that anything was paid, as the whole rest of its clause ("Bola
  * paid nothing", "Bola paid no money yet"; Codex on #449 at 82c71f9). Anything after it ("paid
- * nothing yesterday but paid 20k today") leaves the clause read as a payment. */
-const DENIED_PAYMENT = String.raw`(?![^\S\n]+(?:nothing|no[^\S\n]+(?:money|kobo|naira|cash|payment))(?:[^\S\n]+(?:yet|at[^\S\n]+all))?[^\S\n]*(?:$|[.!?;\n]))`;
+ * nothing yesterday but paid 20k today"), or any payment verb later in the message ("Bola paid nothing.
+ * She paid 20k"; independent review of #449 at 06eb7ae), leaves it read as a payment. */
+const DENIED_PAYMENT = String.raw`(?![^\S\n]+(?:nothing|no[^\S\n]+(?:money|kobo|naira|cash|payment))(?:[^\S\n]+(?:yet|at[^\S\n]+all))?[^\S\n]*(?:$|[.!?;\n](?![\s\S]*(?<![\p{L}\p{N}])(?:paid|pays|pay|paying|sent|send|sends|transferred|transfers|settled|settles|cleared|clears|deposited)(?![\p{L}\p{N}]))))`;
 
 /** Whether the customer a message corrects away from pays after that correction ("No, it was Ada not
  * Bola. Bola paid 40k cash", "customer is Ada. Bola paid 40k"; CodeRabbit on #449 at 92811e4): the
@@ -3761,7 +3762,7 @@ function replacedCustomerPays(text: string, record: HeldRecord): boolean {
   if (replaced.some(discountToReplaced)) return true;
   return replaced.some(({ name, from }) =>
     new RegExp(
-      String.raw`(?<![\p{L}\p{N}])${name.split(' ').join(String.raw`[^\S\n]+`)}[^\S\n]*[,:]?(?:[^\S\n]+(?:has|have|had|just|already|also|fully|completely|finally))*[^\S\n]+(?:paid|pays|pay|paying|sent|send|sends|transferred|transfers|settled|settles|cleared|clears|deposited)(?![\p{L}\p{N}])${DENIED_PAYMENT}`,
+      String.raw`(?<![\p{L}\p{N}])${name.split(' ').join(String.raw`[^\S\n]+`)}[^\S\n]*[,:]?(?:[^\S\n]+(?:has|have|had|just|only|already|also|fully|completely|finally))*[^\S\n]+(?:paid|pays|pay|paying|sent|send|sends|transferred|transfers|settled|settles|cleared|clears|deposited)(?![\p{L}\p{N}])${DENIED_PAYMENT}`,
       'iu',
     ).test(text.slice(from)),
   );
