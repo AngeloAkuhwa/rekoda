@@ -4046,7 +4046,10 @@ export function correctionCarriesAnotherRecord(
   /* A decimal point inside a figure ("6.5k") ends no clause, as `RECORD_SENTENCE_BREAK` (Codex on #449
    * at f12d1c8). */
   /* Written amounts read as figures first, so a sole correction may end at one ("not five thousand";
-   * Codex on #449 at 16a35b1). */
+   * Codex on #449 at 16a35b1). A joining "and" before that reading still rules a sole correction out:
+   * "six thousand and two thousand" would otherwise be read as one figure (independent review of #449
+   * at e35626b). */
+  const joinedBeforeFigures = /(?<![\p{L}\p{N}])and(?![\p{L}\p{N}])/iu.test(text);
   text = writtenAmountsAsFigures(
     text.replace(/\s+/gu, (space) => (space.includes('\n') ? '\n' : ' ')),
     numbered?.record.party,
@@ -4061,7 +4064,10 @@ export function correctionCarriesAnotherRecord(
     .slice(0, text.length - closing)
     .split(/[;!?\n]|\.(?!\d)/u)
     .filter((clause) => clause.trim() !== '');
-  const soleCorrection = messageClauses.length === 1 && plainCorrectionClause(messageClauses[0]!);
+  const soleCorrection =
+    !joinedBeforeFigures &&
+    messageClauses.length === 1 &&
+    plainCorrectionClause(messageClauses[0]!);
   const record = numbered ? { ...numbered.record, soleCorrection } : null;
   /* "Also" or "plus" opening a correction of the draft's own named field ("Also delivery fee 4k not
    * 3k" beside a sale holding a ₦3,000 delivery fee) adds no record: read as that correction alone
