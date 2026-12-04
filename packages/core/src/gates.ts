@@ -3517,6 +3517,10 @@ const VERBLESS_RECORD =
 /* How a verbless record was paid, at its end ("by transfer", "via transfer", "transfer"). */
 const PAYMENT_METHOD_SUFFIX =
   /(?<![\p{L}\p{N}])(?:(?:by|via|in|through|with)[^\S\n]+)?(?:cash|transfer|bank[^\S\n]+transfer|pos|card)[^\S\n]*$/iu;
+/* How a verbless record was paid, at its start ("Using cash 6k diesel", "I am taking pos 40k for
+ * rent"; independent review of #449 at 2672e71). */
+const PAYMENT_METHOD_PREFIX =
+  /^[^\S\n]*(?:(?:i[^\S\n]+am|i'm|i’m|we[^\S\n]+are|we're|we’re)[^\S\n]+)?(?:using|taking)[^\S\n,]+(?:bank[^\S\n]+transfer|cash|transfer|bank|pos|card)[^\S\n]*,?/iu;
 /* A delivery fee's own name, with nothing else ("delivery", "delivery fee", "shipping charge"). */
 const DELIVERY_FIELD =
   /^(?:the\s+)?(?:delivery|shipping)(?:\s+(?:fee|fees|charge|charges|cost))?$/iu;
@@ -3536,7 +3540,8 @@ function verblessOtherItem(rest: string, held: HeldRecord): boolean {
     const m = VERBLESS_RECORD.exec(clause);
     return !!m && DELIVERY_FIELD.test(m[1]!.trim());
   }).length;
-  return clauses.some((clause) => {
+  return clauses.some((paidClause) => {
+    const clause = paidClause.replace(PAYMENT_METHOD_PREFIX, '');
     /* How it was paid is set aside first, so "40k for diesel by transfer" is read as "40k for
      * diesel" (Codex on #449 at 5650fa7). */
     const unpaid = clause.replace(PAYMENT_METHOD_SUFFIX, '');
