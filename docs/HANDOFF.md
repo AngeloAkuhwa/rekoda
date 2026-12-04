@@ -6,7 +6,17 @@
 > where it names a document, that document may since have been archived
 > (see `REKODA_REFERENCE_MANIFEST.md`).
 
-## OD-79 PR, 4 Dec 2026 Codex round at 2d806c4 (read first)
+## OD-79 PR, 4 Dec 2026 Codex round at 1ee8850 (read first)
+
+- **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. Exact-head CI was green on `1ee8850`. Codex at `1ee8850` posted three more fail-closed P2s, fixed in `9b2ca5e` (RED `f5aa7d3`):
+  - an amount qualifier in the record's own payment ("I paid exactly 6k", "just", "only", "a total of", "the full"): `PAYMENT_ONLY` now reads `AMOUNT_QUALIFIER` after the verb, as `opensNextCorrection` already did in a correction head;
+  - a buying purpose inside the correction head ("I spent 6k buying fuel not 5k", "I paid 6k to buy fuel not 5k"): a buying verb right after a spend's or payment's figure is that spend's purpose (`SPEND_FIGURE_BEFORE` in `recordSegments`), and `HEAD_QUALIFIER` reads "buying fuel" / "to buy fuel" as a purpose like "on fuel". Another purpose ("buying diesel") still asks;
+  - a contracted payer ("I've paid 6k"): `paysForStatedRecord` expands the contraction with `expandContractedAuxiliary`, the helper `headSubject` now shares.
+- **Differential check** against `1ee8850` (about 30,000 evaluations, four drafts): every result that moved to one correction matches what `1ee8850` already returned for the plain phrasing (qualifier removed, contraction expanded, "buying X" read as "on X"): 0 unexplained of 1,117. Every other change fails closed, and closes an older fail-open: "No, 6k not 5k. I paid 6k buying diesel" beside a fuel expense used to drop the diesel purchase and now asks.
+- **Tests:** `gates-correction-round-1ee8850.test.ts` (23). Core: 5,849 tests, typecheck, lint and Prettier green locally; api `src/ai` 309 pass.
+- **Status:** CODE COMPLETE, PR OPEN, not merged, not deployed. The owner merges (OWN-99). The owner's stopping-rule question is still unanswered.
+
+## OD-79 PR, 4 Dec 2026 Codex round at 2d806c4 (history)
 
 - **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. Exact-head CI was green on `2d806c4`. Codex at `2d806c4` posted three more fail-closed P2s, fixed in `a6a64ca` (RED `4f4caa1`):
   - a statement that a held field is unchanged ("Price is still 50k"): `still`, `same`, `unchanged`, `remains`, `stays` now name no other item;
