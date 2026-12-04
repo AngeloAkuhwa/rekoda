@@ -188,3 +188,14 @@ describe("a when or how after the merchant's own destination (Codex on #449 at 1
     ).toBe(true);
   });
 });
+
+/* The independent review of e35626b: written amounts joined by "and" stay two figures for the
+ * single-correction check. */
+describe('two written amounts joined by "and" (independent review of #449 at e35626b)', () => {
+  it.each([
+    'No, I spent six thousand and two thousand on fuel not 5k',
+    'No, I spent six thousand and two thousand on fuel not five thousand',
+  ])('%s still asks', (text) => {
+    expect(correctionCarriesAnotherRecord(text, fuelExpenseLong)).toBe(true);
+  });
+});
