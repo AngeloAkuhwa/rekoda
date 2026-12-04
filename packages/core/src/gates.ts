@@ -3933,7 +3933,12 @@ export function correctionCarriesAnotherRecord(
   /* So is one in a whole clause before the first correcting phrase ("No, diesel 40k. Bola bought 4
    * caps not 3"; Codex on #449 at 6e5b8b1). The clause holding the phrase is the correction's own. */
   if (record) {
-    const before = text.slice(0, phrases[0]!.index);
+    let before = text.slice(0, phrases[0]!.index);
+    /* A phrase opened by "not" right after a comma corrects the clause before that comma: "No, 4
+     * for Ada, not 3" is one correction, its "4 for Ada" the corrected figure (CI on #449 at
+     * a5aff5e). */
+    if (/^not(?![\p{L}\p{N}])/iu.test(phrases[0]![0]) && /,[^\S\n]*$/u.test(before))
+      before = before.replace(/,[^\S\n]*$/u, '');
     const clauseEnd = Math.max(...[...before.matchAll(/[.;!?\n,]/gu)].map((m) => m.index + 1), 0);
     if (clauseEnd > 0 && verblessOtherItem(before.slice(0, clauseEnd), record)) return true;
   }
