@@ -33,9 +33,7 @@ export interface SaleLike {
   readonly discount?: number | null;
   readonly deliveryFee?: number | null;
   readonly customer?:
-    | { kind: 'token'; token: string }
-    | { kind: 'mention'; mention: string }
-    | { kind: 'none' };
+    { kind: 'token'; token: string } | { kind: 'mention'; mention: string } | { kind: 'none' };
 }
 
 /** Translate a parsed sale into the money engine's input. */
@@ -1608,13 +1606,7 @@ function paysForStatedRecord(
   /* An auxiliary or "already" before the verb is not the payer ("she has paid 50k"; Codex on #449
    * at 6724386). */
   const words = before.trim().split(/\s+/u);
-  /* A stance adverb is no payer either ("Bola actually paid 30k"; Codex on #449 at e27d18b): the
-   * word before it is checked, as `headSubject` checks it. */
-  while (
-    words.length > 1 &&
-    (SUBJECT_FILLER.test(words.at(-1) ?? '') || STANCE_ADVERB.test(words.at(-1) ?? ''))
-  )
-    words.pop();
+  while (words.length > 1 && SUBJECT_FILLER.test(words.at(-1) ?? '')) words.pop();
   /* A payer labelled with a dash ("Ada — paid 40k cash") is checked like one labelled with a colon
    * (Codex on #449 at d8295da). */
   if (words.length > 1 && /^[-\u2013\u2014]+$/u.test(words.at(-1) ?? '')) {
@@ -1755,7 +1747,7 @@ function payerSpan(before: string): { words: string[]; index: number; comma?: tr
   let end = trimmed.length;
   for (;;) {
     const aux = /(?<![\p{L}\p{N}])(\p{L}+)$/u.exec(trimmed.slice(0, end));
-    if (!aux || !(SUBJECT_FILLER.test(aux[1]!) || STANCE_ADVERB.test(aux[1]!))) break;
+    if (!aux || !SUBJECT_FILLER.test(aux[1]!)) break;
     end = trimmed.slice(0, aux.index).replace(/\s+$/u, '').length;
   }
   const head = trimmed.slice(0, end);
@@ -2030,14 +2022,12 @@ function recordSegments(
       !(
         /* Only a participle that describes an item ("used", "returned"); "refunded Ada 5000" after a
          * figure is a record (CodeRabbit on #449 at 7441d0d). */
-        (
-          ITEM_PARTICIPLE.test(m[0]) &&
-          /(?<![\d.,])\d+[^\S\n]+$/u.test(text.slice(0, m.index)) &&
-          /* With its own amount or recipient ("for 6000 refunded 6000 to Ada", "returned Ada 5000")
-           * it is a record (Codex on #449 at 46023f2; independent review at c21c913). */
-          !/^\s*(?:(?:₦|NGN|N)?\s*\d|to\s+\p{L}|\p{L}+\s+(?:₦|NGN|N)?\s*\d)/iu.test(
-            text.slice(m.index + m[0].length),
-          )
+        ITEM_PARTICIPLE.test(m[0]) &&
+        /(?<![\d.,])\d+[^\S\n]+$/u.test(text.slice(0, m.index)) &&
+        /* With its own amount or recipient ("for 6000 refunded 6000 to Ada", "returned Ada 5000")
+         * it is a record (Codex on #449 at 46023f2; independent review at c21c913). */
+        !/^\s*(?:(?:₦|NGN|N)?\s*\d|to\s+\p{L}|\p{L}+\s+(?:₦|NGN|N)?\s*\d)/iu.test(
+          text.slice(m.index + m[0].length),
         )
       ) &&
       /* "Not fully paid", "not paid in full", "not paid yet" say how much of the record is paid,
@@ -2321,13 +2311,7 @@ function relativeWrongWay(
 ): boolean {
   if (ownPayment !== MONEY_OUT && ownPayment !== PAYMENT_VERB) return false;
   const words = before.trim().split(/\s+/u);
-  /* A stance adverb is no payer either ("Bola actually paid 30k"; Codex on #449 at e27d18b): the
-   * word before it is checked, as `headSubject` checks it. */
-  while (
-    words.length > 1 &&
-    (SUBJECT_FILLER.test(words.at(-1) ?? '') || STANCE_ADVERB.test(words.at(-1) ?? ''))
-  )
-    words.pop();
+  while (words.length > 1 && SUBJECT_FILLER.test(words.at(-1) ?? '')) words.pop();
   /* A payer labelled with a dash ("Customer \u2014 paid the rest"; Codex on #449 at ff81774). */
   if (words.length > 1 && /^[-\u2013\u2014]+$/u.test(words.at(-1) ?? '')) words.pop();
   const token = (words.at(-1) ?? '').replace(/[^\p{L}]/gu, '').toLowerCase();
@@ -4016,6 +4000,9 @@ const QUANTITY_LABEL = /^(?:quantity|qty|number|count)$/u;
 /* The auxiliaries of a progressive head ("I am buying"; see `headSubject`). */
 /* Words that only mark the speaker's stance (see `headSubject`). */
 const STANCE_ADVERB = /^(?:actually|really|indeed)$/iu;
+/* A stance adverb, then any auxiliaries, then a payment or settling verb (see `carriesAnotherRecord`). */
+const STANCE_BEFORE_PAYMENT =
+  /(?<![\p{L}\p{N}])(?:actually|really|indeed)[^\S\n]+(?=(?:(?:has|have|had|already|just|only|did|fully|now)[^\S\n]+)*(?:paid|pay|pays|paying|transferred|transfer|transfers|transferring|sent|send|sends|sending|received|receive|receives|receiving|collected|collect|collects|collecting|settled|settle|settles|settling|cleared|clear|clears|clearing)(?![\p{L}\p{N}]))/giu;
 const PROGRESSIVE_AUXILIARY = /^(?:am|is|are|was|were|be|been)$/iu;
 /* The merchant as a subject, with any punctuation around it. */
 const MERCHANT_SUBJECT = /^[^\p{L}\p{N}]*(?:i|we)[^\p{L}\p{N}]*$/iu;
@@ -4819,6 +4806,10 @@ function carriesAnotherRecord(
   /* A contracted subject reads as spelt out everywhere below ("I've paid in full" as "I have paid in
    * full"; Codex on #449 at 8d94cb5), as the payment readers already read it. */
   text = expandContractedAuxiliary(text);
+  /* A stance adverb before a payment verb states nothing ("Bola actually paid 30k" reads as "Bola
+   * paid 30k", "she has really settled it" as "she has settled it"; Codex on #449 at e27d18b), so every
+   * reader below sees the payer as it sees one without it (independent review of #449 at e88a8a4). */
+  text = text.replace(STANCE_BEFORE_PAYMENT, '');
   /* The held customer's own name contracted before a payment participle ("Bola's paid 50k") is
    * "Bola has paid", as "she's paid" already is (Codex on #449 at e4b2832). Anyone else's
    * contraction is left as it is, so still read as another party. */
