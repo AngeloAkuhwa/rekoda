@@ -172,3 +172,21 @@ describe('the part-payment guard reads other correcting shapes (re-review of #44
     },
   );
 });
+
+describe('the guard reads a corrected figure in words (re-review of #449 at cfd7e5c)', () => {
+  it.each([
+    'No, she paid 40k deposit not thirty thousand and Ada bought rice',
+    'No, she paid 40k deposit not thirty k and Ada bought rice',
+  ])('%s carries another record', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBolaPaid, [])).toBe(true);
+  });
+  it('No, the quantity sold was four not three and Ada bought rice carries another record', () => {
+    expect(
+      correctionCarriesAnotherRecord(
+        'No, the quantity sold was four not three and Ada bought rice',
+        capsToBola,
+        [],
+      ),
+    ).toBe(true);
+  });
+});
