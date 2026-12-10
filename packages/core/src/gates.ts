@@ -1867,6 +1867,12 @@ const CORRECTING_PHRASE = new RegExp(
 /* A sentence end, never a decimal point (a digit follows it). */
 const RECORD_SENTENCE_BREAK = /[.!?](?!\d)|\n/u;
 
+/* A figure, perhaps a receipt's source or the merchant's own destination, perhaps when it was paid
+ * ("paid 6k today by transfer"; Codex on #449 at 8d94cb5), then the word that introduces how. */
+const METHOD_AFTER_FIGURE = new RegExp(
+  String.raw`\d(?:\s*[km])?(?:\s+from\s+\p{L}+(?:\s+\p{L}+){0,2}|\s+(?:to|into)\s+(?:me|us|(?:my|our)\s+(?:own\s+)?(?:account|bank|acct|shop|business|store|pos|wallet)(?:\s+(?:account|bank|acct|wallet))?))?(?:\s+(?:${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)))?\s+(?:in|by|via|through|with)(?:\s+(?:a|bank))?\s*$`,
+  'iu',
+);
 /** Whether "transfer" after this text is how a payment was made, not a record of its own: right after
  * a figure ("6k transfer"), or after "by", "in", "via", "through" or "with" that follows a figure a
  * record verb in the same sentence stated ("she paid 50k by transfer"). With no such verb before it,
@@ -1887,12 +1893,7 @@ function paymentMethodTransfer(before: string, after: string, tail: string | nul
    * 44d3808); whose source it is, the receipt itself is checked for. */
   /* So may the merchant's own destination ("paid 40k to me by transfer"; Codex on #449 at 16a35b1),
    * which only an incoming payment's reading strips (see `paysForStatedRecord`). */
-  if (
-    !/\d(?:\s*[km])?(?:\s+from\s+\p{L}+(?:\s+\p{L}+){0,2}|\s+(?:to|into)\s+(?:me|us|(?:my|our)\s+(?:own\s+)?(?:account|bank|acct|shop|business|store|pos|wallet)(?:\s+(?:account|bank|acct|wallet))?))?\s+(?:in|by|via|through|with)(?:\s+(?:a|bank))?\s*$/iu.test(
-      before,
-    )
-  )
-    return false;
+  if (!METHOD_AFTER_FIGURE.test(before)) return false;
   const sentence = before.split(RECORD_SENTENCE_BREAK).at(-1) ?? '';
   return new RegExp(RECORD_VERB_AT.source, 'iu').test(sentence);
 }
@@ -3299,7 +3300,8 @@ function opensNextCorrection(
     /^(?:cash|transfer|pos|each|naira)$/iu.test(after) ||
     /* When it happened, before the correcting phrase as after it ("No, Bola paid 50k yesterday,
      * not 40k"; Codex on #449 at 9ffd652). */
-    HEAD_TIME_TAIL.test(after)
+    HEAD_TIME_TAIL.test(after) ||
+    (held?.paymentVerb === PAYMENT_VERB && HEAD_INCOMING_TAIL.test(after))
   )
     return true;
   /* One word after the figure is the item it counts, so it must be the draft's own ("paid 6k
@@ -3344,10 +3346,20 @@ function ownQualifiedItem(item: string, verb: string, held: HeldRecord): boolean
 /* A time qualifier after the item a head counts. */
 const HEAD_ITEM_TIME =
   /\s+(?:today|yesterday|tonight|this\s+(?:morning|afternoon|evening|week)|last\s+(?:night|week))$/iu;
-/* A time qualifier alone after a head's last figure, with an optional payment method before it: the
- * same times the record's own payment may carry ("now", "on Monday"; Codex on #449 at acc5f96). */
+/* What may follow a head's last figure about the payment itself: when ("now", "on Monday"; Codex on
+ * #449 at acc5f96), how ("in cash"), and the merchant's own destination ("to me", "into my account"),
+ * in any order (Codex on #449 at 8d94cb5). */
+const HEAD_PAYMENT_METHOD = String.raw`(?:cash|transfer|pos|(?:in|by|via|through|with)\s+(?:cash|transfer|bank\s+transfer|pos|card))`;
+const HEAD_PAYMENT_TIME = String.raw`(?:${PAYMENT_WHEN}|(?:(?:on|last|this)\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))`;
+const HEAD_OWN_DESTINATION = String.raw`(?:(?:to|into)\s+(?:me|us|(?:my|our)\s+(?:own\s+)?(?:account|bank|acct|shop|business|store|pos|wallet)(?:\s+(?:account|bank|acct|wallet))?))`;
 const HEAD_TIME_TAIL = new RegExp(
-  String.raw`^(?:(?:cash|transfer|pos|(?:in|by|via|through|with)\s+(?:cash|transfer|bank\s+transfer|pos|card))\s+)?(?:${PAYMENT_WHEN}|(?:(?:on|last|this)\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))$`,
+  String.raw`^(?:${HEAD_PAYMENT_METHOD}|${HEAD_PAYMENT_TIME})(?:\s+(?:${HEAD_PAYMENT_METHOD}|${HEAD_PAYMENT_TIME})){0,3}$`,
+  'iu',
+);
+/* The same with the merchant's own destination, read only beside a draft whose own payment comes in
+ * (a sale's, a customer's payment): beside an expense "she paid 6k to me" is money in, another record. */
+const HEAD_INCOMING_TAIL = new RegExp(
+  String.raw`^(?:${HEAD_PAYMENT_METHOD}|${HEAD_PAYMENT_TIME}|${HEAD_OWN_DESTINATION})(?:\s+(?:${HEAD_PAYMENT_METHOD}|${HEAD_PAYMENT_TIME}|${HEAD_OWN_DESTINATION})){0,3}$`,
   'iu',
 );
 
@@ -3448,7 +3460,8 @@ function expandContractedAuxiliary(text: string): string {
 /** Whether a clause is only a payment by the merchant or a pronoun, with no party or purpose of its
  * own ("I paid 6k cash", "Paid 6k by transfer"). */
 function ownPaymentClause(clause: string): boolean {
-  const rest = clause
+  /* A contracted subject reads as spelt out ("I've paid in full"; Codex on #449 at 8d94cb5). */
+  const rest = expandContractedAuxiliary(clause)
     .trim()
     .replace(/^(?:(?:i|we|she|he|they)(?:\s+(?:have|has|had|already|just))*\s+)?/iu, '');
   return (
@@ -4141,6 +4154,9 @@ export function correctionCarriesAnotherRecord(
    * ("Ada is using transfer to pay 40k" is read as "Ada pay 40k"; bounded review of #449 at
    * e354c3a: "to" ended the payer, so another party's payment was not counted). */
   text = text.replace(PAYMENT_CHANNEL_TO, '$1');
+  /* A contracted subject reads as spelt out everywhere below ("I've paid in full" as "I have paid in
+   * full"; Codex on #449 at 8d94cb5), as the payment readers already read it. */
+  text = expandContractedAuxiliary(text);
   const named = stored
     ? heldNamesWithVerbsFused(text, withCorrectedCustomer(text, heldRecord(stored, customerNames)))
     : null;
