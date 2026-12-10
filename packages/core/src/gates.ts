@@ -4947,10 +4947,16 @@ function heldSupplierSetAside(
   /* The name's own punctuation between its words and after its last ("Musa (Nig) Ltd", "Musa
    * Trading Ltd."; Codex on #449 at 2fc95ee) is the name's, so the whole name is set aside: a
    * stop left after it would end the clause before its correction. A stop after the name is taken
-   * only when the stored name ends with one. */
-  const trailing = /[.)]$/u.test(mention) ? `(?:[^\\S\\n]*\\${mention.at(-1)})?` : '';
+   * only when the stored name ends with one, and only before a correcting phrase, a comma or the
+   * end of the message: before anything else it still ends the sentence ("from Musa Ltd. Rent 5k";
+   * independent review of #449 at 95d93b4). A comma joins the name's words only when the stored
+   * name has one ("from Musa, Bello" beside "Musa Bello" is a list). */
+  const trailing = /[.)]$/u.test(mention)
+    ? `(?:[^\\S\\n]*\\${mention.at(-1)}(?=[^\\S\\n]*(?:(?:not|instead[^\\S\\n]+of|rather[^\\S\\n]+than)(?![\\p{L}\\p{N}])|,|$)))?`
+    : '';
+  const joiner = mention.includes(',') ? `[-'’.(),]{0,2}` : `[-'’.()]{0,2}`;
   const name = new RegExp(
-    String.raw`(?<![\p{L}\p{N}])(from[^\S\n]+)${words.join(String.raw`[^\S\n]*[-'’.(),]{0,2}[^\S\n]*`)}${trailing}(?![\p{L}\p{N}])`,
+    String.raw`(?<![\p{L}\p{N}])(from[^\S\n]+)${words.join(String.raw`[^\S\n]*${joiner}[^\S\n]*`)}${trailing}(?![\p{L}\p{N}])`,
     'giu',
   );
   if (!name.test(text.slice(0, MAX_OTHER_RECORD_TEXT))) return { text, stored };
