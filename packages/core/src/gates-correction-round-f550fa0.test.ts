@@ -85,3 +85,35 @@ describe('a verbless recipient-first record after a correction (review of the fi
     },
   );
 });
+
+describe('the held customer between a sale quantity and its corrected price (Codex on #449 at cab6849)', () => {
+  it.each(['No, sold 3 caps to Bola at 50k not 40k', 'No, I sold 3 caps to Bola at 50k not 40k'])(
+    '%s is one correction',
+    (text) => {
+      expect(correctionCarriesAnotherRecord(text, capsToBola, ['Bola'])).toBe(false);
+    },
+  );
+  it.each([
+    'No, sold 3 caps to Ada at 50k not 40k',
+    'No, sold 3 caps to Bola and Ada at 50k not 40k',
+  ])('another record is still another record: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBola, ['Bola'])).toBe(true);
+  });
+});
+
+describe('a denied receipt from the replaced customer (Codex on #449 at f550fa0)', () => {
+  it.each([
+    'No, it was Ada not Bola. I received nothing from Bola',
+    'No, it was Ada not Bola. I have not received any payment from Bola',
+    "No, it was Ada not Bola. I didn't receive anything from Bola",
+  ])('%s is one correction', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBola, [])).toBe(false);
+  });
+  it.each([
+    'No, it was Ada not Bola. I received 20k from Bola',
+    'No, it was Ada not Bola. I received payment from Bola',
+    'No, it was Ada not Bola. I received nothing from Bola but 20k from Musa',
+  ])('another record is still another record: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBola, [])).toBe(true);
+  });
+});
