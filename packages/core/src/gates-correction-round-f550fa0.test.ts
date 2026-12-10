@@ -117,3 +117,32 @@ describe('a denied receipt from the replaced customer (Codex on #449 at f550fa0)
     expect(correctionCarriesAnotherRecord(text, capsToBola, [])).toBe(true);
   });
 });
+
+describe('an elliptical second record after a correction (independent review of #449 at f3def6f)', () => {
+  it.each([
+    'No, I sold Bola 4 caps not 3 and Ada too',
+    'No, I sold Bola 4 caps not 3, Ada as well',
+    'No, I sold Bola 4 caps not 3. Ada also',
+    'No, I sold Bola 4 caps not 3. Same for Ada',
+    'No, I sold Bola 4 caps not 3 and Ada',
+    'No, I sold 4 caps not 3. Ada too',
+  ])('another record is another record: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBola, ['Bola'])).toBe(true);
+  });
+  it.each([
+    'No, I sold 4 caps not 3. Thanks',
+    'No, I sold Bola 4 caps not 3. Bola too',
+    'No, I sold 4 caps not 3, sorry',
+  ])('%s is one correction', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBola, ['Bola'])).toBe(false);
+  });
+  it('a denied receipt of my money from the replaced customer is one correction', () => {
+    expect(
+      correctionCarriesAnotherRecord(
+        "No, it was Ada not Bola. I didn't get my money from Bola",
+        capsToBola,
+        ['Ada'],
+      ),
+    ).toBe(false);
+  });
+});
