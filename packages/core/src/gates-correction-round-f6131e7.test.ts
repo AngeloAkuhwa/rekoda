@@ -91,3 +91,61 @@ describe('the quantity as the subject of a correction (Codex on #449 at f6131e7)
     expect(correctionCarriesAnotherRecord(text, capsToBola, [])).toBe(true);
   });
 });
+
+const fuel = { intent: 'RecordExpense', category: 'fuel', amount: 5_000 };
+
+describe('the new heads do not let a trailing record through (independent review of #449 at f3e3029)', () => {
+  it.each([
+    'No, she paid 40k deposit not 30k, also bought rice',
+    'No, she paid 40k deposit not 30k and Ada bought rice',
+    'No, she paid 40k upfront not 30k and Ada bought rice',
+    'No, she paid 40k deposit not 30k to Ada',
+  ])('%s carries another record', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBolaPaid, [])).toBe(true);
+  });
+  it.each([
+    'No, the quantity sold was 4 not 3 and Ada bought rice',
+    'No, the quantity sold was 4 not 3, also sold rice',
+    'No, the number of caps sold was 4 not 3 and Ada bought rice',
+    'No, the qty sold was 4 not 3 and Ada bought rice',
+    'No, the quantity sold was 4 not 3 to Ada',
+    'No, the quantity sold was 4 not 3 for Ada',
+  ])('%s carries another record', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBola, [])).toBe(true);
+  });
+  it.each(['No, the quantity bought was 4 not 3', 'No, I paid 40k deposit not 30k to Musa'])(
+    'beside an expense with no goods, %s is asked about',
+    (text) => {
+      expect(correctionCarriesAnotherRecord(text, fuel, [])).toBe(true);
+    },
+  );
+  it.each(['No, she paid 40k deposit not 30k. Thanks', 'No, the quantity sold was 4 not 3 pls'])(
+    'a closing after the correction is still one correction: %s',
+    (text) => {
+      const held = /quantity/u.test(text) ? capsToBola : capsToBolaPaid;
+      expect(correctionCarriesAnotherRecord(text, held, [])).toBe(false);
+    },
+  );
+});
+
+describe('a new name does not swallow a record (independent review of #449 at f3e3029)', () => {
+  it.each([
+    'Ada Two Bags',
+    'Ada Twenty Thousand',
+    'Ada Owes Me',
+    'Ada With Musa',
+    'Ada Or Musa',
+    'Ada Fuel',
+    'Ada Delivery Fee',
+    'Ada Transport',
+    'Ada Caps',
+  ])('a change to %s carries more than a name', (name) => {
+    expect(
+      correctionCarriesAnotherRecord(
+        `No, sold 3 caps at 40k and change customer to ${name}`,
+        capsToBola,
+        [],
+      ),
+    ).toBe(true);
+  });
+});
