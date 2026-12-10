@@ -2794,7 +2794,9 @@ const OWN_VERBS: Readonly<Record<string, RegExp>> = {
    * ankara not 10"; Codex on #449 at 9ffd652). */
   RecordPurchase:
     /^(?:bought|buy|buys|buying|purchased|purchase|purchases|purchasing|collected|collect|collects|collecting)$/iu,
-  RecordExpense: /^(?:spent|spend|spends|spending|bought|buy|buys|buying)$/iu,
+  /* Money used for the expense's own purpose ("I used 6k for fuel not 5k"; Codex on #449 at 7eb47dc);
+   * the purpose is still checked against the draft's (`ownQualifiedItem`). */
+  RecordExpense: /^(?:spent|spend|spends|spending|bought|buy|buys|buying|used|use|uses|using)$/iu,
   /* Stock used or taken out (Codex on #449 at b01e9ee). */
   AdjustInventory:
     /^(?:used|use|uses|took|take|takes|added|add|adds|adding|restocked|restock|restocks|restocking|removed|remove|removes|removing)$/iu,
@@ -3344,7 +3346,7 @@ function opensNextCorrection(
  * fuel", "buying fuel", "to buy fuel"; Codex on #449 at 1ee8850) or the customer the sale was made to
  * ("to Bola"). */
 const HEAD_QUALIFIER =
-  /^(?:(\p{L}+(?:\s+\p{L}+)*?)\s+)?(?:(?:for|on|buy|purchase|buying|purchasing)\s+(?:(?:the|my|our)\s+)?(\p{L}+(?:\s+\p{L}+)*)|to\s+(\p{L}+(?:\s+\p{L}+)*))$/iu;
+  /^(?:(\p{L}+(?:\s+\p{L}+)*?)\s+)?(?:(?:for|on|buy|purchase|buying|purchasing)\s+(?:(?:the|my|our)\s+)?(\p{L}+(?:\s+\p{L}+)*)|to\s+(\p{L}+(?:[-'’]\p{L}+)*(?:\s+\p{L}+(?:[-'’]\p{L}+)*)*))$/iu;
 /** Whether the words after a corrected head's figure are the draft's own item words followed by the
  * draft's own purpose ("No, I spent 6k on fuel not 5k" beside a fuel expense) or, for a sale stated
  * with its own verb, the draft's own customer ("No, sold 4 caps to Bola not 3" beside Bola's sale;
@@ -3360,7 +3362,9 @@ function ownQualifiedItem(item: string, verb: string, held: HeldRecord): boolean
   if (m[2] !== undefined) return itemWordsHeld(m[2], held.words);
   /* Only the draft's own customer names, never a name this message corrects it to. */
   const party = held.heldParty ?? held.party;
-  const name = m[3]!.toLowerCase();
+  /* Read as `heldRecord` splits the party's names, at hyphens and apostrophes too ("Ada-Marie",
+   * "O'Neil"; Codex on #449 at 7eb47dc). */
+  const name = (m[3]!.toLowerCase().match(/\p{L}+/gu) ?? []).join(' ');
   return (
     held.ownVerb === OWN_VERBS['RecordSale'] &&
     !!held.ownVerb?.test(verb) &&
@@ -3475,10 +3479,19 @@ function customerSubject(before: string, held: HeldRecord | null): boolean {
 /** A contracted auxiliary read as the words it stands for ("I've paid" as "I have paid"; Codex on
  * #449 at df1301c, and before a payment's payer at 1ee8850). */
 function expandContractedAuxiliary(text: string): string {
-  return text.replace(
-    /(?<![\p{L}\p{N}])(i|we|you|they)['’](ve|d)(?![\p{L}\p{N}])/giu,
-    (_m, subject: string, aux: string) =>
-      `${subject} ${aux.toLowerCase() === 've' ? 'have' : 'had'}`,
+  return (
+    text
+      .replace(
+        /(?<![\p{L}\p{N}])(i|we|you|they)['’](ve|d)(?![\p{L}\p{N}])/giu,
+        (_m, subject: string, aux: string) =>
+          `${subject} ${aux.toLowerCase() === 've' ? 'have' : 'had'}`,
+      )
+      /* "She's paid" is "she has paid" only before a past participle of paying (Codex on #449 at
+       * 7eb47dc); "she's here" is left as it is. */
+      .replace(
+        /(?<![\p{L}\p{N}])(she|he)['’]s(?=[^\S\n]+(?:(?:just|already|also|finally|fully)[^\S\n]+)*(?:paid|sent|transferred|settled|cleared|deposited)(?![\p{L}\p{N}]))/giu,
+        (_m, subject: string) => `${subject} has`,
+      )
   );
 }
 
