@@ -3353,8 +3353,9 @@ function joinTimeComma(text: string): string {
   return text.replace(TIME_COMMA, '$1 ').replace(METHOD_COMMA, '$1 ');
 }
 
-/* A figure as a field correction writes it: "4k", "₦4,000", "4000 naira". */
-const HELD_FIELD_FIGURE = String.raw`(?:₦|n)?\d[\d,]*(?:\.\d+)?\s*(?:k|m|naira)?`;
+/* A figure as a field correction writes it: "4k", "₦4,000", "4000 naira", with the currency marks
+ * `FIGURE_TEXT` reads ("NGN 6000", "₦ 6000"; Codex on #449 at 2fc95ee). */
+const HELD_FIELD_FIGURE = String.raw`(?:(?:₦|ngn|n)\s*)?\d[\d,]*(?:\.\d+)?\s*(?:k|m|naira)?`;
 /** A correction of a named field the waiting draft holds, its delivery fee or its discount ("delivery
  * fee 4k not 3k", "discount should be 4k"), as a pattern source; null when it holds neither. */
 function heldFieldCorrection(stored: Record<string, unknown>): string | null {
@@ -3590,7 +3591,11 @@ function opensNextCorrection(
     /* A payment noun before the amount names nothing either ("received payment of 50k not 40k",
      * "made a payment of 50k"; Codex on #449 at 1b6f6fc): the head's verb is already the draft's
      * own, and whatever follows the figure is still read. */
-    .replace(/^(?:(?:a|the)\s+)?payment\s+of$/iu, '');
+    .replace(/^(?:(?:a|the)\s+)?payment\s+of$/iu, '')
+    /* So does a part payment's noun ("paid a deposit of 30k not 20k", "a part payment of 30k"),
+     * which `PAYMENT_PART` already reads after the figure ("paid 30k as deposit"; Codex on #449 at
+     * 2fc95ee). */
+    .replace(/^(?:(?:a|the|my)\s+)?(?:deposit|down\s*payment|part\s*payment)\s+of$/iu, '');
   /* "Paid me", "paid us" is money coming in: a sale's or an order's own payment, another record
    * beside a purchase or an expense. */
   const pronoun =
@@ -4939,8 +4944,13 @@ function heldSupplierSetAside(
   /* A name with no letters, or only "&", is left as it is. */
   if (!parts.some((part) => /\p{L}/u.test(part))) return { text, stored };
   const words = parts.map((part) => part.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'));
+  /* The name's own punctuation between its words and after its last ("Musa (Nig) Ltd", "Musa
+   * Trading Ltd."; Codex on #449 at 2fc95ee) is the name's, so the whole name is set aside: a
+   * stop left after it would end the clause before its correction. A stop after the name is taken
+   * only when the stored name ends with one. */
+  const trailing = /[.)]$/u.test(mention) ? `(?:[^\\S\\n]*\\${mention.at(-1)})?` : '';
   const name = new RegExp(
-    String.raw`(?<![\p{L}\p{N}])(from[^\S\n]+)${words.join(String.raw`[^\S\n]*[-'’.]?[^\S\n]*`)}(?![\p{L}\p{N}])`,
+    String.raw`(?<![\p{L}\p{N}])(from[^\S\n]+)${words.join(String.raw`[^\S\n]*[-'’.(),]{0,2}[^\S\n]*`)}${trailing}(?![\p{L}\p{N}])`,
     'giu',
   );
   if (!name.test(text.slice(0, MAX_OTHER_RECORD_TEXT))) return { text, stored };

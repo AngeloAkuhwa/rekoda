@@ -80,6 +80,6 @@ describe('a part-payment noun before the corrected amount (Codex on #449 at 2fc9
     'No, Bola paid a deposit of 30k not 20k for rent',
     'No, Bola paid a deposit of 30k not 20k, also bought rice for 2k',
   ])('another party or record is still asked about: %s', (text) => {
-    expect(correctionCarriesAnotherRecord(text, capsPaid, ['Bola', 'Ada'])).toBe(true);
+    expect(correctionCarriesAnotherRecord(text, capsPaid, ['Bola'])).toBe(true);
   });
 });
