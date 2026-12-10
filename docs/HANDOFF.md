@@ -6,7 +6,16 @@
 > where it names a document, that document may since have been archived
 > (see `REKODA_REFERENCE_MANIFEST.md`).
 
-## OD-79 PR, 10 Dec 2026 six Codex threads at 5ac1f9e and e28c3cd (read first)
+## OD-79 PR, 10 Dec 2026 three Codex threads at a68bd8b (read first)
+
+- **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. No stopping-rule ruling had arrived by 17:37 UTC, so this run again followed the owner's standing instruction ("fix all open comments on 449", 4 Dec). RED `095ffcc` (core, `gates-correction-round-a68bd8b.test.ts`, 13 failing on the old code), fix `79ccce3`.
+- **Fixed (the three Codex over-asks at `a68bd8b`):** an article before the corrected item ("No, I bought the fuel for 6k not 5k" beside "fuel for generator"); "using" as a payment-channel introducer wherever "in", "by", "via", "through" or "with" already was ("I paid 6k using cash"); a hyphen or an apostrophe in the replaced customer's name ("Ada not O'Neil", "Ada not Ada-Marie").
+- **Also fixed, PRE-EXISTING fail-opens found while writing the RED:** a replaced customer whose held name carries an apostrophe or a hyphen paying after the correction was not seen ("No, it was Ada not O'Neil. O'Neil paid 30k cash", "No, customer is Ada. O'Neil paid 30k cash", "… I received 30k from O'Neil"). The replaced-customer payer, receipt and discount patterns now part a held name's words by space, hyphen or apostrophe (`heldNameSource`), as the held names are read.
+- **Still held for the owner:** the thousands separator in a denial (thread at `4449a0e`, fail-closed) and the PRE-EXISTING verbless-second-record fail-open family (below). Seen again this round, unchanged by this delta: "No, I bought fuel for 6k not 5k, also bought rice" (no figure on the rice) is one correction at `6bec146` and here.
+- **Verification (local):** core 6,425 unit tests, typecheck and prettier green; api 1,216 unit tests; api integration `meta-correction-*` and `meta-purchase-truth-*` (222 tests) green against a local PostgreSQL 16 with all migrations.
+- **Status:** CODE COMPLETE, PR OPEN, not merged, not deployed. The owner merges (OWN-99).
+
+## OD-79 PR, 10 Dec 2026 six Codex threads at 5ac1f9e and e28c3cd (history)
 
 - **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. No stopping-rule ruling had arrived by 16:37 UTC, so this run followed the owner's standing instruction ("fix all open comments on 449", 4 Dec). RED `7c586f4` (core, `gates-correction-round-e28c3cd.test.ts`) and `dca6d80` (integration, stored supplier shape), fix `352ba39`. The six Codex threads at `5ac1f9e` and `e28c3cd` are answered and resolved; 4 threads stay open (one held at `4449a0e`, three new at `a68bd8b`).
 - **Fixed:**
