@@ -2654,7 +2654,11 @@ function recordsStated(
     const stated = records > 0 || afterRecord;
     /* One payment for the record; a second one ("paid 6k cash, then paid 6k cash") is a record of its
      * own (CodeRabbit on #449 at dcaab48). */
-    const active = passiveAsActive(text.slice(0, segment.index), segment);
+    /* Only as the last thing in the message: anything after it is read as before (independent
+     * review of #449 at 352ba39). */
+    const active = onlyClosingLeft(text.slice(segment.index + segment.text.length))
+      ? passiveAsActive(text.slice(0, segment.index), segment)
+      : { before: text.slice(0, segment.index), segment };
     if (
       stated &&
       !payment.paid &&
@@ -4360,13 +4364,14 @@ function heldNamePrefix(
 }
 
 /* What follows a payment verb to deny that anything was paid, as the whole rest of its clause ("Bola
- * paid nothing", "Bola paid no money yet"; Codex on #449 at 82c71f9), perhaps with when ("Bola paid
- * nothing yesterday"; Codex on #449 at 5ac1f9e). Anything else after it ("paid
+ * paid nothing", "Bola paid no money yet"; Codex on #449 at 82c71f9), perhaps with when as the end of
+ * the message ("Bola paid nothing yesterday"; Codex on #449 at 5ac1f9e; anything after it is read as
+ * before, independent review of #449 at 352ba39). Anything else after it ("paid
  * nothing yesterday but paid 20k today"), or any payment verb later in the message ("Bola paid nothing.
  * She paid 20k"; independent review of #449 at 06eb7ae), leaves it read as a payment. An explanation
  * after a comma that states no figure and no payment, purchase or order stays part of the denial
  * ("Bola paid nothing, she only asked for the price"; Codex on #449 at acc5f96). */
-const DENIED_PAYMENT = String.raw`(?![^\S\n]+(?:nothing|no[^\S\n]+(?:money|kobo|naira|cash|payment))(?:[^\S\n]+(?:yet|at[^\S\n]+all|${PAYMENT_WHEN}|(?:on|last|this)[^\S\n]+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))){0,2}[^\S\n]*(?:$|[.!?;\n](?![\s\S]*(?<![\p{L}\p{N}])(?:paid|pays|pay|paying|sent|send|sends|transferred|transfers|settled|settles|cleared|clears|deposited)(?![\p{L}\p{N}]))|,(?![\s\S]*(?:\d|(?<![\p{L}\p{N}])(?:paid|pays|pay|paying|sent|send|sends|transferred|transfers|settled|settles|cleared|clears|deposited|bought|buys|buy|buying|purchased|ordered|orders|order|took|takes|collected|sold|owes|owed|owing|gave|give|gives|giving|handed|hands)(?![\p{L}\p{N}])))))`;
+const DENIED_PAYMENT = String.raw`(?![^\S\n]+(?:nothing|no[^\S\n]+(?:money|kobo|naira|cash|payment))(?:(?:[^\S\n]+(?:yet|at[^\S\n]+all|${PAYMENT_WHEN}|(?:on|last|this)[^\S\n]+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))){1,2}[^\S\n]*[.!]?[^\S\n]*$|(?:[^\S\n]+(?:yet|at[^\S\n]+all))?[^\S\n]*(?:$|[.!?;\n](?![\s\S]*(?<![\p{L}\p{N}])(?:paid|pays|pay|paying|sent|send|sends|transferred|transfers|settled|settles|cleared|clears|deposited)(?![\p{L}\p{N}]))|,(?![\s\S]*(?:\d|(?<![\p{L}\p{N}])(?:paid|pays|pay|paying|sent|send|sends|transferred|transfers|settled|settles|cleared|clears|deposited|bought|buys|buy|buying|purchased|ordered|orders|order|took|takes|collected|sold|owes|owed|owing|gave|give|gives|giving|handed|hands)(?![\p{L}\p{N}]))))))`;
 
 /** Whether the customer a message corrects away from pays after that correction ("No, it was Ada not
  * Bola. Bola paid 40k cash", "customer is Ada. Bola paid 40k"; CodeRabbit on #449 at 92811e4): the
@@ -4880,7 +4885,22 @@ export function correctionCarriesAnotherRecord(
    * correction only with nothing after the replaced figure: the trailing-record reader does not yet
    * see a record with no figure ("…, also bought rice", "… to Ada"), so these heads must not make that
    * reachable (independent review of #449 at f3e3029). */
+  if (compoundPassiveWithMore(text)) return true;
   return newHeadWithMore(text);
+}
+
+/* A compound passive head ("6k has been paid", "6k was already paid"; Codex on #449 at 5ac1f9e). */
+const COMPOUND_PASSIVE =
+  /\d(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?[^\S\n]+(?:(?:has|have|had)[^\S\n]+been|(?:is|was|were|are)[^\S\n]+already)[^\S\n]+\p{L}/iu;
+
+/** Whether a compound passive head has anything but how it was paid after the last correcting pair:
+ * those heads are one correction only with nothing after it, as `newHeadWithMore`'s heads are
+ * (independent review of #449 at 352ba39). */
+function compoundPassiveWithMore(text: string): boolean {
+  if (!COMPOUND_PASSIVE.test(text)) return false;
+  const last = [...text.matchAll(CORRECTING_PAIR_SOURCE())].at(-1);
+  if (!last) return true;
+  return !onlyClosingLeft(text.slice(last.index + last[0].length).replace(NEW_HEAD_METHOD, ''));
 }
 
 /* The corrected heads added in the f6131e7 round: a part-payment qualifier anywhere in the message
@@ -4891,14 +4911,15 @@ const NEW_HEAD = new RegExp(
   'iu',
 );
 
-/* A correcting pair: "not", "instead of" or "rather than", past the words that only point at its
- * figure as `REPLACED_FIGURE` reads them ("not the 30k"; Codex on #449 at e28c3cd), then a figure in
+/* A correcting pair: "not", "instead of" or "rather than", past one word that only points at its
+ * figure ("not the 30k"; Codex on #449 at e28c3cd; never "paid" or "was", so "Ada has not paid 20k"
+ * stays a record after it, independent review of #449 at 352ba39), then a figure in
  * digits or in words ("not thirty thousand", "not three"; re-review of #449 at cfd7e5c). Built when first read, after
  * `NUMBER_WORD`. */
 let correctingPair: RegExp | null = null;
 const CORRECTING_PAIR_SOURCE = (): RegExp =>
   (correctingPair ??= new RegExp(
-    String.raw`(?<![\p{L}\p{N}])(?:not|instead[^\S\n]+of|rather[^\S\n]+than)(?:[^\S\n]+(?:the|that|this|it|its|it's|was|paid)(?![\p{L}\p{N}])){0,2}[^\S\n]+(?:(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?|(?:one|${NUMBER_WORD})(?:[^\S\n]+(?:one|${NUMBER_WORD}|k))*(?![\p{L}\p{N}]))(?:[^\S\n]+naira)?`,
+    String.raw`(?<![\p{L}\p{N}])(?:not|instead[^\S\n]+of|rather[^\S\n]+than)(?:[^\S\n]+(?:the|that|this))?[^\S\n]+(?:(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?|(?:one|${NUMBER_WORD})(?:[^\S\n]+(?:one|${NUMBER_WORD}|k))*(?![\p{L}\p{N}]))(?:[^\S\n]+naira)?`,
     'giu',
   ));
 
