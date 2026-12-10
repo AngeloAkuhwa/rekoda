@@ -4458,9 +4458,11 @@ function ellipticalOtherRecord(clause: string, held: HeldRecord): boolean {
   );
 }
 
-/* One of something, by its article and no figure ("a bag", "one bag", "another bag"). */
+/* One of something, or half of one, by its article and no figure ("a bag", "one bag", "another
+ * bag", "half a bag"; Codex on #449 at f6131e7). "Half" with no article after it ("half now") is a
+ * share of the payment and is not matched. */
 const ARTICLE_COUNTED =
-  /^[^\S\n]*(?:a|an|one|another)[^\S\n]+(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,3})[^\S\n]*$/iu;
+  /^[^\S\n]*(?:a|an|one|another|half[^\S\n]+an?)[^\S\n]+(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,3})[^\S\n]*$/iu;
 /** Whether a clause after the correction counts one of an item the draft does not hold ("and a
  * bag", "and one bag" beside caps; found beside Codex on #449 at 835e017): its first word, the goods,
  * is neither the draft's own goods nor a figure's label, filler or a measure of time or degree. */
