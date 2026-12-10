@@ -163,3 +163,24 @@ describe('a contracted subject in an own-payment clause (Codex on #449 at 8d94cb
     expect(correctionCarriesAnotherRecord(text, fuelExpense, [])).toBe(true);
   });
 });
+
+describe('a held name after a normalised quantity (Codex on #449 at cab6849)', () => {
+  const halfBagToTwoSisters = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Two Sisters' },
+    items: [{ name: 'bag of rice', quantity: 0.5, unitPrice: 80_000 }],
+    reportedPayment: 40_000,
+  };
+  it.each(['No, sold half a bag of rice at 50k not 40k. Two Sisters paid 40k cash'])(
+    '%s is one correction',
+    (text) => {
+      expect(correctionCarriesAnotherRecord(text, halfBagToTwoSisters, [])).toBe(false);
+    },
+  );
+  it.each(['No, sold half a bag of rice at 50k not 40k. Three Sisters paid 40k cash'])(
+    'another record is still another record: %s',
+    (text) => {
+      expect(correctionCarriesAnotherRecord(text, halfBagToTwoSisters, [])).toBe(true);
+    },
+  );
+});
