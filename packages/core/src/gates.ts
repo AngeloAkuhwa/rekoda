@@ -2754,6 +2754,35 @@ function replacesDeniedPayment(
   return /\d/u.test(sentence) && PAYMENT_ONLY.test(sentence.trim().replace(/\s+/gu, ' '));
 }
 
+/* Words a denial of the waiting record may hold besides its own figures, goods and customer. */
+const DENIAL_FILLER = new Set([
+  'at',
+  'for',
+  'to',
+  'from',
+  'of',
+  'the',
+  'any',
+  'those',
+  'these',
+  'them',
+  'it',
+  'each',
+  'naira',
+  'yet',
+  'all',
+  'her',
+  'him',
+  'me',
+  'us',
+  'cash',
+  'transfer',
+  'pos',
+  'k',
+  'm',
+  'n',
+  'ngn',
+]);
 /* A negation right before a verb: "didn't buy", "did not buy", "never bought". */
 const NEGATED_VERB = /(?:\bdid\s*n['’]?t|\bdid\s+not|\bnever|\bnot)\s*$/iu;
 
@@ -2783,6 +2812,28 @@ function deniesDraft(
           isParty(payerSpan(subject).words, held.party));
     if (!payerOk || otherCustomer(words)) return false;
   } else if (!held.ownVerb.test(segment.verb)) return false;
+  /* The denial is its own clause only: a figure after a clause or sentence break ("I never sold 3
+   * caps, just 3 hats at 40k", "... 3 caps. 3 hats at 40k to Ada") starts something else, and
+   * goods or a customer the draft does not hold ("2 bags at 5k to Ada") are no denial of it
+   * (independent review of #449 at 1839929). */
+  const own = /^[^,;.!?\n]*(?:\.\d[^,;.!?\n]*)*/u.exec(segment.text)?.[0] ?? segment.text;
+  if (/\d/u.test(segment.text.slice(own.length))) return false;
+  const words =
+    own
+      .slice(segment.verb.length)
+      .replace(new RegExp(FIGURE_TEXT, 'giu'), ' ')
+      .toLowerCase()
+      .match(/\p{L}+/gu) ?? [];
+  if (
+    !words.every(
+      (w) =>
+        DENIAL_FILLER.has(w) ||
+        UNIT_WORDS.has(w) ||
+        itemWordHeld(w, held.words) ||
+        held.party.some((name) => name.includes(w)),
+    )
+  )
+    return false;
   const figures = [...segment.text.matchAll(ANY_FIGURE)];
   return figures.length > 0 && figures.every((f) => figureHeld(f[1]!.trim(), held.figures!));
 }
@@ -3032,7 +3083,10 @@ function groupsNameHeldLines(body: string, held: HeldRecord): boolean {
     groups += 1;
     at = m.index + m[0].length;
   }
-  return groups >= 2;
+  /* Every figure must fall in a matched group: a figure left after the last one ("... and 2 bags at
+   * 5k and 3 caps to Bola", "... at 5k at 40k") is more goods or another price, never the draft
+   * restated (independent review of #449 at 1839929). */
+  return groups >= 2 && !/\d/u.test(body.slice(at));
 }
 
 /** Whether an item word is one of the draft's, singular or plural. */
