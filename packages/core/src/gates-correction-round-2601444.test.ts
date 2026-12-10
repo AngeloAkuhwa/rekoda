@@ -67,3 +67,51 @@ describe('a promised payment by the held customer (Codex on #449 at 2601444)', (
     expect(correctionCarriesAnotherRecord(text, capsToBola, ['Bola'])).toBe(true);
   });
 });
+
+describe('a record with no figure after the new forms (independent review of #449 at 0afef4c)', () => {
+  const purchaseFromMusa = {
+    intent: 'RecordPurchase',
+    supplier: { kind: 'mention', mention: 'Musa' },
+    items: [{ name: 'ankara', quantity: 10, unitCost: 500 }],
+    amount: 5_000,
+  };
+  it.each([
+    'No, 6k not 5k. I paid 6k, cash and bought rice',
+    'No, 6k not 5k. I paid 6k, by transfer and sold caps to Ada',
+    'No, 6k not 5k. I paid 6k, via opay and paid Ada',
+    'No, 6k not 5k. I paid 6k, pos and transfer to Ada',
+  ])('beside an expense, %s is asked about', (text) => {
+    expect(correctionCarriesAnotherRecord(text, fuel)).toBe(true);
+  });
+  it('beside a purchase, a comma method then a figureless record is asked about', () => {
+    expect(
+      correctionCarriesAnotherRecord(
+        'No, 6k not 5k. I paid 6k, cash and bought rice',
+        purchaseFromMusa,
+        ['Musa'],
+      ),
+    ).toBe(true);
+  });
+  it.each([
+    'No, quantity 4 not 3. Bola will pay the balance then I bought rice',
+    'No, quantity 4 not 3. Bola will pay the balance and I paid Musa',
+    'No, quantity 4 not 3. Bola will pay the rest. I bought rice',
+    'No, quantity 4 not 3. She will pay the balance, I bought rice',
+    'No, quantity 4 not 3. Bola will pay the balance, cash and bought rice',
+    'No, quantity 4 not 3. Bola will pay the balance and I sold caps to Ada',
+  ])('after a promise, %s is asked about', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBola, ['Bola'])).toBe(true);
+  });
+  it.each([
+    'No, quantity 4 not 3. Bola will pay the balance tomorrow. Thanks',
+    'No, quantity 4 not 3. She will pay the rest next week please',
+  ])('a promise with only a closing after it stays one correction: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBola, ['Bola'])).toBe(false);
+  });
+  it.each([
+    'No, 6k not 5k. I paid 6k, cash. Thanks',
+    'No, 6k not 5k. I paid 6k, by transfer please',
+  ])('a comma method with only a closing after it stays one correction: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, fuel)).toBe(false);
+  });
+});
