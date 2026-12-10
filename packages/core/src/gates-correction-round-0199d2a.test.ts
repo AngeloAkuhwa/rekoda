@@ -103,3 +103,35 @@ describe('a qualified head before another field correction (Codex on #449 at 019
     expect(correctionCarriesAnotherRecord(text, capToBolaDiscount, ['Bola'])).toBe(true);
   });
 });
+
+describe('a customer change that carries a record of its own (independent review of #449 at cc18a8a)', () => {
+  const ankaraMusa = {
+    intent: 'RecordPurchase',
+    productMention: 'ankara',
+    supplier: { kind: 'mention', mention: 'Musa' },
+    quantity: 10,
+    amount: 50_000,
+  };
+  it.each([
+    'No, sold 3 caps at 40k and switch to Ada 2 caps for Musa',
+    'No, sold 3 caps at 40k and change customer to Ada 2 bags at 5k',
+    'No, sold 3 caps at 40k then change customer to Ada 2 bags at 5k',
+    'No, sold 3 caps at 40k and customer is Ada with 2 bags at 5k',
+    'No, sold 3 caps at 40k then customer was Ada for 2 bags at 5k',
+    'No, sold 3 caps at 40k and 2 bags at 5k it was Ada',
+    "No, sold 3 caps at 40k and that was Ada's 2 bags",
+    'No, sold 3 caps at 40k and 2 bags to Ada not Bola',
+    'No, sold 3 caps at 40k and change customer to Ada for diesel 5k',
+    'No, sold 3 caps at 40k and change it to Ada 5k',
+    'No, sold 3 caps at 40k. Switch to Ada 2 caps for Musa',
+    'No, sold 3 caps at 40k. Change customer to Ada 2 bags at 5k',
+  ])('another record is still another record: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBola, ['Bola'])).toBe(true);
+  });
+  it.each([
+    'No, bought 10 ankara at 50k and change it to Ada 20 lace at 30k',
+    'No, bought 10 ankara at 50k. Change it to Ada 20 lace at 30k',
+  ])('another purchase is still another record: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, ankaraMusa, ['Musa'])).toBe(true);
+  });
+});
