@@ -6,7 +6,15 @@
 > where it names a document, that document may since have been archived
 > (see `REKODA_REFERENCE_MANIFEST.md`).
 
-## OD-79 PR, 10 Dec 2026 three Codex threads at a68bd8b (read first)
+## OD-79 PR, 10 Dec 2026 three Codex threads at 2601444 (read first)
+
+- **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. No stopping-rule ruling had arrived by 18:40 UTC, so this run again followed the owner's standing instruction ("fix all open comments on 449", 4 Dec). RED `ef9c85e` (core, `gates-correction-round-2601444.test.ts`, 8 failing on the old code), fix `0afef4c`. The three threads are answered and resolved; 1 thread stays open (held for the owner at `4449a0e`).
+- **Fixed (the three Codex over-asks at `2601444`, all fail-closed):** a comma before the record's own payment method ("I paid 6k, cash", "I paid 6k, by transfer": `PAYMENT_ONLY` and `METHOD_AFTER_FIGURE`); a closing after a second bare correcting pair ("… and 60k not 50k please": `AND_FIGURE_AFTER_CORRECTION` takes `PAYMENT_CLOSING`); a promised payment of the rest by the held customer or a pronoun ("Bola will pay the balance tomorrow": `FUTURE_PAYER_AUXILIARY` is set aside before `otherNamedPayer`). Another payer, a purpose, a recipient or another record after each is still asked about.
+- **Verification (local):** core 6,449 unit tests, typecheck and prettier green; api 1,216 unit tests and typecheck; api integration `meta-correction-*` and `meta-purchase-truth-*` (222 tests) green against a local PostgreSQL 16 with all migrations.
+- **Still held for the owner:** the thousands separator in a denial (thread at `4449a0e`, fail-closed) and the PRE-EXISTING verbless-second-record fail-open family (below).
+- **Status:** CODE COMPLETE, PR OPEN, not merged, not deployed. The owner merges (OWN-99).
+
+## OD-79 PR, 10 Dec 2026 three Codex threads at a68bd8b (history)
 
 - **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. No stopping-rule ruling had arrived by 17:37 UTC, so this run again followed the owner's standing instruction ("fix all open comments on 449", 4 Dec). RED `095ffcc` (core, `gates-correction-round-a68bd8b.test.ts`, 13 failing on the old code), fix `79ccce3`.
 - **Fixed (the three Codex over-asks at `a68bd8b`):** an article before the corrected item ("No, I bought the fuel for 6k not 5k" beside "fuel for generator"); "using" as a payment-channel introducer wherever "in", "by", "via", "through" or "with" already was ("I paid 6k using cash"); a hyphen or an apostrophe in the replaced customer's name ("Ada not O'Neil", "Ada not Ada-Marie").
