@@ -21,6 +21,7 @@ import {
   unnamedFiguresChanged,
   correctionHoldsOtherFigures,
   correctionCarriesAnotherRecord,
+  supplierMentionsIn,
   correctionWordsExplained,
   orderPreview,
   orderQuestion,
@@ -6057,6 +6058,12 @@ async function correctionInheritance(
     namesSomeone: boolean;
     /** The tokens this message was issued, whose display values name the draft's own customer. */
     tokens: LiveTokens;
+    /** Which of these words, if any, name the stored supplier, compared by match key only (OD-79). */
+    supplierNamed: (
+      tx: TenantDb,
+      supplierId: string,
+      mentions: readonly string[],
+    ) => Promise<string | null>;
   },
 ): Promise<Inherited> {
   const none = { kind: 'none' } as const;
@@ -6158,7 +6165,18 @@ async function correctionInheritance(
    * never logged; the gate sees only this message's own words. */
   const storedToken = customerTokenOf(stored);
   const storedNames = storedToken ? facetValuesOf(input.tokens, storedToken) : [];
-  if (correctionCarriesAnotherRecord(input.rawText, stored, storedNames)) {
+  /* A stored purchase keeps its supplier's vault id, never the name (ADR 0005), so the supplier this
+   * message names is compared with it by match key, and the one that matches is given to the gate
+   * as the draft's own, in memory only: "No, I bought 12 ankara from Musa not 10" beside the purchase
+   * from Musa is one correction (Codex on #449 at c49d976). Nothing here is persisted or logged. */
+  let gated = stored;
+  if (stored['intent'] === 'RecordPurchase' && typeof stored['supplierId'] === 'string') {
+    const mentions = supplierMentionsIn(input.rawText);
+    const named =
+      mentions.length > 0 ? await input.supplierNamed(tx, stored['supplierId'], mentions) : null;
+    if (named) gated = { ...stored, supplierMention: named };
+  }
+  if (correctionCarriesAnotherRecord(input.rawText, gated, storedNames)) {
     return { kind: 'unclear', ask: draftNamesSomeone(stored, target) ? 'customer' : 'correction' };
   }
 
@@ -6546,6 +6564,8 @@ async function interpretedReply(
       jobId,
       namesSomeone: tokens.displays.size > 0 || (tokens.provisional?.size ?? 0) > 0,
       tokens,
+      supplierNamed: (inner, supplierId, mentions) =>
+        deps.gateway.supplierNamedIn(inner, businessId, supplierId, mentions),
     });
     if (carried.kind === 'unclear') {
       await refundMessage(tx, businessId, eventId, period);

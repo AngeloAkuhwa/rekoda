@@ -2205,6 +2205,11 @@ function gaveDiscount(
 const PASSIVE_FIGURE =
   /\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?\s+(?:was|were|is|are|been|has\s+been|have\s+been|had\s+been|got)(?:\s+\p{L}+){0,2}\s+$/iu;
 
+/* A figure and a bare passive auxiliary, nothing else, at the end of the text before a verb ("No,
+ * 6k was "): the passive form of a corrected head (see `correctionCarriesAnotherRecord`'s opening). */
+const PASSIVE_HEAD =
+  /(^|[\s,.;:!-])((?:₦|NGN|N)?\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?)\s+(?:was|were|is|are)\s+$/iu;
+
 /* A figure alone, the whole of a clause, before a verb ("3k paid", "and 3k transfer"), perhaps after
  * a word that adds it ("Also 3,000 paid"; independent review of #449 at 3444bd9). */
 const FRONT_FIGURE =
@@ -2748,7 +2753,9 @@ function deniesPaymentFigure(
   segment: { verb: string; text: string; index: number },
   party: readonly (readonly string[])[] | null = null,
 ) {
-  const own = /^[^.;!?\n]*[.;!?\n]/u.exec(segment.text)?.[0] ?? null;
+  /* A comma ends the denial's clause too ("No, I didn't pay 5k, I paid 6k"; Codex on #449 at 2c5b7a9),
+   * but never one inside a figure ("5,000"). */
+  const own = /^(?:[^.;!?\n,]|,(?=\d))*(?:[.;!?\n]|,(?!\d))/u.exec(segment.text)?.[0] ?? null;
   /* The denial's own clause alone only when the next sentence is the same payer paying a bare
    * figure the same way ("No, I didn't pay 5k. I paid 6k"); another payer, money coming in, a payee
    * or a purpose there ("Bola paid 3k", "I received 3k", "I paid the mechanic 6k") keeps the whole
@@ -3581,6 +3588,9 @@ function opensNextCorrection(
     after === '' ||
     PAYMENT_METHOD_TAIL.test(after) ||
     /^(?:cash|transfer|pos|each|naira)$/iu.test(after) ||
+    /* "Per" one of the draft's own items, as "each" ("sold 3 caps at 50k per cap not 40k"; Codex on
+     * #449 at c49d976). Any other item ("per bag" beside caps) is something else. */
+    (!!held && /^per\s+\p{L}+$/iu.test(after) && itemWordsHeld(after.slice(3), held.words)) ||
     /* When it happened, before the correcting phrase as after it ("No, Bola paid 50k yesterday,
      * not 40k"; Codex on #449 at 9ffd652). */
     HEAD_TIME_TAIL.test(after) ||
@@ -3666,7 +3676,9 @@ const HEAD_ITEM_TIME =
 /* What may follow a head's last figure about the payment itself: when ("now", "on Monday"; Codex on
  * #449 at acc5f96), how ("in cash"), and the merchant's own destination ("to me", "into my account"),
  * in any order (Codex on #449 at 8d94cb5). */
-const HEAD_PAYMENT_METHOD = String.raw`(?:cash|transfer|pos|(?:in|by|via|through|with|using)\s+(?:cash|transfer|bank\s+transfer|pos|card))`;
+/* Any channel `PAYMENT_CHANNEL` reads, a wallet, a named bank or a qualified card included, so a time
+ * beside it changes nothing ("paid 6k via Opay yesterday not 5k"; Codex on #449 at 2c5b7a9). */
+const HEAD_PAYMENT_METHOD = String.raw`(?:cash|transfer|pos|(?:in|by|via|through|with|using)\s+${PAYMENT_CHANNEL})`;
 const HEAD_PAYMENT_TIME = String.raw`(?:${PAYMENT_WHEN}|(?:(?:on|last|this)\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY})`;
 const HEAD_OWN_DESTINATION = String.raw`(?:(?:to|into)\s+(?:me|us|(?:my|our)\s+(?:own\s+)?(?:account|bank|acct|shop|business|store|pos|wallet)(?:\s+(?:account|bank|acct|wallet))?))`;
 const HEAD_TIME_TAIL = new RegExp(
@@ -4795,6 +4807,25 @@ function heldNamesWithVerbsFused(
  * verb with no figure after it states no record ("it was 60k not 50k, paid by transfer"). A bare
  * payment after the correction is the corrected record's own ("No, 4 not 3. I paid 50k").
  */
+/* A supplier named after "from": up to three words, a name's own hyphen or apostrophe kept. */
+const FROM_NAME =
+  /(?<![\p{L}\p{N}])from\s+(\p{L}+(?:[-'’]\p{L}+)*(?:\s+\p{L}+(?:[-'’]\p{L}+)*){0,2})/giu;
+/** The names a message may give a purchase's supplier ("from Musa", "from Musa Ventures"): each
+ * "from" with one, two and three of the words after it, at most twelve in all. A stored purchase
+ * keeps only its supplier's vault id, so the caller compares these with it by match key and hands
+ * the one that matches to `correctionCarriesAnotherRecord` as the draft's `supplierMention`, in
+ * memory only (Codex on #449 at c49d976). */
+export function supplierMentionsIn(text: string): string[] {
+  const out: string[] = [];
+  for (const m of text.slice(0, MAX_OTHER_RECORD_TEXT).matchAll(FROM_NAME)) {
+    const words = m[1]!.split(/\s+/u);
+    for (let n = 1; n <= words.length && out.length < 12; n += 1)
+      out.push(words.slice(0, n).join(' '));
+    if (out.length >= 12) break;
+  }
+  return out;
+}
+
 export function correctionCarriesAnotherRecord(
   text: string,
   stored?: Record<string, unknown>,
@@ -4842,9 +4873,11 @@ function newHeadWithMore(text: string): boolean {
   return !onlyClosingLeft(rest);
 }
 
-/* A payment method straight after the replaced figure ("cash", "by transfer", "with her card"). */
+/* A payment method straight after the replaced figure ("cash", "by transfer", "with her card"), or
+ * when it was paid ("… upfront not 30k on Monday"; Codex on #449 at c49d976), as a corrected head
+ * reads either (`HEAD_TIME_TAIL`). */
 const NEW_HEAD_METHOD = new RegExp(
-  String.raw`^(?:[^\S\n]+(?:cash|transfer|pos|(?:in|by|via|through|with|using)[^\S\n]+${PAYMENT_CHANNEL}))+(?![\p{L}\p{N}])`,
+  String.raw`^(?:[^\S\n]+(?:cash|transfer|pos|(?:in|by|via|through|with|using)[^\S\n]+${PAYMENT_CHANNEL}|${HEAD_PAYMENT_TIME}))+(?![\p{L}\p{N}])`,
   'iu',
 );
 
@@ -5145,7 +5178,19 @@ function carriesAnotherRecord(
   const sentences = text.slice(0, phrases[0]!.index).split(RECORD_SENTENCE_BREAK);
   let opening = sentences.pop() ?? '';
   const openingStarts = sentences.length === 0;
-  const last = recordSegments(opening).at(-1);
+  let last = recordSegments(opening).at(-1);
+  /* A passive head names its figure before the verb ("No, 6k was paid not 5k", "No, 6k was spent on
+   * fuel not 5k"; Codex on #449 at 2c5b7a9): read as the same head with the figure after its verb
+   * ("paid 6k", "spent 6k on fuel"), so it is held to every rule an active head is. */
+  if (last && !/\d/u.test(last.text)) {
+    const before = opening.slice(0, opening.length - last.text.length);
+    const passive = PASSIVE_HEAD.exec(before);
+    if (passive) {
+      const rest = last.text.slice(last.verb.length);
+      opening = `${before.slice(0, passive.index)}${passive[1]}${last.verb} ${passive[2]}${rest}`;
+      last = { ...last, text: `${last.verb} ${passive[2]}${rest}` };
+    }
+  }
   let paymentHead = false;
   if (
     last &&

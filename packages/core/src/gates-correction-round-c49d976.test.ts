@@ -4,7 +4,7 @@
  * draft stayed. Each "more after it" case keeps another record asked about.
  */
 import { describe, expect, it } from 'vitest';
-import { correctionCarriesAnotherRecord } from './gates.js';
+import { correctionCarriesAnotherRecord, supplierMentionsIn } from './gates.js';
 
 const fuel = { intent: 'RecordExpense', description: 'fuel', amount: 5_000, category: 'fuel' };
 const capsToBola = {
@@ -95,5 +95,23 @@ describe('a per-item qualifier on a corrected unit price (Codex on #449 at c49d9
     'No, sold 3 caps at 50k per cap to Ada not 40k',
   ])('another item or record is still asked about: %s', (text) => {
     expect(correctionCarriesAnotherRecord(text, capsToBolaUnpaid, ['Bola'])).toBe(true);
+  });
+});
+
+describe('the supplier names a message may give (Codex on #449 at c49d976)', () => {
+  it('reads one to three words after each "from", at most twelve', () => {
+    expect(supplierMentionsIn('No, I bought 12 ankara from Musa not 10')).toEqual([
+      'Musa',
+      'Musa not',
+    ]);
+    expect(supplierMentionsIn('bought from Musa Ventures Ltd today')).toEqual([
+      'Musa',
+      'Musa Ventures',
+      'Musa Ventures Ltd',
+    ]);
+    expect(supplierMentionsIn('No, 4 not 3')).toEqual([]);
+    expect(
+      supplierMentionsIn('from a b c from d e f from g h i from j k l from m n o').length,
+    ).toBe(12);
   });
 });
