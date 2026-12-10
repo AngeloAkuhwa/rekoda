@@ -34,6 +34,11 @@ describe('the purchase on credit in a corrected head (Codex on #449 at e9119bf)'
     'No, bought 12 ankara on credit not 10 and 2 lace on credit',
     'No, bought 12 ankara on credit from Musa not 10',
     'No, bought 12 ankara on credit for diesel not 10',
+    /* Independent review of the fix: a later debt is another record. */
+    'No, bought 12 ankara on credit not 10, I owe 5k for diesel',
+    'No, bought 12 ankara on credit not 10, still owe Musa 5k from last week',
+    'No, bought 12 ankara on credit not 10. I owe Musa 5k',
+    'No, bought 12 ankara on credit not 10, Musa 5k',
   ])('another record is still another record: %s', (text) => {
     expect(correctionCarriesAnotherRecord(text, ankaraOnCredit, [])).toBe(true);
   });
@@ -55,6 +60,10 @@ describe('a denied discount to the replaced customer (Codex on #449 at e9119bf)'
     'No, it was Ada not Bola. I never gave Bola a discount but I gave Bola 2k',
     'No, it was Ada not Bola. I did not give Bola a discount. I gave Bola 2 caps',
     'No, it was Ada not Bola. I gave Bola no discount, I gave Bola 2k',
+    /* Independent review of the fix: a payment after the denial is still read. */
+    'No, it was Ada not Bola. I gave Bola nothing, she paid me 2k',
+    'No, it was Ada not Bola. I never gave Bola a discount, she paid 2k',
+    'No, it was Ada not Bola. I gave Bola nothing. She paid 2k',
   ])('another record is still another record: %s', (text) => {
     expect(correctionCarriesAnotherRecord(text, capsToBola, ['Ada', 'Bola'])).toBe(true);
   });
