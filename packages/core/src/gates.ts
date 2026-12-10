@@ -5185,7 +5185,9 @@ function carriesAnotherRecord(
   if (last && !/\d/u.test(last.text)) {
     const before = opening.slice(0, opening.length - last.text.length);
     const passive = PASSIVE_HEAD.exec(before);
-    if (passive) {
+    /* Only when no other figure stands before it: "No, 6k and 3k was paid not 5k" states two
+     * figures, so it is read as it was, and asked about (independent review of #449 at 0008d64). */
+    if (passive && !/\d/u.test(before.slice(0, passive.index + passive[1]!.length))) {
       const rest = last.text.slice(last.verb.length);
       opening = `${before.slice(0, passive.index)}${passive[1]}${last.verb} ${passive[2]}${rest}`;
       last = { ...last, text: `${last.verb} ${passive[2]}${rest}` };
