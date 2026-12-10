@@ -6,7 +6,16 @@
 > where it names a document, that document may since have been archived
 > (see `REKODA_REFERENCE_MANIFEST.md`).
 
-## OD-79 PR, 10 Dec 2026 open threads at acc5f96 fixed (read first)
+## OD-79 PR, 10 Dec 2026 Codex threads at cab6849 and f550fa0 fixed (read first)
+
+- **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. No owner stopping-rule ruling has arrived. Under the owner's standing instruction ("fix all open comments on 449", 4 Dec) this scheduled run fixed the three open fail-closed Codex threads in `790f7e2` (RED `151cb19`, `20c12e4`; `gates-correction-round-f550fa0.test.ts`, 21 cases):
+  - a qualified channel in the record's own payment ("I paid 6k by debit card", "with a bank transfer", "with my debit card"): `PAYMENT_CHANNEL` takes an article or possessive and a card or bank qualifier;
+  - the held customer before a sale's corrected quantity ("No, I sold Bola 4 caps not 3" beside Bola's sale): `opensNextCorrection` accepts the draft's own customer name as the sale's indirect object, only with a sale's own verb; "sold Ada 4 caps" is still another record;
+  - a balance after a full stop ("Bola paid 40k cash. Balance is 110k"): `PAYMENT_ONLY` accepts a full stop before the balance.
+- **Found while checking the second fix (pre-existing fail-open, fixed in the same commit):** a verbless recipient-first record after a correction ("No, I sold 4 caps not 3 and Ada 2 caps", "... Ada 2 bags", "to Ada 2 caps at 40k") was read as one correction, so the second sale would have dropped out of the preview. `countedOtherRecord` now reads `RECIPIENT_COUNTED` as it reads "2 caps for Ada".
+- **Tests:** core 5,925 pass, typecheck and Prettier green locally; api `src/ai` 309 pass. CODE COMPLETE, PR OPEN, not merged, not deployed. The autopilot's merge authority stays suspended (19 Nov freeze); the owner merges.
+
+## OD-79 PR, 10 Dec 2026 open threads at acc5f96 fixed (history)
 
 - **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. No owner stopping-rule ruling has arrived since 4 Dec. The owner's standing instruction ("fix all open comments on 449", 4 Dec) still applies, so this scheduled run fixed the six open fail-closed Codex threads from `acc5f96` in `529314f` (RED `b009c04`, `gates-correction-round-0afa1d8.test.ts`, 25 cases: 11 RED, 14 fail-open controls):
   - a payment time ("now", a weekday, "last Friday") before the correcting phrase: `HEAD_TIME_TAIL` now reads `PAYMENT_WHEN` and weekdays, the same times the payment reader accepts;
