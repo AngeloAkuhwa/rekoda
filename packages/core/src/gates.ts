@@ -4822,7 +4822,17 @@ function heldPartiesWithDigitsFused(
   const pairs = [...text.matchAll(CORRECTING_PAIR_SOURCE())];
   const last = pairs.length === 1 ? pairs[0]! : null;
   const nothingAfter = !!last && onlyClosingLeft(text.slice(last.index + last[0].length));
-  for (const words of nothingAfter ? (record.digitNames ?? []) : []) {
+  /* And nothing before it but one clause with at most one record verb, after a leading "no": a
+   * record with no figure before the correction ("Bought rice. No, I sold 4 A4 paper not 3") is not
+   * seen either (independent review of #449 at 6c67b82). */
+  const before = last
+    ? text.slice(0, last.index).replace(/^\s*(?:no|nope|sorry|oops)(?![\p{L}\p{N}])[\s,.!]*/iu, '')
+    : '';
+  const oneClause =
+    !RECORD_SENTENCE_BREAK.test(before) &&
+    !/[;,]/u.test(before) &&
+    [...before.matchAll(RECORD_VERB_AT)].length <= 1;
+  for (const words of nothingAfter && oneClause ? (record.digitNames ?? []) : []) {
     const whole = new RegExp(
       String.raw`(?<![\p{L}\p{N}])${words.join(String.raw`[^\S\n]*`)}(?:e?s)?(?![\p{L}\p{N}])`,
       'giu',
