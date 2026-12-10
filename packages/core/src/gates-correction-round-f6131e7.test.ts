@@ -149,3 +149,26 @@ describe('a new name does not swallow a record (independent review of #449 at f3
     ).toBe(true);
   });
 });
+
+describe('the part-payment guard reads other correcting shapes (re-review of #449 at 8025d06)', () => {
+  it.each([
+    'No, she paid 40k deposit, not 30k, also bought rice',
+    'No, she paid 40k deposit, not 30k and Ada bought rice',
+    'No, she paid 40k deposit instead of 30k and Ada bought rice',
+    'No, she paid 40k deposit and not 30k and Ada bought rice',
+  ])('%s carries another record', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBolaPaid, [])).toBe(true);
+  });
+  it.each(['Ada Credit', 'Ada Debt', 'Ada Expense', 'Ada Salary', 'Ada Brought'])(
+    'a change to %s carries more than a name',
+    (name) => {
+      expect(
+        correctionCarriesAnotherRecord(
+          `No, sold 3 caps at 40k and change customer to ${name}`,
+          capsToBola,
+          [],
+        ),
+      ).toBe(true);
+    },
+  );
+});
