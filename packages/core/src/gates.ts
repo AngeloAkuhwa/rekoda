@@ -1492,6 +1492,8 @@ const HEAD_AMOUNT_QUALIFIER = new RegExp(String.raw`(?:^|\s+)${AMOUNT_QUALIFIER}
 /* A part payment of the record's own total ("paid 40k deposit", "paid 40k upfront", "paid a 40k
  * deposit"): the record's own payment, never a second record (Codex on #449 at 0199d2a). */
 const PAYMENT_PART = String.raw`(?:(?:as\s+(?:a\s+|the\s+|my\s+)?)?(?:deposit|down\s*payment|part\s*payment)|upfront|up\s+front|in\s+advance)`;
+/* A part-payment qualifier and nothing else, after a corrected payment head's figure. */
+const HEAD_PAYMENT_PART = new RegExp(String.raw`^${PAYMENT_PART}$`, 'iu');
 const PAYMENT_ONLY = new RegExp(
   String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?(?:\s+${AMOUNT_QUALIFIER})?(?:\s+a(?=\s*(?:₦|NGN|N)?\s*\d))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?(?:\s+(?:cash|transfer|pos|already|in\s+full|${PAYMENT_PART}|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|(?:in|by|via|through|with)\s+${PAYMENT_CHANNEL}|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|orders?|sale))))*(?:[\s,;.-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?)?${PAYMENT_CLOSING}[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
   'iu',
@@ -3160,7 +3162,12 @@ function nameChangeAlone(clause: string): boolean {
   const body = clause.replace(/^[\s.,;:!?]*(?:(?:and|then)(?![\p{L}\p{N}]))?[\s,]*/iu, '');
   const match = NAME_CORRECTION.exec(body);
   if (!match || match.index !== 0) return false;
-  const rest = body.slice(match[0].length);
+  /* The rest of the new name: a hyphenated or apostrophized name ("Ada-Ige", "O'Neil") and up to two
+   * more capitalised words ("change customer to Ada Ige"; Codex on #449 at f6131e7). A lower-case or
+   * further word is still something else. */
+  const rest = body
+    .slice(match[0].length)
+    .replace(/^(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{Lu}\p{L}*(?:[-'’]\p{L}+)*){0,2}(?![\p{L}\p{N}])/u, '');
   return rest === '' || CORRECTION_CLOSING.test(rest) || /^[\s.,;:!?]*$/u.test(rest);
 }
 
@@ -3519,7 +3526,10 @@ function opensNextCorrection(
     /* When it happened, before the correcting phrase as after it ("No, Bola paid 50k yesterday,
      * not 40k"; Codex on #449 at 9ffd652). */
     HEAD_TIME_TAIL.test(after) ||
-    (held?.paymentVerb === PAYMENT_VERB && HEAD_INCOMING_TAIL.test(after))
+    (held?.paymentVerb === PAYMENT_VERB && HEAD_INCOMING_TAIL.test(after)) ||
+    /* A part payment on the record's own payment ("No, she paid 40k deposit not 30k"; Codex on #449
+     * at f6131e7), as `PAYMENT_ONLY` reads it after a correction. */
+    (!!held?.paymentVerb?.test(verb) && HEAD_PAYMENT_PART.test(after))
   )
     return true;
   /* One word after the figure is the item it counts, so it must be the draft's own ("paid 6k
@@ -3935,17 +3945,26 @@ function heldGoodsSubject(
   /* Punctuation inside the subject ("No, the, caps") is not a plain subject. */
   if (words.slice(1).some((word, i) => /[^\p{L}\p{N}]/u.test(word) && i < words.length - 2))
     return false;
+  const subjectAlone = (rest: string[]): boolean => {
+    if (/^(?:the|my|our|those|these)$/u.test(rest.at(-1) ?? '')) rest.pop();
+    return rest.length === 0 || (rest.length === 1 && HEAD_CONNECTOR.test(rest[0]!));
+  };
+  /* The field the correction names, the draft's quantity ("No, the quantity sold was 4 not 3"; Codex
+   * on #449 at f6131e7). */
+  if (QUANTITY_LABEL.test(tokens.at(-1) ?? '') && subjectAlone(tokens.slice(0, -1))) return true;
   for (const name of names) {
     if (name.length === 0 || name.length >= tokens.length + 1) continue;
     const tail = tokens.slice(tokens.length - name.length);
     if (!tail.every((token, i) => token === name[i])) continue;
     const rest = tokens.slice(0, tokens.length - name.length);
-    if (/^(?:the|my|our|those|these)$/u.test(rest.at(-1) ?? '')) rest.pop();
-    if (rest.length === 0) return true;
-    if (rest.length === 1 && HEAD_CONNECTOR.test(rest[0]!)) return true;
+    /* The held goods counted ("the number of caps sold"; Codex on #449 at f6131e7). */
+    if (rest.at(-1) === 'of' && QUANTITY_LABEL.test(rest.at(-2) ?? '')) rest.splice(-2);
+    if (subjectAlone(rest)) return true;
   }
   return false;
 }
+/* A label for a record's quantity (see `heldGoodsSubject`). */
+const QUANTITY_LABEL = /^(?:quantity|qty|number|count)$/u;
 /* The auxiliaries of a progressive head ("I am buying"; see `headSubject`). */
 /* Words that only mark the speaker's stance (see `headSubject`). */
 const STANCE_ADVERB = /^(?:actually|really|indeed)$/iu;
