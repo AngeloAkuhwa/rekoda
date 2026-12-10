@@ -86,18 +86,37 @@ describe("a restated sale's unit price (Codex on #449 at 4449a0e)", () => {
   });
 });
 
-describe('a thousands separator in a denied record (Codex on #449 at 4449a0e)', () => {
+/* The thousands-separator thread stays asked about: reading "50,000" whole in a denial reached a
+ * pre-existing gap where a verbless second purchase after the denial is not seen (independent review
+ * of #449 at 2c5b7a9). Pinned so the over-ask is a known, safe answer, not an accident. */
+describe('a thousands separator in a denied record stays asked about (held for the owner)', () => {
   const ankara = { ...ankaraFromMusa, supplierMention: null };
   it.each([
     "No, I didn't buy 10 ankara for 50,000. I bought 12 ankara for 60,000",
-    "No, I didn't buy 10 ankara for 50000. I bought 12 ankara for 60000",
-  ])('%s is one correction', (text) => {
-    expect(correctionCarriesAnotherRecord(text, ankara)).toBe(false);
+    "No, I didn't buy 10 ankara for 50,000. I bought 5 lace for 20,000 and 12 ankara for 60,000",
+    "No, I didn't buy 10 ankara for 50,000. I bought 12 ankara for 60,000 & 5 lace for 20,000",
+    "No, I didn't buy 10 ankara for 50,000. I bought 12 ankara for 60,000, Musa 5 lace 20,000",
+  ])('%s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, ankara)).toBe(true);
+  });
+});
+
+describe('a unit price only as the last clause (independent review of #449 at 2c5b7a9)', () => {
+  const capsToBolaUnpaid = { ...capsToBola, reportedPayment: null };
+  it.each([
+    'Sorry, sold 3 caps to Bola. Unit price is 50k. 2 bags to Ada 5k each',
+    'Sorry, sold 3 caps to Bola. Unit price is 50k, Ada 2 bags 5k',
+    'Sorry, sold 3 caps to Bola. Unit price is 50k\nAda 2 bags 5k',
+    'Sorry, sold 3 caps to Bola. Unit price is 50k, and 2 bags at 5k for Ada',
+    'Sorry, sold 3 caps to Bola. Unit price is 50k for 2 bags to Ada',
+    'Sorry, sold 3 caps to Bola. Unit price is 50k, Tunde 3 caps 50k',
+  ])('more after it is still asked about: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBolaUnpaid, ['Bola'])).toBe(true);
   });
   it.each([
-    "No, I didn't buy 10 ankara for 50,000. I bought 12 ankara for 60,000. Paid 6,000 for diesel",
-    "No, I didn't buy 10 ankara for 50,000. I bought 12 ankara for 60,000 and 5 lace for 20,000",
-  ])('another record is still asked about: %s', (text) => {
-    expect(correctionCarriesAnotherRecord(text, ankara)).toBe(true);
+    'Sorry, sold 3 caps to Bola. Unit price is 50k each. Thanks',
+    'Sorry, sold 3 caps to Bola. The unit price was 50000',
+  ])('%s is one correction', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBolaUnpaid, ['Bola'])).toBe(false);
   });
 });
