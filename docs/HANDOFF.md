@@ -6,7 +6,20 @@
 > where it names a document, that document may since have been archived
 > (see `REKODA_REFERENCE_MANIFEST.md`).
 
-## OD-79 PR, 4 Dec 2026 Codex round at 970df5a (read first)
+## OD-79 PR, 10 Dec 2026 open threads at acc5f96 fixed (read first)
+
+- **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. No owner stopping-rule ruling has arrived since 4 Dec. The owner's standing instruction ("fix all open comments on 449", 4 Dec) still applies, so this scheduled run fixed the six open fail-closed Codex threads from `acc5f96` in `529314f` (RED `b009c04`, `gates-correction-round-0afa1d8.test.ts`, 25 cases: 11 RED, 14 fail-open controls):
+  - a payment time ("now", a weekday, "last Friday") before the correcting phrase: `HEAD_TIME_TAIL` now reads `PAYMENT_WHEN` and weekdays, the same times the payment reader accepts;
+  - a relative own payment after a sole correction ("I paid in full", "Paid the balance"): `ownPaymentClause` accepts `OWN_RELATIVE_PAYMENT` (no party, no purpose);
+  - an explanation after a denied payment ("Bola paid nothing, she only asked for the price"): `DENIED_PAYMENT` accepts a comma clause with no figure and no payment, purchase, order, taking, giving or debt verb;
+  - a corrected customer name of more than three words ("customer is Ada Ngozi Ige Okafor"): up to eight words, still cut at the first non-name word;
+  - "half" in a restated sale: counted as 0.5 with its "a" (it was 1, so it never matched a half-bag draft);
+  - earlier figures in a sole correction clause ("No, sold 3 caps at 50k to Bola not 40k"): allowed when the draft holds them; the head reader still checks each with its item words.
+- **Differential check** against `b009c04` (4,200 evaluations, five drafts): 0 results moved from one correction to asking; the 85 that moved to one correction each match what `b009c04` already returned for the plain phrasing (time removed, "0.5" for "half", "I paid 6k cash" for "I paid in full") or are the intended cases. No fail-open found.
+- **Tests:** core 5,889 pass, typecheck and Prettier green locally; api `src/ai` 309 pass.
+- **Status:** CODE COMPLETE, PR OPEN, not merged, not deployed. The owner merges (OWN-99). Codex review requested once on the new head. The owner's stopping-rule question is still open: rounds have found 3, 3, 5 and 6 fail-closed phrasings.
+
+## OD-79 PR, 4 Dec 2026 Codex round at 970df5a (history)
 
 - **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. Exact-head CI was green on `970df5a`. Codex at `970df5a` posted three more fail-closed P2s, fixed in `f3a69c6` (RED `2e98256`):
   - "the full" / "a full" in a corrected payment head ("No, I paid the full 6k not 5k"): the head's lead now strips the shared `AMOUNT_QUALIFIER` (`HEAD_AMOUNT_QUALIFIER`);
