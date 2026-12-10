@@ -3919,7 +3919,7 @@ const RECEIPT_NOTHING =
 /* What a negated receipt may name and still deny it: nothing more ("I haven't received from Bola"),
  * anything, or any or the payment ("I have not received any payment from Bola"). */
 const RECEIPT_OBJECT_DENIABLE =
-  /^(?:|anything|(?:any|a|the|her|his|their)(?:[^\S\n]+(?:payment|money|cash|transfer|kobo|naira))?|payment|money)$/iu;
+  /^(?:|anything|(?:any|a|the|her|his|their|my|our)(?:[^\S\n]+(?:payment|money|cash|transfer|kobo|naira))?|payment|money)$/iu;
 /* Words that name a figure of the waiting record, how or when it was paid, or nothing at all, and a
  * customer's title or possessive ("Mr Bola 60k", "Bola's 60k"; review of #449 at ca67800). A field
  * said to be unchanged names nothing either ("Price is still 50k"; Codex on #449 at 2d806c4). */
@@ -3960,6 +3960,7 @@ function verblessOtherItem(rest: string, held: HeldRecord): boolean {
     return !!m && DELIVERY_FIELD.test(m[1]!.trim());
   }).length;
   return clauses.some((paidClause) => {
+    if (ellipticalOtherRecord(paidClause, held)) return true;
     const clause = paidClause.replace(PAYMENT_METHOD_PREFIX, '');
     /* How it was paid is set aside first, so "40k for diesel by transfer" is read as "40k for
      * diesel" (Codex on #449 at 5650fa7). */
@@ -4011,6 +4012,35 @@ function verblessOtherItem(rest: string, held: HeldRecord): boolean {
     }
     return words.some((w) => !NOT_ANOTHER_ITEM.test(w) && !UNIT_WORDS.has(w));
   });
+}
+
+/* Someone else, with "too", "also" or "as well", or after "same for" ("Ada too", "Same for Ada"). */
+const ELLIPTICAL_MARKED =
+  /^[^\S\n]*(?:(?:(?:the[^\S\n]+)?same|ditto)[^\S\n]+(?:for|to|with)[^\S\n]+)?(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,2}?)(?:[^\S\n]+(?:too|also|as[^\S\n]+well))?[^\S\n]*$/iu;
+/** Whether a clause after the correction names someone else for the same again ("and Ada too",
+ * "Same for Ada", "and Ada"; independent review of #449 at f3def6f): a name that is not the draft's
+ * customer, item, a figure's label or filler. With no marker, only capitalised words count as a name,
+ * so a stray lower-case word ("sorry", "abeg") is never read as one. */
+function ellipticalOtherRecord(clause: string, held: HeldRecord): boolean {
+  const m = ELLIPTICAL_MARKED.exec(clause);
+  if (!m) return false;
+  const marked =
+    /(?:too|also|well)[^\S\n]*$|^[^\S\n]*(?:the[^\S\n]+)?(?:same|ditto)(?![\p{L}\p{N}])/iu.test(
+      clause,
+    );
+  const spoken = m[1]!.split(/[^\S\n]+/u);
+  if (!marked && !spoken.every((w) => /^\p{Lu}/u.test(w))) return false;
+  const words = spoken.map((w) => w.toLowerCase());
+  if (isParty(words, held.party)) return false;
+  const goods = heldGoodsWords(held);
+  return words.some(
+    (w) =>
+      !NAME_JOINER.test(w) &&
+      !NOT_ANOTHER_ITEM.test(w) &&
+      !UNIT_WORDS.has(w) &&
+      !itemWordHeld(w, goods) &&
+      !held.descriptionWords.has(w),
+  );
 }
 
 /** The words of the draft's own names that name its goods rather than qualify them: the last word
