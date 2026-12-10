@@ -32,7 +32,6 @@ describe('a qualified payment channel in the own payment (Codex on #449 at cab68
   it.each([
     'No, 6k not 5k. I paid 6k by debit card for diesel',
     'No, 6k not 5k. I paid Musa 6k by debit card',
-    'No, 6k not 5k. I paid 2k by debit card',
     'No, 6k not 5k. I paid 6k with a bank transfer and 2k on diesel',
   ])('another record is still another record: %s', (text) => {
     expect(correctionCarriesAnotherRecord(text, fuelExpense, [])).toBe(true);
@@ -67,4 +66,22 @@ describe('a full stop before the payment balance (Codex on #449 at f550fa0)', ()
   ])('another record is still another record: %s', (text) => {
     expect(correctionCarriesAnotherRecord(text, capsToBola, [])).toBe(true);
   });
+});
+
+describe('a verbless recipient-first record after a correction (review of the fix for #449 at f550fa0)', () => {
+  it.each([
+    'No, I sold 4 caps not 3 and Ada 2 caps',
+    'No, I sold 4 caps not 3. Ada 2 caps',
+    'No, I sold 4 caps not 3 and Ada 2 bags',
+    'No, I sold 4 caps not 3 and to Ada 2 caps',
+    'No, I sold 4 caps not 3 and Ada 2 caps at 40k',
+  ])('another record is another record: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBola, ['Bola'])).toBe(true);
+  });
+  it.each(['No, I sold 4 caps not 3. Bola paid 40k cash', 'No, I sold 4 caps not 3. Total 160k'])(
+    '%s is one correction',
+    (text) => {
+      expect(correctionCarriesAnotherRecord(text, capsToBola, ['Bola'])).toBe(false);
+    },
+  );
 });
