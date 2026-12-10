@@ -3340,8 +3340,16 @@ function opensNextCorrection(
    * word, as before. */
   /* When it happened may follow the item ("sold 4 caps yesterday, not 3"; Codex on #449 at
    * 174f3f9). */
-  const item = after.replace(HEAD_ITEM_TIME, '');
-  if (!held) return /^\p{L}+$/u.test(item);
+  const timeless = after.replace(HEAD_ITEM_TIME, '');
+  if (!held) return /^\p{L}+$/u.test(timeless);
+  /* A purchase bought on credit says how its own goods were paid for, never another item or purpose
+   * ("No, bought 12 ankara on credit not 10" beside an unpaid purchase; Codex on #449 at e9119bf).
+   * Only with the purchase's own verb, and only as the last words before the correcting phrase. */
+  const item =
+    held.ownVerb === OWN_VERBS['RecordPurchase'] && held.ownVerb.test(verb)
+      ? timeless.replace(HEAD_ON_CREDIT, '')
+      : timeless;
+  if (item === '' && timeless !== '') return true;
   if (HELD_WORDS.test(item) && itemWordsHeld(item, held.words)) return true;
   return ownQualifiedItem(item, verb, held);
 }
@@ -3376,6 +3384,8 @@ function ownQualifiedItem(item: string, verb: string, held: HeldRecord): boolean
   );
 }
 
+/* A purchase's own payment state after the goods a head counts ("12 ankara on credit"). */
+const HEAD_ON_CREDIT = /(?:^|\s+)on\s+credit$/iu;
 /* A time qualifier after the item a head counts. */
 const HEAD_ITEM_TIME =
   /\s+(?:today|yesterday|tonight|this\s+(?:morning|afternoon|evening|week)|last\s+(?:night|week))$/iu;
@@ -3906,10 +3916,7 @@ function replacedCustomerPays(text: string, record: HeldRecord): boolean {
         .slice(0, m.index)
         .split(/[.;!?\n,]/u)
         .at(-1)!;
-      const negated =
-        /(?<![\p{L}\p{N}])(?:not|never|didn['’]?t|haven['’]?t|hasn['’]?t|hadn['’]?t|don['’]?t|doesn['’]?t)(?:[^\S\n]+(?:yet|even|been|ever))*[^\S\n]*$/iu.test(
-          before,
-        ) && RECEIPT_OBJECT_DENIABLE.test(what);
+      const negated = NEGATED_BEFORE.test(before) && RECEIPT_OBJECT_DENIABLE.test(what);
       const nothing = RECEIPT_NOTHING.test(what);
       if (!negated && !nothing) return true;
     }
@@ -3918,11 +3925,27 @@ function replacedCustomerPays(text: string, record: HeldRecord): boolean {
   if (replaced.some(fromReplaced)) return true;
   /* So is a discount given to that customer ("it was Ada not Bola. I gave Bola 4k discount"; Codex
    * on #449 at c311a6d). */
-  const discountToReplaced = ({ name, from }: { name: string; from: number }): boolean =>
-    new RegExp(
-      String.raw`(?<![\p{L}\p{N}])(?:gave|give|gives|giving)[^\S\n]+${name.split(' ').join(String.raw`[^\S\n]+`)}(?![\p{L}\p{N}])`,
-      'iu',
-    ).test(text.slice(from));
+  /* A denied discount explains the correction and gives nothing ("I never gave Bola a discount", "I
+   * did not give Bola any discount", "I gave Bola no discount"; Codex on #449 at e9119bf), read as a
+   * denied receipt is: the rest of its clause names nothing given, and any other giving to that
+   * customer is still read. */
+  const discountToReplaced = ({ name, from }: { name: string; from: number }): boolean => {
+    const rest = text.slice(from);
+    const give = new RegExp(
+      String.raw`(?<![\p{L}\p{N}])(?:gave|give|gives|giving)[^\S\n]+${name.split(' ').join(String.raw`[^\S\n]+`)}(?![\p{L}\p{N}])([^.;!?\n,]*)`,
+      'giu',
+    );
+    for (const m of rest.matchAll(give)) {
+      const what = m[1]!.trim();
+      const before = rest
+        .slice(0, m.index)
+        .split(/[.;!?\n,]/u)
+        .at(-1)!;
+      const negated = NEGATED_BEFORE.test(before) && DISCOUNT_DENIABLE.test(what);
+      if (!negated && !DISCOUNT_NOTHING.test(what)) return true;
+    }
+    return false;
+  };
   if (replaced.some(discountToReplaced)) return true;
   return replaced.some(({ name, from }) =>
     new RegExp(
@@ -3932,6 +3955,16 @@ function replacedCustomerPays(text: string, record: HeldRecord): boolean {
   );
 }
 
+/* A negation ending the words before a receipt or a gift ("I have not", "I never", "I didn't"). */
+const NEGATED_BEFORE =
+  /(?<![\p{L}\p{N}])(?:not|never|didn['’]?t|haven['’]?t|hasn['’]?t|hadn['’]?t|don['’]?t|doesn['’]?t)(?:[^\S\n]+(?:yet|even|been|ever))*[^\S\n]*$/iu;
+/* What a negated gift to the replaced customer may name and still deny it: nothing more ("I didn't
+ * give Bola"), or a discount ("a discount", "any discount at all"). */
+const DISCOUNT_DENIABLE =
+  /^(?:(?:a|any|the)[^\S\n]+)?(?:discount|reduction|rebate)?(?:[^\S\n]+(?:yet|at[^\S\n]+all))?$/iu;
+/* What a gift to the replaced customer names when it gave nothing ("no discount", "nothing"). */
+const DISCOUNT_NOTHING =
+  /^(?:nothing|no[^\S\n]+(?:discount|reduction|rebate|money|cash))(?:[^\S\n]+(?:yet|at[^\S\n]+all))?$/iu;
 /* What a receipt received when it received nothing ("nothing", "no money", "not a kobo"). */
 const RECEIPT_NOTHING =
   /^(?:nothing|no[^\S\n]+(?:payment|money|cash|kobo|naira|transfer)|not[^\S\n]+(?:a[^\S\n]+)?(?:kobo|naira|penny|dime|thing))$/iu;
