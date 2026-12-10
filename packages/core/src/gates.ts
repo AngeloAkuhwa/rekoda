@@ -4816,7 +4816,13 @@ function heldPartiesWithDigitsFused(
   /* So are the draft's own item names that hold a digit ("A4 paper"; Codex on #449 at b7ed937),
    * plural or not, and the fused word joins the draft's item words and names. */
   const items = new Set<string>();
-  for (const words of record.digitNames ?? []) {
+  /* Only when the message is one correcting pair with nothing after it but a closing: the trailing-
+   * record reader does not yet see a record with no figure ("… not 3 and bought rice"), and the
+   * name's digit kept such a message asked about (independent review of #449 at 6c67b82). */
+  const pairs = [...text.matchAll(CORRECTING_PAIR_SOURCE())];
+  const last = pairs.length === 1 ? pairs[0]! : null;
+  const nothingAfter = !!last && onlyClosingLeft(text.slice(last.index + last[0].length));
+  for (const words of nothingAfter ? (record.digitNames ?? []) : []) {
     const whole = new RegExp(
       String.raw`(?<![\p{L}\p{N}])${words.join(String.raw`[^\S\n]*`)}(?:e?s)?(?![\p{L}\p{N}])`,
       'giu',
