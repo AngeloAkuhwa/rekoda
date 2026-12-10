@@ -125,3 +125,23 @@ describe('fail-opens around the 6cc5c40 fixes (independent review of #449 at 183
     expect(correctionCarriesAnotherRecord(text, capsAndBagsToBola, [])).toBe(true);
   });
 });
+
+const fuel = { intent: 'RecordExpense', description: 'fuel', amount: 5_000, category: 'fuel' };
+
+describe('a copula in a corrected payment head (Codex on #449 at 803c7eb)', () => {
+  it.each([
+    'No, the amount I paid was 6k not 5k',
+    'No, what I paid was 6k not 5k',
+    'No, the amount I paid is 6k not 5k',
+  ])('%s is one correction', (text) => {
+    expect(correctionCarriesAnotherRecord(text, fuel, [])).toBe(false);
+  });
+  it.each([
+    'No, what I paid for diesel was 6k not 5k',
+    'No, what I paid Musa was 6k not 5k',
+    'No, the amount Ada paid was 6k not 5k',
+    'No, the amount I paid was 6k not 5k. Paid 6k for diesel as well',
+  ])('another record is still another record: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, fuel, [])).toBe(true);
+  });
+});
