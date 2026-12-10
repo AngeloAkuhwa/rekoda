@@ -3715,10 +3715,13 @@ function ownQualifiedItem(item: string, verb: string, held: HeldRecord): boolean
   /* Only when nothing follows the correction: "…to Bola not 3 and Ada 2 hats" is asked about. */
   if (!held.soleCorrection) return false;
   /* "To buy fuel" is the purpose "buy fuel", never a customer "to …". */
-  const qualified = item.replace(/(^|\s)to\s+(buy|purchase)(?=\s)/iu, '$1$2');
+  let qualified = item.replace(/(^|\s)to\s+(buy|purchase)(?=\s)/iu, '$1$2');
   /* A purpose opening the words is read first, whatever stands inside it ("on fuel for generator"
    * beside "fuel for generator"; Codex on #449 at ca24d8a): `HEAD_QUALIFIER` would take "on fuel" as
    * item words and "for generator" as the purpose. */
+  /* How it was paid before the purpose is the payment's own ("No, I paid 6k cash for fuel not 5k";
+   * Codex on #449 at 2dba92a), only straight before it. */
+  qualified = withoutMethodBeforePurpose(qualified);
   const leading = LEADING_PURPOSE.exec(qualified);
   if (leading && itemWordsHeld(leading[1]!, held.words)) return true;
   const m = HEAD_QUALIFIER.exec(qualified);
@@ -3749,6 +3752,18 @@ function ownQualifiedItem(item: string, verb: string, held: HeldRecord): boolean
     party.some((words) => words.join(' ') === name)
   );
 }
+
+/* A payment method straight before a head's purpose ("6k cash for fuel", "6k by transfer on fuel").
+ * Built when first read, after `HEAD_PAYMENT_METHOD`. */
+let methodBeforePurpose: RegExp | null = null;
+const withoutMethodBeforePurpose = (text: string): string =>
+  text.replace(
+    (methodBeforePurpose ??= new RegExp(
+      String.raw`^${HEAD_PAYMENT_METHOD}\s+(?=(?:for|on|buy|purchase|buying|purchasing)\s)`,
+      'iu',
+    )),
+    '',
+  );
 
 /* A purchase's own payment state after the goods a head counts ("12 ankara on credit"). */
 const HEAD_ON_CREDIT = /(?:^|\s+)on\s+credit$/iu;
@@ -4354,6 +4369,21 @@ const NAME_STOP =
 /* Words that introduce a corrected name, never part of it. */
 const CORRECTED_NAME_LEAD =
   /^(?:no|nope|sorry|oh|ok|okay|it|its|that|was|is|customer|buyer|client|name|payer|should|be|the)$/u;
+/** Whether a word before a corrected name's last three words may still be part of it: never a word
+ * that introduces, joins or ends a name, a record verb, or the draft's own item. */
+function nameWordBefore(word: string, held: HeldRecord['words']): boolean {
+  return !word
+    .match(/\p{L}+/gu)!
+    .some(
+      (part) =>
+        CORRECTED_NAME_LEAD.test(part) ||
+        NAME_JOINER.test(part) ||
+        NAME_STOP.test(part) ||
+        RECORD_VERB_WORD.test(part) ||
+        itemWordHeld(part, held),
+    );
+}
+
 /** The waiting draft with the customer this message corrects it to added to its parties ("it was
  * Ada not Bola", "change customer to Ada", "customer is Ada"), so the corrected customer paying is
  * the record's own payment, as "she" is (Codex on #449 at 9ffd652). "X not Y" counts only when Y is
@@ -4363,17 +4393,24 @@ function withCorrectedCustomer(text: string, record: HeldRecord): HeldRecord {
    * aafb685); "X not Y" needs a held Y, so it matches nothing then. */
   const heldNames = new Set(record.party.map((name) => name.join(' ')));
   const corrected: string[][] = [];
-  /* The corrected name whole, of up to three words ("it was Ada Ige not Bola"; Codex on #449 at
-   * 92811e4), without the words that introduce it. */
+  /* The corrected name whole, of up to eight words as "customer is" reads it ("it was Ada Ige not
+   * Bola"; Codex on #449 at 92811e4; "it was Ada Ngozi Ige Okafor not Bola"; Codex on #449 at
+   * 2dba92a), without the words that introduce it. */
   for (const m of text.matchAll(
-    /(?<![\p{L}\p{N}'’-])(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,2})[^\S\n]*,?[^\S\n]+not[^\S\n]+(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,2})(?![\p{L}\p{N}])/giu,
+    /(?<![\p{L}\p{N}'’-])(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,9})[^\S\n]*,?[^\S\n]+not[^\S\n]+(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,2})(?![\p{L}\p{N}])/giu,
   )) {
     /* The held name whole, of up to three words ("Ada not Bola Ade Ige"; Codex on #449 at 89347bd),
      * a hyphen or an apostrophe part of it ("Ada not O'Neil"; Codex on #449 at a68bd8b). */
     if (heldNamePrefix(m[2]!, heldNames) === null) continue;
     /* Read as held and payer names are, a hyphen or an apostrophe parting words ("Ada-Marie",
      * "O’Neil"; Codex on #449 at c5f075f). */
-    const name = m[1]!.toLowerCase().match(/\p{L}+/gu) ?? [];
+    const words = m[1]!.toLowerCase().split(/[^\S\n]+/u);
+    /* The last three words are read as before; a word before them belongs to the name only back to
+     * the nearest word that is no part of one ("yesterday I sold caps to Ada not Bola" keeps "caps
+     * to Ada", as the three-word read did). */
+    let start = Math.max(0, words.length - 3);
+    while (start > 0 && nameWordBefore(words[start - 1]!, record.words)) start -= 1;
+    const name = words.slice(start).flatMap((word) => word.match(/\p{L}+/gu) ?? []);
     while (
       name.length > 0 &&
       (CORRECTED_NAME_LEAD.test(name[0]!) ||
@@ -5223,7 +5260,12 @@ function newHeadWithMore(text: string): boolean {
   if (!last || !NEW_HEAD.test(text.slice(0, last.index))) return false;
   /* How the replaced payment was made is that payment's own ("No, Bola paid 40k deposit not 30k
    * cash"; Codex on #449 at 4449a0e); a party, a purpose or another instruction after it is not. */
-  const rest = text.slice(last.index + last[0].length).replace(NEW_HEAD_METHOD, '');
+  /* So is the balance it leaves ("No, Bola paid 40k deposit not 30k, balance 110k"; Codex on #449
+   * at 2dba92a), once, after its method, as the same payment without "deposit" reads it. */
+  const rest = text
+    .slice(last.index + last[0].length)
+    .replace(NEW_HEAD_METHOD, '')
+    .replace(COMMA_METHOD_BALANCE, '');
   return !onlyClosingLeft(rest);
 }
 
