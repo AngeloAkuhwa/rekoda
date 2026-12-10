@@ -6,7 +6,22 @@
 > where it names a document, that document may since have been archived
 > (see `REKODA_REFERENCE_MANIFEST.md`).
 
-## OD-79 PR, 10 Dec 2026 Codex threads at 6cc5c40 and 803c7eb fixed (read first)
+## OD-79 PR, 10 Dec 2026 five Codex threads at be7468b fixed (read first)
+
+- **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. No owner stopping-rule ruling has arrived. Under the owner's standing instruction ("fix all open comments on 449", 4 Dec), this scheduled run (sixth on 10 Dec) fixed the five open fail-closed Codex threads at `be7468b` in `fe9816f` (RED `136b839`, `gates-correction-round-be7468b.test.ts`):
+  - a denied receipt beside an unpaid sale ("No, 4 not 3. I haven't received 40k yet"): `deniesPaymentFigure` no longer excludes the merchant's receiving verbs;
+  - "invoice" as a noun ("the invoice payment from Bola was 50k not 40k");
+  - "purchase" before a field label without an article ("purchase amount was 60k not 50k");
+  - a method-only follow-up joined by "and" or a comma ("… not 5k and paid in cash"): `methodFollowUpAsSentence`;
+  - two bare correcting pairs joined by "and" ("quantity is 12 not 10 and 60k not 50k").
+- **Independent review of `fe9816f`** (fresh read-only context, 104,832 old-vs-new probes): 2 BLOCKING and 1 IMPORTANT fail-open, all fixed in `8ca92a3` (RED `fd68a76`). The invoice and purchase noun readings held anywhere in the message ("The invoice to Ada is 10k", "Purchase amount was 5k for lace"); they now hold only in a clause that closes at its correcting pair (`nounClauseEndsAtPair`). A second pair joined by "and" with more of its own ("… and 5k not 4k from Ada", "… and 2 not 1 lace") is asked about again; only a bare pair ending the message is exempt.
+- **MINOR left as it is:** "purchase figure should be 5k" is now asked about (fails closed).
+- **Pre-existing, still logged:** a trailing purpose after a corrected figure ("No, 60k not 50k for lace") is read as one correction in every form.
+- **Tests:** core 6,142 pass, typecheck, lint and Prettier green; api `src/ai` 309 pass.
+- **Commit identity:** a session hook asked for these commits to be re-authored as Claude. They were left as Angelo Akuhwa under CLAUDE.md §7b.
+- **Status:** CODE COMPLETE, PR OPEN, not merged, not deployed. The autopilot's merge authority stays suspended (19 Nov freeze); the owner merges. The owner's stopping-rule ruling on Codex phrasing rounds is still open. Rounds still find 4 to 6 phrasings each.
+
+## OD-79 PR, 10 Dec 2026 Codex threads at 6cc5c40 and 803c7eb fixed (history)
 
 - **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. No owner stopping-rule ruling has arrived. Under the owner's standing instruction ("fix all open comments on 449", 4 Dec), this scheduled run fixed the four open fail-closed Codex threads at `6cc5c40` in `1839929` (RED `cc7a271`, `gates-correction-round-6cc5c40.test.ts`):
   - a payment-method-only follow-up ("Paid in cash"): `OWN_METHOD_PAYMENT`;
