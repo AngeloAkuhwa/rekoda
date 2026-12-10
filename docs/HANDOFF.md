@@ -6,7 +6,14 @@
 > where it names a document, that document may since have been archived
 > (see `REKODA_REFERENCE_MANIFEST.md`).
 
-## OD-79 PR, 10 Dec 2026 all five Codex threads at cab6849 and f550fa0 fixed (read first)
+## OD-79 PR, 10 Dec 2026 both Codex threads at e9119bf fixed (read first)
+
+- **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. No owner stopping-rule ruling has arrived. Under the owner's standing instruction ("fix all open comments on 449", 4 Dec) this scheduled run fixed both open fail-closed Codex threads at `e9119bf` in `7a70818` (RED `3ec8182`, `gates-correction-round-e9119bf.test.ts`, 17 cases):
+  - a purchase on credit in a corrected head ("No, bought 12 ankara on credit not 10" beside an unpaid ankara purchase): `HEAD_ON_CREDIT` sets aside a trailing "on credit" before the item words are checked, only with the purchase's own verb. "12 lace on credit", "on credit from Musa", "on credit for diesel" and a second "and 2 lace on credit" are still asked about;
+  - a denied discount to the replaced customer ("it was Ada not Bola. I never gave Bola a discount", "I did not give Bola any discount", "I gave Bola no discount", "I gave Bola nothing"): read as a denied receipt is (`NEGATED_BEFORE`, `DISCOUNT_DENIABLE`, `DISCOUNT_NOTHING`). "I gave Bola a discount", "I never gave Bola 4k discount", and a denial followed by a real gift or a payment from Bola are still asked about.
+- **Tests:** core 5,986 pass, typecheck, lint and Prettier green locally; api `src/ai` 309 pass. Probes around both fixes found no fail-open. CODE COMPLETE, PR OPEN, not merged, not deployed. The autopilot's merge authority stays suspended (19 Nov freeze); the owner merges. The owner's stopping-rule ruling on Codex phrasing rounds is still open.
+
+## OD-79 PR, 10 Dec 2026 all five Codex threads at cab6849 and f550fa0 fixed (history)
 
 - **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. No owner stopping-rule ruling has arrived. Under the owner's standing instruction ("fix all open comments on 449", 4 Dec) this scheduled run fixed all five open fail-closed Codex threads in `790f7e2` and `059c586` (RED `151cb19`, `20c12e4`, `b9b00f8`; `gates-correction-round-f550fa0.test.ts`, 31 cases):
   - a qualified channel in the record's own payment ("I paid 6k by debit card", "with a bank transfer", "with my debit card"): `PAYMENT_CHANNEL` takes an article or possessive and a card or bank qualifier;
