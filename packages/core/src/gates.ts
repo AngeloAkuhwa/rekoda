@@ -2076,7 +2076,10 @@ function recordSegments(
         /^purchase$/iu.test(m[0]) &&
         /^\s+(?:amount|price|cost|total|quantity|figure)\s+(?:was|is|were|are|should\s+be)(?![\p{L}\p{N}])/iu.test(
           text.slice(m.index + m[0].length),
-        )
+        ) &&
+        /* Only in the clause its correcting pair ends: "Purchase amount was 5k for lace" is still
+         * another purchase (independent review of #449 at fe9816f). */
+        nounClauseEndsAtPair(text, m, tail, context)
       ) &&
       /* "Invoice" as a noun is the document a payment was for ("No, the invoice payment from Bola
        * was 50k not 40k", "the payment for the invoice"; Codex on #449 at be7468b): after a
@@ -2086,7 +2089,10 @@ function recordSegments(
         (/(?<![\p{L}\p{N}])(?:the|this|that|my|our|her|his|their)\s+$/iu.test(
           text.slice(0, m.index),
         ) ||
-          /^\s+payments?(?![\p{L}\p{N}])/iu.test(text.slice(m.index + m[0].length)))
+          /^\s+payments?(?![\p{L}\p{N}])/iu.test(text.slice(m.index + m[0].length))) &&
+        /* Only in the clause its correcting pair ends: "The invoice to Ada is 10k" is still another
+         * record (independent review of #449 at fe9816f). */
+        nounClauseEndsAtPair(text, m, tail, context)
       ) &&
       /* So is "the order" before what it was ("No, the order was 4 caps not 3"; Codex on #449 at
        * 2702c24). */
@@ -3697,11 +3703,12 @@ function heldNameAuxiliaryExpanded(text: string, parties: readonly (readonly str
 
 /* A correcting phrase's figure followed by "and" and another figure (see
  * `correctionCarriesAnotherRecord`). */
-/* A figure that is itself the first of a second correcting pair ("… not 10 and 60k not 50k") is a
- * second field of the same record, read by the gates below, not goods of its own (Codex on #449 at
- * be7468b). */
+/* A figure that is itself the first of a second, bare correcting pair ending the message ("… not 10
+ * and 60k not 50k") is a second field of the same record, read by the gates below, not goods of its
+ * own (Codex on #449 at be7468b). Anything after that pair ("… not 4k from Ada", "… not 1 lace") is
+ * still asked about (independent review of #449 at fe9816f). */
 const AND_FIGURE_AFTER_CORRECTION =
-  /(?<![\p{L}\p{N}])(?:not|instead\s+of|rather\s+than)\s+(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?\s*,?\s*(?:and|&|plus)\s+(?:₦|NGN|N)?\s*\d(?![\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?\s+(?:not|instead\s+of|rather\s+than)\s+(?:₦|NGN|N)?\s*\d)/iu;
+  /(?<![\p{L}\p{N}])(?:not|instead\s+of|rather\s+than)\s+(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?\s*,?\s*(?:and|&|plus)\s+(?:₦|NGN|N)?\s*\d(?![\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?\s+(?:not|instead\s+of|rather\s+than)\s+(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?[\s.!]*$)/iu;
 
 /* A later clause that only says one of the draft's fields stays as it was, with no figure, party or
  * item of its own ("Price unchanged", "Same price", "Everything else is the same"; Codex on #449 at
@@ -3725,6 +3732,38 @@ function ownPaymentClause(clause: string): boolean {
 
 /* The record's own payment worded by how or when it was made alone, with no figure, party or purpose
  * ("Paid in cash", "I paid by transfer"; Codex on #449 at 6cc5c40). */
+/* A correcting pair ("not 40k", "instead of 3") that ends its clause, with nothing after its figure
+ * but the clause's end (see `clauseEndsAtCorrectingPair`). */
+const CLAUSE_ENDING_PAIR =
+  /^[^.,;!?\n]*?(?<![\p{L}\p{N}])(?:not|instead\s+of|rather\s+than)\s+(?:₦|NGN|N)?\s*\d(?:\d|[.,]\d)*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?\s*(?:[.,;!?\n]|$)/iu;
+
+/** Whether the clause starting at a text's beginning closes at a correcting pair's figure ("payment
+ * from Bola was 50k not 40k."): a noun there names the waiting record's own field. A comma or point
+ * between digits is part of a figure, not the clause's end. */
+function clauseEndsAtCorrectingPair(after: string): boolean {
+  return CLAUSE_ENDING_PAIR.test(after.replace(/(\d)[.,](?=\d)/gu, '$1'));
+}
+
+/** Whether a noun's clause closes at a correcting pair, read on through the rest of the message: the
+ * text read here may stop before its correcting phrase ("payment from Bola was 50k " then "not
+ * 40k"). With only the whole message to go by, every place the clause stands in it must close so. */
+function nounClauseEndsAtPair(
+  text: string,
+  m: RegExpExecArray | RegExpMatchArray,
+  tail: string | null,
+  context: string | null,
+): boolean {
+  const end = (m.index ?? 0) + m[0].length;
+  if (clauseEndsAtCorrectingPair(`${text.slice(end)}${tail ?? ''}`)) return true;
+  if (!context) return false;
+  const clause = `${m[0]}${text.slice(end)}`.trimEnd();
+  const at: number[] = [];
+  for (let i = context.indexOf(clause); i >= 0; i = context.indexOf(clause, i + 1)) at.push(i);
+  return (
+    at.length > 0 && at.every((i) => clauseEndsAtCorrectingPair(context.slice(i + m[0].length)))
+  );
+}
+
 /* A trailing clause joined by a comma, "and" or "then" that opens with a payment verb (see
  * `methodFollowUpAsSentence`). */
 const JOINED_PAYMENT_TAIL =
