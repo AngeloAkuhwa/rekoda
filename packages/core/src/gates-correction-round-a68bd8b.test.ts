@@ -73,3 +73,25 @@ describe("punctuation in the replaced customer's name (Codex on #449 at a68bd8b)
     expect(correctionCarriesAnotherRecord(text, capsTo(name), [name])).toBe(true);
   });
 });
+
+describe("the replaced customer's other held name paying (independent review of #449 at 79ccce3)", () => {
+  const adaMarie = capsTo('Ada-Marie');
+  it.each([
+    'No, it was Musa not Ada-Marie. Ada paid 30k cash',
+    'No, it was Musa not Ada-Marie. I received 30k from Ada',
+    'No, it was Musa not Ada-Marie. I gave Ada 4k discount',
+    'Musa not Ada-Marie, Ada has paid 30k',
+    'No, it was Musa not Ada Marie. Ada paid 30k cash',
+  ])('%s is still asked about', (text) => {
+    expect(correctionCarriesAnotherRecord(text, adaMarie, ['Ada-Marie', 'Ada'])).toBe(true);
+  });
+  it('the corrected customer paying stays one correction', () => {
+    expect(
+      correctionCarriesAnotherRecord(
+        'No, it was Musa not Ada-Marie. Musa paid 30k cash',
+        adaMarie,
+        ['Ada-Marie', 'Ada'],
+      ),
+    ).toBe(false);
+  });
+});
