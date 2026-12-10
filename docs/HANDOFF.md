@@ -6,7 +6,7 @@
 > where it names a document, that document may since have been archived
 > (see `REKODA_REFERENCE_MANIFEST.md`).
 
-## OD-79 PR, 10 Dec 2026 all four Codex threads at 6cc5c40 fixed (read first)
+## OD-79 PR, 10 Dec 2026 Codex threads at 6cc5c40 and 803c7eb fixed (read first)
 
 - **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. No owner stopping-rule ruling has arrived. Under the owner's standing instruction ("fix all open comments on 449", 4 Dec), this scheduled run fixed the four open fail-closed Codex threads at `6cc5c40` in `1839929` (RED `cc7a271`, `gates-correction-round-6cc5c40.test.ts`):
   - a payment-method-only follow-up ("Paid in cash"): `OWN_METHOD_PAYMENT`;
@@ -22,7 +22,9 @@
   - "Paid 2k at lunch" now reads as a time, as "at night" already did;
   - "She paid in cash" beside an expense counts as the record's own payment.
 - **Pre-existing and logged:** "Paid in cash for diesel" beside a sale is read as one correction (it was already at `6cc5c40`), and "Paid Musa in cash" with no figure is not counted.
-- **Tests:** core 6,088 pass, typecheck and Prettier green; api `src/ai` 309 pass.
+- **Codex at `803c7eb`:** one more fail-closed P2 ("No, the amount I paid was 6k not 5k"), fixed in `152ec21` (RED `85a4cbb`). A copula ("was", "is") alone between the payment verb and its figure is no other item. An old-vs-new probe shows the copula form now matches the plain head exactly.
+- **Pre-existing fail-open, logged for the owner:** a trailing purpose or party after a corrected spend head ("No, I spent 6k not 5k for diesel", "... to Musa") is read as one correction. This also happens with the plain head at `6cc5c40`, so this round did not introduce it. "I paid 6k not 5k for diesel" is still asked about.
+- **Tests:** core 6,095 pass, typecheck and Prettier green; api `src/ai` 309 pass.
 - **Status:** CODE COMPLETE, PR OPEN, not merged, not deployed. The autopilot's merge authority stays suspended (19 Nov freeze), so the owner merges. The owner's stopping-rule ruling on Codex phrasing rounds is still open. Rounds now find 3 to 6 phrasings each.
 
 ## OD-79 PR, 10 Dec 2026 all six Codex threads at e4b2832 fixed (history)
