@@ -1,0 +1,70 @@
+/**
+ * The three open fail-closed Codex threads on #449 at cab6849 and f550fa0 (OD-79, OWN-102(2)). Each
+ * single correction was asked about as though it carried another record. Each is now one
+ * correction, and the neighbouring shapes that do carry another record are pinned beside them so
+ * the fix cannot fail open.
+ */
+import { describe, expect, it } from 'vitest';
+import { correctionCarriesAnotherRecord } from './gates.js';
+
+const fuelExpense = {
+  intent: 'RecordExpense',
+  description: 'fuel',
+  amount: 5_000,
+  category: 'fuel',
+};
+const capsToBola = {
+  intent: 'RecordSale',
+  customer: { kind: 'mention', mention: 'Bola' },
+  items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
+  reportedPayment: 40_000,
+};
+
+describe('a qualified payment channel in the own payment (Codex on #449 at cab6849)', () => {
+  it.each([
+    'No, 6k not 5k. I paid 6k by debit card',
+    'No, 6k not 5k. I paid 6k with a bank transfer',
+    'No, 6k not 5k. I paid 6k by credit card',
+    'No, 6k not 5k. I paid 6k with my debit card',
+  ])('%s is one correction', (text) => {
+    expect(correctionCarriesAnotherRecord(text, fuelExpense, [])).toBe(false);
+  });
+  it.each([
+    'No, 6k not 5k. I paid 6k by debit card for diesel',
+    'No, 6k not 5k. I paid Musa 6k by debit card',
+    'No, 6k not 5k. I paid 2k by debit card',
+    'No, 6k not 5k. I paid 6k with a bank transfer and 2k on diesel',
+  ])('another record is still another record: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, fuelExpense, [])).toBe(true);
+  });
+});
+
+describe('the held customer before the corrected quantity (Codex on #449 at f550fa0)', () => {
+  it.each(['No, I sold Bola 4 caps not 3', 'No, sold Bola 4 caps not 3'])(
+    '%s is one correction',
+    (text) => {
+      expect(correctionCarriesAnotherRecord(text, capsToBola, ['Bola'])).toBe(false);
+    },
+  );
+  it.each(['No, I sold Ada 4 caps not 3', 'No, I sold Bola 4 caps not 3 and Ada 2 caps'])(
+    'another record is still another record: %s',
+    (text) => {
+      expect(correctionCarriesAnotherRecord(text, capsToBola, ['Bola'])).toBe(true);
+    },
+  );
+});
+
+describe('a full stop before the payment balance (Codex on #449 at f550fa0)', () => {
+  it.each(['No, sold 3 caps at 50k not 40k. Bola paid 40k cash. Balance is 110k'])(
+    '%s is one correction',
+    (text) => {
+      expect(correctionCarriesAnotherRecord(text, capsToBola, [])).toBe(false);
+    },
+  );
+  it.each([
+    'No, sold 3 caps at 50k not 40k. Bola paid 40k cash. Ada paid 20k',
+    'No, sold 3 caps at 50k not 40k. Bola paid 40k cash. Balance is 110k. Ada paid 20k',
+  ])('another record is still another record: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBola, [])).toBe(true);
+  });
+});
