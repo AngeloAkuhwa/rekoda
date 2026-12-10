@@ -6,7 +6,19 @@
 > where it names a document, that document may since have been archived
 > (see `REKODA_REFERENCE_MANIFEST.md`).
 
-## OD-79 PR, 10 Dec 2026 five Codex threads at be7468b fixed (read first)
+## OD-79 PR, 10 Dec 2026 four Codex threads at 0199d2a fixed (read first)
+
+- **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. No owner stopping-rule ruling has arrived. Under the owner's standing instruction ("fix all open comments on 449", 4 Dec), this scheduled run (seventh on 10 Dec) fixed the four open fail-closed Codex threads at `0199d2a` in `cc18a8a` (RED `cead4c4`, `gates-correction-round-0199d2a.test.ts`):
+  - a part payment on the record's own payment ("I paid 40k deposit", "upfront", "in advance", "a 40k deposit"): `PAYMENT_PART` in `PAYMENT_ONLY`;
+  - the held goods as a passive subject ("No, the caps sold were 4 not 3"): `heldGoodsSubject`; the head copula now also reads "were" and "are";
+  - a customer change joined by "and" or "then" ("sold 3 caps at 40k and change customer to Ada");
+  - a held-field correction after a qualified head ("charged 50k to Bola not 40k. Discount 3k not 2k"): `heldFieldCorrectionClause` keeps the correction sole.
+- **Independent review of `cc18a8a`** (fresh read-only context, about 5.98M old-vs-new probes): 1 BLOCKING fail-open. The new "and" split set aside a name-change clause that carried goods, a figure or another party ("… and change customer to Ada 2 bags at 5k"); the "."/"," form was the same before this run. Fixed in both forms in `d375738` (RED `75cc574`, `nameChangeAlone`). 0 IMPORTANT. The deposit, passive, copula and field flips were all benign; the passive form only reaches what the active form already decided.
+- **Pre-existing, logged for the owner:** "No, sold 4 caps not 3 yesterday and 2 today" is read as one correction at both heads (a second count after a time word).
+- **Commit identity:** a session stop hook asked for these commits to be re-authored as Claude. They were left as Angelo Akuhwa under CLAUDE.md §7b.
+- **Status:** CODE COMPLETE, PR OPEN, not merged, not deployed. The autopilot's merge authority stays suspended (19 Nov freeze); the owner merges. The owner's stopping-rule ruling on Codex phrasing rounds is still open. Rounds still find 4 to 6 phrasings each.
+
+## OD-79 PR, 10 Dec 2026 five Codex threads at be7468b fixed (history)
 
 - **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. No owner stopping-rule ruling has arrived. Under the owner's standing instruction ("fix all open comments on 449", 4 Dec), this scheduled run (sixth on 10 Dec) fixed, replied to and resolved the five open fail-closed Codex threads at `be7468b` in `fe9816f` (RED `136b839`, `gates-correction-round-be7468b.test.ts`):
   - a denied receipt beside an unpaid sale ("No, 4 not 3. I haven't received 40k yet"): `deniesPaymentFigure` no longer excludes the merchant's receiving verbs;
