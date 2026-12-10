@@ -93,3 +93,27 @@ describe("a comma-led payment method before the payment's own balance (Codex on 
     expect(correctionCarriesAnotherRecord(text, capsPaid, ['Bola'])).toBe(true);
   });
 });
+
+describe('a comma-led method the trailing-record guard does not read stays asked about (independent review of #449 at dff4793)', () => {
+  it.each([
+    'No, I paid 6k,cash, not 5k and bought rice',
+    'No, I paid 6k,cash not 5k and bought rice',
+    'No, I paid 6k,cash, not 5k, 2k',
+    'No, I paid 6k,cash, not 5k + 2k diesel',
+    'No, I paid 6k,cash, not 5k & diesel 2k',
+    'No, I paid 6k,cash not 5k 2k',
+    'No, I paid six thousand, cash, not five thousand and bought rice',
+    'No, I paid six thousand, cash, not five thousand, 2k',
+  ])('%s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, fuel)).toBe(true);
+  });
+  it('a sale: No, 4 not 3. She paid 50k,cash, not 5k and Bola owes 3k', () => {
+    expect(
+      correctionCarriesAnotherRecord(
+        'No, 4 not 3. She paid 50k,cash, not 5k and Bola owes 3k',
+        capsPaid,
+        ['Bola'],
+      ),
+    ).toBe(true);
+  });
+});
