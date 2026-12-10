@@ -259,10 +259,26 @@ describe('two fail-closed phrasings from Codex on #449 at 835e017', () => {
       correctionCarriesAnotherRecord('No, I bought a full 12 caps not 10', capsPurchase, []),
     ).toBe(false);
   });
-  it.each(['No, I bought a full 12 hats not 10', 'No, I bought a full 12 caps not 10 and a bag'])(
-    'another record is still another record: %s',
-    (text) => {
-      expect(correctionCarriesAnotherRecord(text, capsPurchase, [])).toBe(true);
-    },
-  );
+  it.each([
+    'No, I bought a full 12 hats not 10',
+    'No, I bought a full 12 caps not 10 and a bag',
+    'No, I bought 12 caps not 10 and a bag',
+    'No, I bought 12 caps not 10 and one bag',
+    'No, I bought 12 caps not 10, another bag too',
+  ])('another record is still another record: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsPurchase, [])).toBe(true);
+  });
+});
+
+describe('an article-counted item after a correction stays one correction when it is no item', () => {
+  const capsPurchase = {
+    intent: 'RecordPurchase',
+    items: [{ name: 'caps', quantity: 10, unitPrice: 2_000 }],
+  };
+  it.each([
+    'No, I bought 12 caps not 10 and a thank you',
+    'No, I bought 12 caps not 10, a bit late',
+  ])('%s is one correction', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsPurchase, [])).toBe(false);
+  });
 });
