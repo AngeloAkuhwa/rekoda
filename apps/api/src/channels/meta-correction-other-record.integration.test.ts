@@ -278,6 +278,48 @@ describe('CG5: a correction that also states another record (OD-79)', () => {
     }
   });
 
+  /* A supplier whose stored name keeps its own punctuation (Codex on #449 at 7290bf9 and d7da10c):
+   * its match key keeps the punctuation, so the handler must offer the name as typed for the stored
+   * supplier id to be recognised. Before the fix only "Musa", "Musa Nig" ... were offered, none
+   * matched, and the purchase's own correction was asked about. */
+  it.each([
+    ['PAREN', 'Musa (Nig) Ltd', 'No, I bought 12 ankara from Musa (Nig) Ltd not 10', true],
+    ['STOP', 'Musa Trading Ltd.', 'No, I bought 12 ankara from Musa Trading Ltd. not 10', true],
+    ['OTHER', 'Musa (Nig) Ltd', 'No, I bought 12 ankara from Tunde (Nig) Ltd not 10', false],
+  ])('%s: the purchase from %s, then %j', async (id, supplier, text, replaces) => {
+    const business = await seed();
+    const fromSupplier = { ...TEN_ANKARA, supplierMention: supplier };
+    await send(
+      `bought 10 ankara from ${supplier} for 50k cash`,
+      `wamid.OR-PSUP-${id}`,
+      fromSupplier,
+    );
+    const before = await drafts(business.id);
+    expect(before.map((r) => r.state)).toEqual(['pending']);
+    expect(before[0]!.command).toMatchObject({ supplierMention: null });
+    expect(typeof (before[0]!.command as { supplierId?: unknown }).supplierId).toBe('string');
+    await send(text, `wamid.OR-PSUP-${id}-FIX`, {
+      ...fromSupplier,
+      supplierMention: id === 'OTHER' ? 'Tunde (Nig) Ltd' : supplier,
+      quantity: 12,
+    });
+    if (replaces) {
+      expect(stubSender.lastText).not.toBe(replies.correctionNotClear().text);
+      const rows = await drafts(business.id);
+      expect(rows.map((r) => `${r.intent}:${r.state}`)).toEqual([
+        'RecordPurchase:superseded',
+        'RecordPurchase:pending',
+      ]);
+      expect(rows[1]!.command).toMatchObject({ quantity: 12, supplierMention: null });
+      expect(rows[1]!.command).toMatchObject({
+        supplierId: (before[0]!.command as { supplierId: string }).supplierId,
+      });
+    } else {
+      expect(stubSender.lastText).toBe(replies.correctionNotClear().text);
+      expect(await drafts(business.id)).toEqual(before);
+    }
+  });
+
   /* A payee in a one-figure head after a correction (independent review of #449 at 4185f07): the
    * expense was replaced and the payment to Musa dropped. Now it is asked about. */
   it('"No, 6k not 5k. Paid Musa 6k, not 5k" leaves the waiting expense as it was', async () => {
