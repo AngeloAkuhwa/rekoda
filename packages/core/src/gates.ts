@@ -3157,19 +3157,36 @@ function trailingNameCorrection(text: string): boolean {
  * Ada."): no record verb, no figure, and nothing beyond the change but a connector, punctuation or a
  * closing. A change that carries goods, a figure or another party ("change customer to Ada 2 bags at
  * 5k", "switch to Ada 2 caps for Musa") is not set aside (independent review of #449 at cc18a8a). */
-function nameChangeAlone(clause: string): boolean {
+function nameChangeAlone(clause: string, held?: { readonly words: ReadonlySet<string> }): boolean {
   if (/\d/u.test(clause) || recordSegments(clause).length > 0) return false;
   const body = clause.replace(/^[\s.,;:!?]*(?:(?:and|then)(?![\p{L}\p{N}]))?[\s,]*/iu, '');
   const match = NAME_CORRECTION.exec(body);
   if (!match || match.index !== 0) return false;
-  /* The rest of the new name: a hyphenated or apostrophized name ("Ada-Ige", "O'Neil") and up to two
-   * more capitalised words ("change customer to Ada Ige"; Codex on #449 at f6131e7). A lower-case or
-   * further word is still something else. */
-  const rest = body
-    .slice(match[0].length)
-    .replace(/^(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{Lu}\p{L}*(?:[-'’]\p{L}+)*){0,2}(?![\p{L}\p{N}])/u, '');
+  /* The rest of the new name: a hyphenated or apostrophized name ("Ada-Ige", "O'Neil") and one more
+   * capitalised word ("change customer to Ada Ige"; Codex on #449 at f6131e7). A part that could be
+   * a count, a figure, a joiner, a verb, a record's label or the draft's goods ("Ada Two Bags", "Ada
+   * With Musa", "Ada Owes Me", "Ada Fuel"; independent review of #449 at f3e3029) is still something
+   * else, as is a lower-case or further word. */
+  let rest = body.slice(match[0].length);
+  const continuation =
+    /^(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{Lu}\p{L}*(?:[-'’]\p{L}+)*)?(?![\p{L}\p{N}])/u.exec(rest)![0];
+  const parts = continuation.toLowerCase().match(/\p{L}+/gu) ?? [];
+  if (
+    parts.every(
+      (part) =>
+        !NAME_CONTINUATION_STOP.test(part) &&
+        !new RegExp(String.raw`^${NUMBER_WORD}$`, 'iu').test(part) &&
+        !UNIT_WORDS.has(part) &&
+        !(held?.words.has(part) ?? false),
+    )
+  )
+    rest = rest.slice(continuation.length);
   return rest === '' || CORRECTION_CLOSING.test(rest) || /^[\s.,;:!?]*$/u.test(rest);
 }
+
+/* Words that never continue a new name (see `nameChangeAlone`). */
+const NAME_CONTINUATION_STOP =
+  /^(?:one|a|an|and|or|with|plus|also|too|me|us|him|her|them|to|for|from|at|of|on|in|by|not|no|paid|pay|pays|paying|owe|owes|owed|owing|bought|buy|buys|sold|sell|sells|spent|spend|gave|give|got|took|sent|send|received|ordered|order|fee|fees|delivery|transport|fuel|diesel|rent|cash|transfer|pos|deposit|balance|total|each|naira|k|discount|price|amount|quantity|qty)$/iu;
 
 /* A clause that corrects a figure of the draft by naming its field ("Price is 50k", "the amount was
  * 60k", "quantity 4"). */
@@ -3951,7 +3968,12 @@ function heldGoodsSubject(
   };
   /* The field the correction names, the draft's quantity ("No, the quantity sold was 4 not 3"; Codex
    * on #449 at f6131e7). */
-  if (QUANTITY_LABEL.test(tokens.at(-1) ?? '') && subjectAlone(tokens.slice(0, -1))) return true;
+  if (
+    names.length > 0 &&
+    QUANTITY_LABEL.test(tokens.at(-1) ?? '') &&
+    subjectAlone(tokens.slice(0, -1))
+  )
+    return true;
   for (const name of names) {
     if (name.length === 0 || name.length >= tokens.length + 1) continue;
     const tail = tokens.slice(tokens.length - name.length);
@@ -4701,6 +4723,39 @@ function heldNamesWithVerbsFused(
  */
 export function correctionCarriesAnotherRecord(
   text: string,
+  stored?: Record<string, unknown>,
+  customerNames: readonly string[] = [],
+): boolean {
+  if (carriesAnotherRecord(text, stored, customerNames)) return true;
+  /* A part payment or a quantity named in the corrected head (Codex on #449 at f6131e7) is one
+   * correction only with nothing after the replaced figure: the trailing-record reader does not yet
+   * see a record with no figure ("…, also bought rice", "… to Ada"), so these heads must not make that
+   * reachable (independent review of #449 at f3e3029). */
+  return NEW_HEAD.test(text) && !nothingAfterCorrection(text);
+}
+
+/* The corrected heads added in the f6131e7 round: a part-payment qualifier before the correcting
+ * "not", or a quantity label as the subject. */
+const NEW_HEAD = new RegExp(
+  String.raw`(?<![\p{L}\p{N}])(?:(?:${PAYMENT_PART})[^\S\n]+not|(?:quantity|qty|number|count)(?:[^\S\n]+of[^\S\n]+\p{L}+)?[^\S\n]+\p{L}+[^\S\n]+(?:was|were|is|are))(?![\p{L}\p{N}])`,
+  'iu',
+);
+
+/** Whether nothing but punctuation or a closing follows the last correcting "not <figure>". */
+function nothingAfterCorrection(text: string): boolean {
+  const pairs = [
+    ...text.matchAll(
+      /(?<![\p{L}\p{N}])not[^\S\n]+(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?/giu,
+    ),
+  ];
+  const last = pairs.at(-1);
+  if (!last) return false;
+  const rest = text.slice(last.index + last[0].length);
+  return /^[\s.,;:!?]*$/u.test(rest) || CORRECTION_CLOSING.test(rest);
+}
+
+function carriesAnotherRecord(
+  text: string,
   /* The waiting draft's command, whose unchanged figures a restated record may repeat. */
   stored?: Record<string, unknown>,
   /* The names this message gives the draft's own customer (its token's display values), so "no, Ada
@@ -4808,7 +4863,7 @@ export function correctionCarriesAnotherRecord(
        * full stop is (Codex on #449 at 0199d2a). */
       const withoutChange = text
         .split(/(?<=[.;,!?\n])|(?=[^\S\n]+(?:and|then)(?![\p{L}\p{N}]))/iu)
-        .filter((clause) => !nameChangeAlone(clause))
+        .filter((clause) => !nameChangeAlone(clause, held))
         .join('');
       if (withoutChange !== text && restatesDraft(withoutChange.replace(/[\s.,;:!?]+$/u, ''), held))
         return false;
