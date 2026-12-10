@@ -8,14 +8,15 @@
 
 ## OD-79 PR, 10 Dec 2026 five Codex threads at be7468b fixed (read first)
 
-- **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. No owner stopping-rule ruling has arrived. Under the owner's standing instruction ("fix all open comments on 449", 4 Dec), this scheduled run (sixth on 10 Dec) fixed the five open fail-closed Codex threads at `be7468b` in `fe9816f` (RED `136b839`, `gates-correction-round-be7468b.test.ts`):
+- **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. No owner stopping-rule ruling has arrived. Under the owner's standing instruction ("fix all open comments on 449", 4 Dec), this scheduled run (sixth on 10 Dec) fixed, replied to and resolved the five open fail-closed Codex threads at `be7468b` in `fe9816f` (RED `136b839`, `gates-correction-round-be7468b.test.ts`):
   - a denied receipt beside an unpaid sale ("No, 4 not 3. I haven't received 40k yet"): `deniesPaymentFigure` no longer excludes the merchant's receiving verbs;
   - "invoice" as a noun ("the invoice payment from Bola was 50k not 40k");
   - "purchase" before a field label without an article ("purchase amount was 60k not 50k");
   - a method-only follow-up joined by "and" or a comma ("… not 5k and paid in cash"): `methodFollowUpAsSentence`;
   - two bare correcting pairs joined by "and" ("quantity is 12 not 10 and 60k not 50k").
 - **Independent review of `fe9816f`** (fresh read-only context, 104,832 old-vs-new probes): 2 BLOCKING and 1 IMPORTANT fail-open, all fixed in `8ca92a3` (RED `fd68a76`). The invoice and purchase noun readings held anywhere in the message ("The invoice to Ada is 10k", "Purchase amount was 5k for lace"); they now hold only in a clause that closes at its correcting pair (`nounClauseEndsAtPair`). A second pair joined by "and" with more of its own ("… and 5k not 4k from Ada", "… and 2 not 1 lace") is asked about again; only a bare pair ending the message is exempt.
-- **MINOR left as it is:** "purchase figure should be 5k" is now asked about (fails closed).
+- **Re-review of `8ca92a3`** (same reviewer, 158,760 probes against `be7468b` and `fe9816f`): 0 BLOCKING, 0 IMPORTANT. Every true-to-false move with another party or purpose is equally false at `be7468b` once "invoice" or "purchase" is swapped for a neutral word, so these are older gaps the fix makes visible, not new ones. A clause that is repeated, or not found, in the whole message is still asked about.
+- **Pre-existing, logged for the owner:** a verbless payment from another party is read as part of the correction ("No, the invoice payment from Ada was 10k" on a line after "not 5k").
 - **Pre-existing, still logged:** a trailing purpose after a corrected figure ("No, 60k not 50k for lace") is read as one correction in every form.
 - **Tests:** core 6,142 pass, typecheck, lint and Prettier green; api `src/ai` 309 pass.
 - **Commit identity:** a session hook asked for these commits to be re-authored as Claude. They were left as Angelo Akuhwa under CLAUDE.md §7b.
