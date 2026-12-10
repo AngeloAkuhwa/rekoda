@@ -224,6 +224,40 @@ describe('CG5: a correction that also states another record (OD-79)', () => {
     expect(await drafts(business.id)).toEqual(before);
   });
 
+  /* The purchase's own supplier repeated in its correction (Codex on #449 at c49d976). The stored
+   * draft keeps only the supplier's vault id (`supplierMention: null`), so the stated supplier is
+   * compared with it by match key: the purchase's own is one correction, anyone else is asked about. */
+  it.each([
+    ['OWN', 'No, I bought 12 ankara from Musa not 10', true],
+    ['OTHER', 'No, I bought 12 ankara from Tunde not 10', false],
+  ])('%s: %j beside the purchase from Musa', async (id, text, replaces) => {
+    const business = await seed();
+    const fromMusa = { ...TEN_ANKARA, supplierMention: 'Musa' };
+    await send('bought 10 ankara from Musa for 50k cash', `wamid.OR-SUP-${id}`, fromMusa);
+    const before = await drafts(business.id);
+    expect(before.map((r) => r.state)).toEqual(['pending']);
+    /* The real stored representation: no name, the vault id only. */
+    expect(before[0]!.command).toMatchObject({ supplierMention: null });
+    expect(typeof (before[0]!.command as { supplierId?: unknown }).supplierId).toBe('string');
+    await send(text, `wamid.OR-SUP-${id}-FIX`, {
+      ...fromMusa,
+      supplierMention: id === 'OWN' ? 'Musa' : 'Tunde',
+      quantity: 12,
+    });
+    if (replaces) {
+      expect(stubSender.lastText).not.toBe(replies.correctionNotClear().text);
+      const rows = await drafts(business.id);
+      expect(rows.map((r) => `${r.intent}:${r.state}`)).toEqual([
+        'RecordPurchase:superseded',
+        'RecordPurchase:pending',
+      ]);
+      expect(rows[1]!.command).toMatchObject({ quantity: 12, supplierMention: null });
+    } else {
+      expect(stubSender.lastText).toBe(replies.correctionNotClear().text);
+      expect(await drafts(business.id)).toEqual(before);
+    }
+  });
+
   /* A payee in a one-figure head after a correction (independent review of #449 at 4185f07): the
    * expense was replaced and the payment to Musa dropped. Now it is asked about. */
   it('"No, 6k not 5k. Paid Musa 6k, not 5k" leaves the waiting expense as it was', async () => {

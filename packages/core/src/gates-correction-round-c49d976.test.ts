@@ -1,0 +1,99 @@
+/**
+ * The six open Codex threads on #449 at 2c5b7a9 and c49d976 (OD-79, OWN-102(2)). Each over-asked:
+ * a single correction was read as carrying another record, so the merchant was asked and the wrong
+ * draft stayed. Each "more after it" case keeps another record asked about.
+ */
+import { describe, expect, it } from 'vitest';
+import { correctionCarriesAnotherRecord } from './gates.js';
+
+const fuel = { intent: 'RecordExpense', description: 'fuel', amount: 5_000, category: 'fuel' };
+const capsToBola = {
+  intent: 'RecordSale',
+  customer: { kind: 'mention', mention: 'Bola' },
+  items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
+  reportedPayment: 30_000,
+};
+const capsToBolaUnpaid = { ...capsToBola, reportedPayment: null };
+
+describe('a figure before a passive correction verb (Codex on #449 at 2c5b7a9)', () => {
+  it.each(['No, 6k was paid not 5k', 'No, 6k was spent on fuel not 5k', 'No, 6k was spent not 5k'])(
+    '%s is one correction',
+    (text) => {
+      expect(correctionCarriesAnotherRecord(text, fuel)).toBe(false);
+    },
+  );
+  it.each([
+    'No, 6k was spent on diesel not 5k',
+    'No, 6k was paid not 5k. 3k was spent on diesel',
+    'No, 6k was paid to Musa not 5k',
+    'No, 6k was paid not 5k and 2k was spent on rice',
+  ])('another purpose or record is still asked about: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, fuel)).toBe(true);
+  });
+});
+
+describe('a payment channel together with a time (Codex on #449 at 2c5b7a9)', () => {
+  it.each([
+    'No, I paid 6k via Opay yesterday not 5k',
+    'No, I paid 6k by debit card yesterday not 5k',
+    'No, I paid 6k yesterday via GTBank not 5k',
+  ])('%s is one correction', (text) => {
+    expect(correctionCarriesAnotherRecord(text, fuel)).toBe(false);
+  });
+  it.each([
+    'No, I paid 6k via Opay yesterday for diesel not 5k',
+    'No, I paid 6k via Opay yesterday not 5k. Paid 3k for diesel',
+    'No, I paid 6k via Opay yesterday to Musa not 5k',
+  ])('more after it is still asked about: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, fuel)).toBe(true);
+  });
+});
+
+describe('a comma-separated payment denial (Codex on #449 at 2c5b7a9)', () => {
+  it.each(["No, I didn't pay 5k, I paid 6k", 'No, I did not pay 5k, I paid 6k'])(
+    '%s is one correction',
+    (text) => {
+      expect(correctionCarriesAnotherRecord(text, fuel)).toBe(false);
+    },
+  );
+  it.each([
+    "No, I didn't pay 5k, I paid 6k, I paid 3k for diesel",
+    "No, I didn't pay 5k, I paid 6k for diesel",
+    "No, I didn't pay 5k, Ada paid 6k",
+    "No, I didn't pay 5k, I paid 6k and 2k",
+  ])('more after it is still asked about: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, fuel)).toBe(true);
+  });
+});
+
+describe('a payment time after a corrected deposit (Codex on #449 at c49d976)', () => {
+  it.each([
+    'No, Bola paid 40k upfront not 30k on Monday',
+    'No, Bola paid 40k deposit not 30k yesterday',
+  ])('%s is one correction', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBola, ['Bola'])).toBe(false);
+  });
+  it.each([
+    'No, Bola paid 40k upfront not 30k on Monday for rice',
+    'No, Bola paid 40k upfront not 30k on Monday, Ada paid 20k',
+    'No, Bola paid 40k upfront not 30k on Monday to Ada',
+  ])('more after it is still asked about: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBola, ['Bola'])).toBe(true);
+  });
+});
+
+describe('a per-item qualifier on a corrected unit price (Codex on #449 at c49d976)', () => {
+  it.each(['No, sold 3 caps at 50k per cap not 40k', 'No, sold 3 caps at 50k per caps not 40k'])(
+    '%s is one correction',
+    (text) => {
+      expect(correctionCarriesAnotherRecord(text, capsToBolaUnpaid, ['Bola'])).toBe(false);
+    },
+  );
+  it.each([
+    'No, sold 3 caps at 50k per bag not 40k',
+    'No, sold 3 caps at 50k per cap not 40k. Sold 2 bags at 5k',
+    'No, sold 3 caps at 50k per cap to Ada not 40k',
+  ])('another item or record is still asked about: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBolaUnpaid, ['Bola'])).toBe(true);
+  });
+});
