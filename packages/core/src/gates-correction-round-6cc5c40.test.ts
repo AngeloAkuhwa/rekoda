@@ -99,3 +99,29 @@ describe('the held sale lines joined by and in a payment correction (Codex on #4
     expect(correctionCarriesAnotherRecord(text, capsAndBagsToBola, [])).toBe(true);
   });
 });
+
+describe('fail-opens around the 6cc5c40 fixes (independent review of #449 at 1839929)', () => {
+  it.each([
+    'Sorry, sold 3 caps at 40k and 2 bags at 5k and 3 caps to Bola, she paid 50k not 40k',
+    'Sorry, sold 3 caps at 40k and 2 bags at 5k and 2 bags to Bola, she paid 50k not 40k',
+    'Sorry, sold 3 caps at 40k and 2 bags at 5k and 3 for 40k to Bola, she paid 50k not 40k',
+    'Sorry, sold 3 caps at 40k and 2 bags at 5k and 3, she paid 50k not 40k',
+    'Sorry, sold 3 caps at 40k, 2 bags at 5k and 3 caps to Bola, she paid 50k not 40k',
+    'Sorry, sold 3 caps at 40k and 2 bags at 5k at 40k to Bola, she paid 50k not 40k',
+  ])('a third group of the held goods is another record: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsAndBagsToBola, [])).toBe(true);
+  });
+  it.each([
+    'No, 4 not 3. I never sold 3 caps. 3 hats at 40k to Ada',
+    'No, 4 not 3. I never sold 3 caps, just 3 hats at 40k',
+    'No, 4 not 3. I never sold 3 caps, 3 hats at 40k instead',
+  ])('a verbless sale after a denial is another record: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBola, [])).toBe(true);
+  });
+  it.each([
+    'No, 4 caps not 3. I never sold 2 bags at 5k to Bola, 2 bags at 5k to Ada',
+    'No, 4 caps not 3. Not sold 3 caps, 2 bags at 5k to Ada',
+  ])('a verbless sale after a denial is another record (two lines): %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsAndBagsToBola, [])).toBe(true);
+  });
+});
