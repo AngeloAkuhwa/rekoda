@@ -1500,8 +1500,9 @@ const HEAD_AMOUNT_QUALIFIER = new RegExp(String.raw`(?:^|\s+)${AMOUNT_QUALIFIER}
 /* A part payment of the record's own total ("paid 40k deposit", "paid 40k upfront", "paid a 40k
  * deposit"): the record's own payment, never a second record (Codex on #449 at 0199d2a). */
 const PAYMENT_PART = String.raw`(?:(?:as\s+(?:a\s+|the\s+|my\s+)?)?(?:deposit|down\s*payment|part\s*payment)|upfront|up\s+front|in\s+advance)`;
+/* A comma may stand before how or when it was paid ("I paid 6k, cash"; Codex on #449 at 2601444). */
 const PAYMENT_ONLY = new RegExp(
-  String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?(?:\s+${AMOUNT_QUALIFIER})?(?:\s+a(?=\s*(?:₦|NGN|N)?\s*\d))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?(?:\s+(?:cash|transfer|pos|already|in\s+full|${PAYMENT_PART}|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|(?:in|by|via|through|with|using)\s+${PAYMENT_CHANNEL}|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|orders?|sale))))*(?:[\s,;.-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?)?${PAYMENT_CLOSING}[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
+  String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?(?:\s+${AMOUNT_QUALIFIER})?(?:\s+a(?=\s*(?:₦|NGN|N)?\s*\d))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?(?:(?:\s*,)?\s+(?:cash|transfer|pos|already|in\s+full|${PAYMENT_PART}|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|(?:in|by|via|through|with|using)\s+${PAYMENT_CHANNEL}|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|orders?|sale))))*(?:[\s,;.-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?)?${PAYMENT_CLOSING}[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
   'iu',
 );
 /* The merchant's own destination at the end of a payment, with what may close it, perhaps after when
@@ -1905,9 +1906,10 @@ const RECORD_SENTENCE_BREAK = /[.!?](?!\d)|\n/u;
 /* A figure, perhaps a receipt's source or the merchant's own destination, perhaps the part of the
  * payment it is ("paid 40k deposit by transfer"; Codex on #449 at 5ac1f9e), perhaps when it was paid
  * ("paid 6k today by transfer"; Codex on #449 at 8d94cb5), then the word that introduces how ("using"
- * too; Codex on #449 at 514854e). */
+ * too; Codex on #449 at 514854e), perhaps after a comma ("paid 6k, by transfer"; Codex on #449 at
+ * 2601444). */
 const METHOD_AFTER_FIGURE = new RegExp(
-  String.raw`\d(?:\s*[km])?(?:\s+from\s+\p{L}+(?:\s+\p{L}+){0,2}|\s+(?:to|into)\s+(?:me|us|(?:my|our)\s+(?:own\s+)?(?:account|bank|acct|shop|business|store|pos|wallet)(?:\s+(?:account|bank|acct|wallet))?))?(?:\s+${PAYMENT_PART})?(?:\s+(?:${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)))?\s+(?:in|by|via|through|with|using)(?:\s+(?:a|an|the|my|our|her|his|their))?(?:\s+bank)?\s*$`,
+  String.raw`\d(?:\s*[km])?(?:\s+from\s+\p{L}+(?:\s+\p{L}+){0,2}|\s+(?:to|into)\s+(?:me|us|(?:my|our)\s+(?:own\s+)?(?:account|bank|acct|shop|business|store|pos|wallet)(?:\s+(?:account|bank|acct|wallet))?))?(?:\s+${PAYMENT_PART})?(?:\s+(?:${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)))?(?:\s*,)?\s+(?:in|by|via|through|with|using)(?:\s+(?:a|an|the|my|our|her|his|their))?(?:\s+bank)?\s*$`,
   'iu',
 );
 /** Whether "transfer" after this text is how a payment was made, not a record of its own: right after
@@ -1934,6 +1936,10 @@ function paymentMethodTransfer(before: string, after: string, tail: string | nul
   const sentence = before.split(RECORD_SENTENCE_BREAK).at(-1) ?? '';
   return new RegExp(RECORD_VERB_AT.source, 'iu').test(sentence);
 }
+
+/* A future auxiliary between a payer and the payment verb ("Bola will pay the balance"). */
+const FUTURE_PAYER_AUXILIARY =
+  /(?<![\p{L}\p{N}])(?:will|would|shall|go|gonna|(?:is|are|am)\s+going\s+to)\s*$/iu;
 
 /** Whether a figure follows "for the order" before the next record verb. */
 function orderNounHasFigures(text: string, end: number): boolean {
@@ -2581,7 +2587,9 @@ function recordsStated(
       (PAYMENT_VERB.test(segment.verb) || SETTLES.test(segment.verb)) &&
       paysShare(text, segment) &&
       (otherNamedPayer(
-        text.slice(0, segment.index),
+        /* A promise to pay the rest ("Bola will pay the balance tomorrow") is read by whose it is, as
+         * the paid share is (Codex on #449 at 2601444). */
+        text.slice(0, segment.index).replace(FUTURE_PAYER_AUXILIARY, ' '),
         denied?.party ?? payment.party ?? null,
         whole,
       ) ||
@@ -3886,7 +3894,7 @@ function heldNameAuxiliaryExpanded(text: string, parties: readonly (readonly str
 /* The second pair may name its field between the figure and the correcting phrase ("and 6k delivery
  * fee not 5k"; Codex on #449 at 514854e); any other word there is still read as goods. */
 const AND_FIGURE_AFTER_CORRECTION = new RegExp(
-  String.raw`(?<![\p{L}\p{N}])(?:not|instead\s+of|rather\s+than)\s+(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?\s*,?\s*(?:and|&|plus)\s+(?:₦|NGN|N)?\s*\d(?![\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?(?:\s+(?:${FIELD}|delivery))?\s+(?:not|instead\s+of|rather\s+than)\s+(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?[\s.!]*$)`,
+  String.raw`(?<![\p{L}\p{N}])(?:not|instead\s+of|rather\s+than)\s+(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?\s*,?\s*(?:and|&|plus)\s+(?:₦|NGN|N)?\s*\d(?![\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?(?:\s+(?:${FIELD}|delivery))?\s+(?:not|instead\s+of|rather\s+than)\s+(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?${PAYMENT_CLOSING}[\s,.;!:&-]*$)`,
   'iu',
 );
 
