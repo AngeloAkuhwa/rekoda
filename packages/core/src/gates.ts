@@ -3577,16 +3577,6 @@ function writtenAmountsAsFigures(
   heldWords: ReadonlySet<string> | null | undefined = null,
   heldNames: readonly (readonly string[])[] = [],
 ): string {
-  const names: [number, number][] = [];
-  for (const words of parties ?? []) {
-    const name = words.map((w) => w.replace(/[^\p{L}\p{N}_]/gu, '')).filter((w) => w !== '');
-    if (name.length === 0) continue;
-    const at = new RegExp(
-      String.raw`(?<![\p{L}\p{N}])${name.join(String.raw`\s+`)}(?![\p{L}\p{N}])`,
-      'giu',
-    );
-    for (const m of text.matchAll(at)) names.push([m.index, m.index + m[0].length]);
-  }
   /* "One" right after a record verb counts that record's goods ("Bola ordered one cap"; Codex on #449
    * at 7440a8c); elsewhere ("the one I sold") it is no figure. */
   text = text.replace(ONE_AFTER_VERB, (_one, verb: string, gap: string) => `${verb}${gap}1`);
@@ -3607,6 +3597,18 @@ function writtenAmountsAsFigures(
     (_q, verb: string, gap: string, quantity: string) =>
       `${verb}${gap}${/^half/iu.test(quantity) ? '0.5' : '1'}`,
   );
+  /* The held names' places, read after the replacements above shift the text (Codex on #449 at
+   * cab6849: "half a" read as 0.5 moved a later "Two Sisters" out of its range). */
+  const names: [number, number][] = [];
+  for (const words of parties ?? []) {
+    const name = words.map((w) => w.replace(/[^\p{L}\p{N}_]/gu, '')).filter((w) => w !== '');
+    if (name.length === 0) continue;
+    const at = new RegExp(
+      String.raw`(?<![\p{L}\p{N}])${name.join(String.raw`\s+`)}(?![\p{L}\p{N}])`,
+      'giu',
+    );
+    for (const m of text.matchAll(at)) names.push([m.index, m.index + m[0].length]);
+  }
   /* The figure is the words' own value, so a quantity spelt out reads as the digits would ("sold
    * three caps at 50k not 40k" restates the draft's 3 caps; Codex on #449 at 7bdfd2d, 166a825 and
    * aafb685). Words with no single value stay a figure that is no draft's (failing closed). */
