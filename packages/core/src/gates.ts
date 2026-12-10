@@ -1451,7 +1451,10 @@ const SAME_PAYER =
  * at c5f075f). A purpose, a party or anything else after it ("paid 6k for diesel",
  * "paid 6k on diesel", "paid the mechanic 6k", "paid 6k as well") is a record of its own. */
 /* When a payment was made ("yesterday evening", "last month"; Codex on #449 at aafb685). */
-const PAYMENT_WHEN = String.raw`(?:now|just\s+now|(?:today|yesterday|tonight)(?:\s+(?:morning|afternoon|evening|night))?|this\s+(?:morning|afternoon|evening|week|month)|last\s+(?:night|week|month))`;
+/* A part of the day after a weekday ("on Friday evening"; Codex on #449 at e4b2832). */
+const PART_OF_DAY = String.raw`(?:\s+(?:morning|afternoon|evening|night))?`;
+/* "In the morning" too (Codex on #449 at e4b2832). */
+const PAYMENT_WHEN = String.raw`(?:now|just\s+now|in\s+the\s+(?:morning|afternoon|evening)|at\s+night|(?:today|yesterday|tonight)(?:\s+(?:morning|afternoon|evening|night))?|this\s+(?:morning|afternoon|evening|week|month)|last\s+(?:night|week|month))`;
 /* How it was made, a named wallet or bank app included ("via opay"; Codex on #449 at aafb685). */
 /* A channel a payment was made through, a named Nigerian bank included ("via GTBank", "through
  * Zenith Bank"; Codex on #449 at 5713a56). Read only after "in", "by", "via", "through" or "with". */
@@ -1485,13 +1488,13 @@ const HEAD_AMOUNT_QUALIFIER = new RegExp(String.raw`(?:^|\s+)${AMOUNT_QUALIFIER}
 /* The payment's own balance may follow it in the next sentence ("Bola paid 40k cash. Balance is
  * 110k"; Codex on #449 at f550fa0): `recordSegments` leaves that sentence on the payment. */
 const PAYMENT_ONLY = new RegExp(
-  String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?(?:\s+${AMOUNT_QUALIFIER})?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?(?:\s+(?:cash|transfer|pos|already|in\s+full|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|(?:in|by|via|through|with)\s+${PAYMENT_CHANNEL}|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|orders?|sale))))*(?:[\s,;.-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?)?${PAYMENT_CLOSING}[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
+  String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?(?:\s+${AMOUNT_QUALIFIER})?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?(?:\s+(?:cash|transfer|pos|already|in\s+full|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|(?:in|by|via|through|with)\s+${PAYMENT_CHANNEL}|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|orders?|sale))))*(?:[\s,;.-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?)?${PAYMENT_CLOSING}[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
   'iu',
 );
 /* The merchant's own destination at the end of a payment, with what may close it, perhaps after when
  * or how it was paid ("into my account yesterday", "to me by transfer"; Codex on #449 at 16a35b1). */
 const OWN_DESTINATION = new RegExp(
-  String.raw`\s(?:to|into)\s(?:me|us|(?:my|our)\s(?:own\s)?(?:account|bank|acct|shop|business|store|pos|wallet)(?:\s(?:account|bank|acct|wallet))?)(?=(?:\s+(?:cash|transfer|pos|already|in\s+full|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|(?:in|by|via|through|with)\s+${PAYMENT_CHANNEL}))*${PAYMENT_CLOSING}[\s,.;!:&-]*$)`,
+  String.raw`\s(?:to|into)\s(?:me|us|(?:my|our)\s(?:own\s)?(?:account|bank|acct|shop|business|store|pos|wallet)(?:\s(?:account|bank|acct|wallet))?)(?=(?:\s+(?:cash|transfer|pos|already|in\s+full|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|(?:in|by|via|through|with)\s+${PAYMENT_CHANNEL}))*${PAYMENT_CLOSING}[\s,.;!:&-]*$)`,
   'iu',
 );
 /* How a payment was made, after its figure ("in cash", "by transfer", "via GTBank"): no purpose or
@@ -1508,7 +1511,7 @@ const BALANCE_BEFORE =
  * included ("from Bola on Tuesday"; Codex on #449 at 5650fa7). A name's own hyphen or apostrophe is
  * part of it ("from Ada-Marie", "from O'Neil"; Codex on #449 at 2269231 and 82c71f9). */
 const PAYMENT_SOURCE = new RegExp(
-  String.raw`\sfrom\s(\p{L}+(?:[-'’]\p{L}+)*(?:\s(?!(?:today|yesterday|tonight|this|last|on|cash|transfer|pos|in|by|via|through|with|already)(?![\p{L}\p{N}]))[\p{L}\p{N}]+(?:[-'’][\p{L}\p{N}]+)*){0,2})((?:\s(?:${PAYMENT_WHEN}|(?:on|last|this)\s(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|cash|transfer|pos|already|(?:in|by|via|through|with)\s${PAYMENT_CHANNEL}))*[\s,.;!:&-]*)$`,
+  String.raw`\sfrom\s(\p{L}+(?:[-'’]\p{L}+)*(?:\s(?!(?:today|yesterday|tonight|this|last|on|cash|transfer|pos|in|by|via|through|with|already)(?![\p{L}\p{N}]))[\p{L}\p{N}]+(?:[-'’][\p{L}\p{N}]+)*){0,2})((?:\s(?:${PAYMENT_WHEN}|(?:on|last|this)\s(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|cash|transfer|pos|already|(?:in|by|via|through|with)\s${PAYMENT_CHANNEL}))*[\s,.;!:&-]*)$`,
   'iu',
 );
 /* With the gerund ("I finished receiving the balance from Ada"; Codex on #449 at dbbe2ad). */
@@ -3209,7 +3212,7 @@ function partyAfterCorrection(
 
 /* When or how a payment was made, closing a clause ("yesterday", "in cash", "on Monday"). */
 const PAYMENT_QUALIFIER_TAIL = new RegExp(
-  String.raw`(?:\s+(?:${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|cash|transfer|pos|already|(?:in|by|via|through|with)\s+${PAYMENT_CHANNEL}))+\s*$`,
+  String.raw`(?:\s+(?:${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|cash|transfer|pos|already|(?:in|by|via|through|with)\s+${PAYMENT_CHANNEL}))+\s*$`,
   'iu',
 );
 /** Whether a purpose follows a corrected payment's correcting phrase, perhaps after its method, that
@@ -3397,7 +3400,7 @@ const HEAD_ITEM_TIME =
  * #449 at acc5f96), how ("in cash"), and the merchant's own destination ("to me", "into my account"),
  * in any order (Codex on #449 at 8d94cb5). */
 const HEAD_PAYMENT_METHOD = String.raw`(?:cash|transfer|pos|(?:in|by|via|through|with)\s+(?:cash|transfer|bank\s+transfer|pos|card))`;
-const HEAD_PAYMENT_TIME = String.raw`(?:${PAYMENT_WHEN}|(?:(?:on|last|this)\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))`;
+const HEAD_PAYMENT_TIME = String.raw`(?:${PAYMENT_WHEN}|(?:(?:on|last|this)\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY})`;
 const HEAD_OWN_DESTINATION = String.raw`(?:(?:to|into)\s+(?:me|us|(?:my|our)\s+(?:own\s+)?(?:account|bank|acct|shop|business|store|pos|wallet)(?:\s+(?:account|bank|acct|wallet))?))`;
 const HEAD_TIME_TAIL = new RegExp(
   String.raw`^(?:${HEAD_PAYMENT_METHOD}|${HEAD_PAYMENT_TIME})(?:\s+(?:${HEAD_PAYMENT_METHOD}|${HEAD_PAYMENT_TIME})){0,3}$`,
@@ -3416,6 +3419,12 @@ const PAYER_OUT =
   /(?<![\p{L}\p{N}])(?:(?:i|we)(?:\s+(?:have|had|already|just))*|already|just)\s*$/iu;
 const PAYER_IN =
   /(?<![\p{L}\p{N}])(?:(?:she|he|they)(?:\s+(?:has|have|had|already|just))*|already|just)\s*$/iu;
+
+/* A payment method closing a restated record's figures (see `restatesDraft`). */
+const RESTATED_METHOD = new RegExp(
+  String.raw`(?:^|\s+)(?:cash|transfer|pos|(?:in|by|via|through|with)\s+${PAYMENT_CHANNEL})$`,
+  'iu',
+);
 
 /* What may open a message before a restated record: an apology or a "no", nothing else. */
 const RESTATEMENT_OPENER =
@@ -3446,13 +3455,15 @@ function restatesDraft(text: string, held: HeldRecord): boolean {
       const gap = heldFigureGap(body.slice(end, figures[i + 1]!.index));
       if (!gap || !itemWordsHeld(gap[1], held.words)) return false;
     } else {
-      let after = body.slice(end).trim();
+      /* How the restated record was paid ("for 50k cash", "for 50k by transfer") is no party, purpose
+       * or goods of its own (Codex on #449 at e4b2832). */
+      let after = body.slice(end).trim().replace(RESTATED_METHOD, '');
       /* The draft's own customer named again ("sold 3 wigs at 30k to Bola, she paid 50k not 40k";
        * Codex on #449 at 9100718); any other name is another record's party. */
       const party =
         /^(.*?)\s*(?<![\p{L}\p{N}])to\s+([\p{L}\p{N}_]+(?:\s+[\p{L}\p{N}_]+){0,5})$/iu.exec(after);
       if (party && isParty(party[2]!.toLowerCase().split(/\s+/u), held.party))
-        after = party[1]!.trim();
+        after = party[1]!.trim().replace(RESTATED_METHOD, '');
       if (
         after !== '' &&
         after.toLowerCase() !== 'naira' &&
@@ -3513,6 +3524,32 @@ function expandContractedAuxiliary(text: string): string {
   );
 }
 
+/** The held customer's contracted name before a payment participle read as "<name> has" ("Bola's
+ * paid 50k"; Codex on #449 at e4b2832), as `expandContractedAuxiliary` reads "she's paid". */
+function heldNameAuxiliaryExpanded(text: string, parties: readonly (readonly string[])[]): string {
+  for (const words of parties) {
+    const name = words
+      .map((w) => w.replace(/[^\p{L}\p{N}_]/gu, ''))
+      .filter((w) => w !== '')
+      .join(String.raw`[^\S\n]+`);
+    if (name === '') continue;
+    text = text.replace(
+      new RegExp(
+        String.raw`(?<![\p{L}\p{N}])(${name})['’]s(?=[^\S\n]+(?:(?:just|already|also|finally|fully)[^\S\n]+)*(?:paid|sent|transferred|settled|cleared|deposited)(?![\p{L}\p{N}]))`,
+        'giu',
+      ),
+      (_m, held: string) => `${held} has`,
+    );
+  }
+  return text;
+}
+
+/* A later clause that only says one of the draft's fields stays as it was, with no figure, party or
+ * item of its own ("Price unchanged", "Same price", "Everything else is the same"; Codex on #449 at
+ * e4b2832). It leaves the correction sole. */
+const UNCHANGED_FIELD_CLAUSE =
+  /^\s*(?:(?:the\s+)?(?:price|amount|cost|rate|total|payment|everything\s+else|rest)(?:\s+(?:is|was|stays|remains))?(?:\s+still)?\s+(?:unchanged|the\s+same|same)|same\s+(?:price|amount|cost|rate|total))\s*$/iu;
+
 /** Whether a clause is only a payment by the merchant or a pronoun, with no party or purpose of its
  * own ("I paid 6k cash", "Paid 6k by transfer"). */
 function ownPaymentClause(clause: string): boolean {
@@ -3529,7 +3566,7 @@ function ownPaymentClause(clause: string): boolean {
 /* The record's own payment worded as a share with no figure, and nothing else: no party, no purpose
  * ("I paid in full", "Paid the balance", "I paid it in full"; Codex on #449 at acc5f96). */
 const OWN_RELATIVE_PAYMENT = new RegExp(
-  String.raw`^(?:paid|pay|pays|settled|cleared)(?:\s+(?:it|them|that|this))?\s+(?:in\s+full|fully|completely|everything|(?:the\s+)?(?:(?:full|entire|whole)\s+)?(?:balance|rest|remainder|outstanding(?:\s+balance)?|remaining\s+balance))(?:\s+(?:cash|transfer|pos|already|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|(?:in|by|via|through|with)\s+${PAYMENT_CHANNEL}))*${PAYMENT_CLOSING}[\s,.;!:-]*$`,
+  String.raw`^(?:paid|pay|pays|settled|cleared)(?:\s+(?:it|them|that|this))?\s+(?:in\s+full|fully|completely|everything|(?:the\s+)?(?:(?:full|entire|whole)\s+)?(?:balance|rest|remainder|outstanding(?:\s+balance)?|remaining\s+balance))(?:\s+(?:cash|transfer|pos|already|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|(?:in|by|via|through|with)\s+${PAYMENT_CHANNEL}))*${PAYMENT_CLOSING}[\s,.;!:-]*$`,
   'iu',
 );
 
@@ -3538,6 +3575,14 @@ function headSubject(rawBefore: string, held: HeldRecord | null, verb: string): 
   const words = before.trim().split(/\s+/u);
   /* "Then" is no subject: the one before it is ("Ada then bought"; CodeRabbit on #449 at 77c1e6d). */
   while (words.length > 1 && SUBJECT_FILLER.test(words.at(-1) ?? '')) words.pop();
+  /* A progressive auxiliary before a gerund is no subject: the one before it is ("I am buying",
+   * "we were buying", "Musa was buying"; Codex on #449 at e4b2832). Without the gerund "was" stays
+   * a connector ("it was paid"). */
+  if (/ing$/iu.test(verb))
+    while (words.length > 1 && PROGRESSIVE_AUXILIARY.test(words.at(-1) ?? '')) {
+      words.pop();
+      while (words.length > 1 && SUBJECT_FILLER.test(words.at(-1) ?? '')) words.pop();
+    }
   /* A subject labelled with a dash ("Ada - paid 50k not 40k") is checked like a colon label (Codex
    * on #449 at 6cd8353). */
   if (words.length > 1 && /^[-\u2013\u2014]+$/u.test(words.at(-1) ?? '')) {
@@ -3606,6 +3651,8 @@ function headSubject(rawBefore: string, held: HeldRecord | null, verb: string): 
   return isParty(payerSpan(before).words, held?.party);
 }
 const HEAD_SUBJECT = /^(?:i|we|she|he|they|customer)$/iu;
+/* The auxiliaries of a progressive head ("I am buying"; see `headSubject`). */
+const PROGRESSIVE_AUXILIARY = /^(?:am|is|are|was|were|be|been)$/iu;
 /* The merchant as a subject, with any punctuation around it. */
 const MERCHANT_SUBJECT = /^[^\p{L}\p{N}]*(?:i|we)[^\p{L}\p{N}]*$/iu;
 const HEAD_CONNECTOR =
@@ -3618,6 +3665,9 @@ const WRITTEN_AMOUNT = new RegExp(
   String.raw`(?<![\p{L}\p{N}])(?:(?:one|a)[^\S\n]+(?=(?:hundred|thousand|million)(?![\p{L}\p{N}])))?${NUMBER_WORD}(?:(?:[^\S\n]+|-)(?:and[^\S\n]+)?(?:one|${NUMBER_WORD}))*(?![\p{L}\p{N}])`,
   'giu',
 );
+
+/* "A dozen", "one dozen" or "half a dozen" (see `writtenAmountsAsFigures`). */
+const DOZEN_COUNT = /(?<![\p{L}\p{N}])(?:half[^\S\n]+a|an?|one)[^\S\n]+dozen(?![\p{L}\p{N}])/giu;
 
 /** The text with each amount written in words read as a figure ("spent six thousand naira on
  * diesel"; Codex on #449 at 9c01621): voice transcripts carry them (`voice-2` in the AI eval set).
@@ -3635,6 +3685,11 @@ function writtenAmountsAsFigures(
 ): string {
   /* "One" right after a record verb counts that record's goods ("Bola ordered one cap"; Codex on #449
    * at 7440a8c); elsewhere ("the one I sold") it is no figure. */
+  /* A count of dozens is one count ("a dozen caps" is 12 caps, "half a dozen" 6; Codex on #449 at
+   * e4b2832): its article is no quantity of one of its own. */
+  text = text.replace(DOZEN_COUNT, (count: string) =>
+    /^half/iu.test(count) ? '6' : /^(?:a|an|one)(?![\p{L}\p{N}])/iu.test(count) ? '12' : count,
+  );
   text = text.replace(ONE_AFTER_VERB, (_one, verb: string, gap: string) => `${verb}${gap}1`);
   /* "Half" right after a verb that moves goods counts that record's goods ("Sold half a bag of rice
    * to Ada"; Codex on #449 at 4584dfe); elsewhere ("paid half now") it is a share. It counts 0.5, with
@@ -4349,6 +4404,10 @@ export function correctionCarriesAnotherRecord(
   /* A contracted subject reads as spelt out everywhere below ("I've paid in full" as "I have paid in
    * full"; Codex on #449 at 8d94cb5), as the payment readers already read it. */
   text = expandContractedAuxiliary(text);
+  /* The held customer's own name contracted before a payment participle ("Bola's paid 50k") is
+   * "Bola has paid", as "she's paid" already is (Codex on #449 at e4b2832). Anyone else's
+   * contraction is left as it is, so still read as another party. */
+  if (stored) text = heldNameAuxiliaryExpanded(text, heldRecord(stored, customerNames).party);
   const named = stored
     ? heldNamesWithVerbsFused(text, withCorrectedCustomer(text, heldRecord(stored, customerNames)))
     : null;
@@ -4383,7 +4442,9 @@ export function correctionCarriesAnotherRecord(
     !joinedBeforeFigures &&
     messageClauses.length >= 1 &&
     plainCorrectionClause(messageClauses[0]!, numbered?.record.figures ?? null) &&
-    messageClauses.slice(1).every(ownPaymentClause);
+    messageClauses
+      .slice(1)
+      .every((clause) => ownPaymentClause(clause) || UNCHANGED_FIELD_CLAUSE.test(clause));
   const record = numbered ? { ...numbered.record, soleCorrection } : null;
   /* "Also" or "plus" opening a correction of the draft's own named field ("Also delivery fee 4k not
    * 3k" beside a sale holding a ₦3,000 delivery fee) adds no record: read as that correction alone
