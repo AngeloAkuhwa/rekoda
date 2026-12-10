@@ -229,3 +229,40 @@ describe("a sale's indirect object is no payee (Codex on #449 at b422a04)", () =
     },
   );
 });
+
+describe('two fail-closed phrasings from Codex on #449 at 835e017', () => {
+  const paymentFromBola = {
+    intent: 'RecordPayment',
+    customer: { kind: 'mention', mention: 'Bola' },
+    amount: 50_000,
+  };
+  const capsPurchase = {
+    intent: 'RecordPurchase',
+    items: [{ name: 'caps', quantity: 10, unitPrice: 2_000 }],
+  };
+  it('No, Bola has now paid 60k not 50k is one correction', () => {
+    expect(
+      correctionCarriesAnotherRecord('No, Bola has now paid 60k not 50k', paymentFromBola, [
+        'Bola',
+      ]),
+    ).toBe(false);
+  });
+  it('No, Musa has now paid 60k not 50k is still another record', () => {
+    expect(
+      correctionCarriesAnotherRecord('No, Musa has now paid 60k not 50k', paymentFromBola, [
+        'Bola',
+      ]),
+    ).toBe(true);
+  });
+  it('No, I bought a full 12 caps not 10 is one correction', () => {
+    expect(
+      correctionCarriesAnotherRecord('No, I bought a full 12 caps not 10', capsPurchase, []),
+    ).toBe(false);
+  });
+  it.each(['No, I bought a full 12 hats not 10', 'No, I bought a full 12 caps not 10 and a bag'])(
+    'another record is still another record: %s',
+    (text) => {
+      expect(correctionCarriesAnotherRecord(text, capsPurchase, [])).toBe(true);
+    },
+  );
+});
