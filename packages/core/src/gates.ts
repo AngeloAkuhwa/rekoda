@@ -4744,15 +4744,21 @@ const NEW_HEAD = new RegExp(
   'iu',
 );
 
+/* A correcting pair: "not", "instead of" or "rather than", then a figure in digits or in words ("not
+ * thirty thousand", "not three"; re-review of #449 at cfd7e5c). Built when first read, after
+ * `NUMBER_WORD`. */
+let correctingPair: RegExp | null = null;
+const CORRECTING_PAIR_SOURCE = (): RegExp =>
+  (correctingPair ??= new RegExp(
+    String.raw`(?<![\p{L}\p{N}])(?:not|instead[^\S\n]+of|rather[^\S\n]+than)[^\S\n]+(?:(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?|(?:one|${NUMBER_WORD})(?:[^\S\n]+(?:one|${NUMBER_WORD}|k))*(?![\p{L}\p{N}]))(?:[^\S\n]+naira)?`,
+    'giu',
+  ));
+
 /** Whether one of those heads stands before the last correcting "not <figure>" ("instead of" and
  * "rather than" too) and anything but punctuation or a closing follows it. A part payment after the
  * correction ("No, 60k not 50k. I paid 40k deposit") is read as before. */
 function newHeadWithMore(text: string): boolean {
-  const pairs = [
-    ...text.matchAll(
-      /(?<![\p{L}\p{N}])(?:not|instead[^\S\n]+of|rather[^\S\n]+than)[^\S\n]+(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?/giu,
-    ),
-  ];
+  const pairs = [...text.matchAll(CORRECTING_PAIR_SOURCE())];
   const last = pairs.at(-1);
   if (!last || !NEW_HEAD.test(text.slice(0, last.index))) return false;
   const rest = text.slice(last.index + last[0].length);
