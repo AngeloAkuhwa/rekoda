@@ -35,3 +35,59 @@ describe('half of another item in a verbless added clause (Codex on #449 at f613
     },
   );
 });
+
+const capsToBolaAt40k = capsToBola;
+
+describe('the full new name in a customer change (Codex on #449 at f6131e7)', () => {
+  it.each([
+    'No, sold 3 caps at 40k and change customer to Ada Ige',
+    'No, sold 3 caps at 40k and change customer to Ada-Ige',
+    "No, sold 3 caps at 40k and change customer to Ada O'Neil",
+    'No, sold 3 caps at 40k. Change customer to Ada Ige',
+  ])('%s is one correction', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBolaAt40k, [])).toBe(false);
+  });
+  it.each([
+    'No, sold 3 caps at 40k and change customer to Ada Ige 2 bags at 5k',
+    'No, sold 3 caps at 40k and change customer to Ada Ige and sold rice',
+    'No, sold 3 caps at 40k and change customer to Ada and rice',
+  ])('a change that carries more is still another record: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBolaAt40k, [])).toBe(true);
+  });
+});
+
+describe('a part payment in a corrected payment head (Codex on #449 at f6131e7)', () => {
+  it.each([
+    'No, she paid 40k deposit not 30k',
+    'No, she paid 40k upfront not 30k',
+    'No, Bola paid 40k in advance not 30k',
+    'No, she paid 40k as deposit not 30k',
+  ])('%s is one correction', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBolaPaid, [])).toBe(false);
+  });
+  it.each([
+    'No, Ada paid 40k deposit not 30k',
+    'No, she paid 40k deposit for rice not 30k',
+    'No, I sold 40k deposit not 30k',
+  ])('another party or item is still another record: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBolaPaid, [])).toBe(true);
+  });
+});
+
+describe('the quantity as the subject of a correction (Codex on #449 at f6131e7)', () => {
+  it.each([
+    'No, the quantity sold was 4 not 3',
+    'No, quantity sold was 4 not 3',
+    'No, the number of caps sold was 4 not 3',
+    'No, the qty sold was 4 not 3',
+  ])('%s is one correction', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBola, [])).toBe(false);
+  });
+  it.each([
+    'No, the number of bags sold was 4 not 3',
+    'No, the quantity of rice sold was 4 not 3',
+    'No, Ada quantity sold was 4 not 3',
+  ])('other goods or another party are still another record: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBola, [])).toBe(true);
+  });
+});
