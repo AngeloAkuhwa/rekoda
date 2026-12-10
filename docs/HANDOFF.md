@@ -17,7 +17,12 @@
   - earlier figures in a sole correction clause ("No, sold 3 caps at 50k to Bola not 40k"): allowed when the draft holds them; the head reader still checks each with its item words.
 - **Differential check** against `b009c04` (4,200 evaluations, five drafts): 0 results moved from one correction to asking; the 85 that moved to one correction each match what `b009c04` already returned for the plain phrasing (time removed, "0.5" for "half", "I paid 6k cash" for "I paid in full") or are the intended cases. No fail-open found.
 - **Tests:** core 5,889 pass, typecheck and Prettier green locally; api `src/ai` 309 pass.
-- **Status:** CODE COMPLETE, PR OPEN, not merged, not deployed. The owner merges (OWN-99). Codex review requested once on the new head. The owner's stopping-rule question is still open: rounds have found 3, 3, 5 and 6 fail-closed phrasings.
+- **Codex at `8d94cb5`** (exact-head CI all green there) posted three more fail-closed P2s, fixed in `825ccb5` (RED `02ee74e`, 13 more cases in the same file):
+  - the merchant's own destination in a corrected payment head ("Bola paid 50k to me not 40k"): accepted only beside a draft whose own payment comes in (`HEAD_INCOMING_TAIL`); beside an expense "she paid 6k to me" still asks, as "she paid me 6k" already did;
+  - a method after a time ("today in cash", "on Monday by transfer"): time and method read in either order, and `paymentMethodTransfer` (`METHOD_AFTER_FIGURE`) accepts a time between the figure and "by";
+  - a contracted subject ("I've paid in full"): expanded once at the gate's entry with `expandContractedAuxiliary`.
+    Differential check against `02ee74e` (14,400 evaluations, three drafts): 0 moved to asking, 186 moved to one correction, all the intended shapes. Core 5,902 pass; api `src/ai` 309 pass.
+- **Status:** CODE COMPLETE, PR OPEN, not merged, not deployed. The owner merges (OWN-99). The owner's stopping-rule question is still open: rounds have found 3, 3, 5, 6 and 3 fail-closed phrasings, none failing open in the last two.
 
 ## OD-79 PR, 4 Dec 2026 Codex round at 970df5a (history)
 
