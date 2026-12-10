@@ -1501,13 +1501,13 @@ const HEAD_AMOUNT_QUALIFIER = new RegExp(String.raw`(?:^|\s+)${AMOUNT_QUALIFIER}
  * deposit"): the record's own payment, never a second record (Codex on #449 at 0199d2a). */
 const PAYMENT_PART = String.raw`(?:(?:as\s+(?:a\s+|the\s+|my\s+)?)?(?:deposit|down\s*payment|part\s*payment)|upfront|up\s+front|in\s+advance)`;
 const PAYMENT_ONLY = new RegExp(
-  String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?(?:\s+${AMOUNT_QUALIFIER})?(?:\s+a(?=\s*(?:₦|NGN|N)?\s*\d))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?(?:\s+(?:cash|transfer|pos|already|in\s+full|${PAYMENT_PART}|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|(?:in|by|via|through|with)\s+${PAYMENT_CHANNEL}|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|orders?|sale))))*(?:[\s,;.-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?)?${PAYMENT_CLOSING}[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
+  String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?(?:\s+${AMOUNT_QUALIFIER})?(?:\s+a(?=\s*(?:₦|NGN|N)?\s*\d))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?(?:\s+(?:cash|transfer|pos|already|in\s+full|${PAYMENT_PART}|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|(?:in|by|via|through|with|using)\s+${PAYMENT_CHANNEL}|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|orders?|sale))))*(?:[\s,;.-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?)?${PAYMENT_CLOSING}[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
   'iu',
 );
 /* The merchant's own destination at the end of a payment, with what may close it, perhaps after when
  * or how it was paid ("into my account yesterday", "to me by transfer"; Codex on #449 at 16a35b1). */
 const OWN_DESTINATION = new RegExp(
-  String.raw`\s(?:to|into)\s(?:me|us|(?:my|our)\s(?:own\s)?(?:account|bank|acct|shop|business|store|pos|wallet)(?:\s(?:account|bank|acct|wallet))?)(?=(?:\s+(?:cash|transfer|pos|already|in\s+full|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|(?:in|by|via|through|with)\s+${PAYMENT_CHANNEL}))*${PAYMENT_CLOSING}[\s,.;!:&-]*$)`,
+  String.raw`\s(?:to|into)\s(?:me|us|(?:my|our)\s(?:own\s)?(?:account|bank|acct|shop|business|store|pos|wallet)(?:\s(?:account|bank|acct|wallet))?)(?=(?:\s+(?:cash|transfer|pos|already|in\s+full|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|(?:in|by|via|through|with|using)\s+${PAYMENT_CHANNEL}))*${PAYMENT_CLOSING}[\s,.;!:&-]*$)`,
   'iu',
 );
 /* How a payment was made, after its figure ("in cash", "by transfer", "via GTBank", "using cash";
@@ -1524,7 +1524,7 @@ const BALANCE_BEFORE =
  * included ("from Bola on Tuesday"; Codex on #449 at 5650fa7). A name's own hyphen or apostrophe is
  * part of it ("from Ada-Marie", "from O'Neil"; Codex on #449 at 2269231 and 82c71f9). */
 const PAYMENT_SOURCE = new RegExp(
-  String.raw`\sfrom\s(\p{L}+(?:[-'’]\p{L}+)*(?:\s(?!(?:today|yesterday|tonight|this|last|on|cash|transfer|pos|in|by|via|through|with|already)(?![\p{L}\p{N}]))[\p{L}\p{N}]+(?:[-'’][\p{L}\p{N}]+)*){0,2})((?:\s(?:${PAYMENT_WHEN}|(?:on|last|this)\s(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|cash|transfer|pos|already|(?:in|by|via|through|with)\s${PAYMENT_CHANNEL}))*[\s,.;!:&-]*)$`,
+  String.raw`\sfrom\s(\p{L}+(?:[-'’]\p{L}+)*(?:\s(?!(?:today|yesterday|tonight|this|last|on|cash|transfer|pos|in|by|via|through|with|using|already)(?![\p{L}\p{N}]))[\p{L}\p{N}]+(?:[-'’][\p{L}\p{N}]+)*){0,2})((?:\s(?:${PAYMENT_WHEN}|(?:on|last|this)\s(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|cash|transfer|pos|already|(?:in|by|via|through|with|using)\s${PAYMENT_CHANNEL}))*[\s,.;!:&-]*)$`,
   'iu',
 );
 /* With the gerund ("I finished receiving the balance from Ada"; Codex on #449 at dbbe2ad). */
@@ -3494,7 +3494,7 @@ function partyAfterCorrection(
 
 /* When or how a payment was made, closing a clause ("yesterday", "in cash", "on Monday"). */
 const PAYMENT_QUALIFIER_TAIL = new RegExp(
-  String.raw`(?:\s+(?:${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|cash|transfer|pos|already|(?:in|by|via|through|with)\s+${PAYMENT_CHANNEL}))+\s*$`,
+  String.raw`(?:\s+(?:${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|cash|transfer|pos|already|(?:in|by|via|through|with|using)\s+${PAYMENT_CHANNEL}))+\s*$`,
   'iu',
 );
 /** Whether a purpose follows a corrected payment's correcting phrase, perhaps after its method, that
@@ -3585,11 +3585,14 @@ function opensNextCorrection(
    * something else. */
   const ownWords =
     /^(\p{L}+(?:[-'’]\p{L}+)*(?:\s+\p{L}+(?:[-'’]\p{L}+)*)*?)(?:\s+(?:for|at)|\s*@)?$/iu.exec(lead);
+  /* An article before the item names nothing ("bought the fuel for 6k" beside "fuel for generator";
+   * Codex on #449 at a68bd8b); an article alone stays as it was read. */
+  const ownItem = ownWords?.[1]?.replace(/^(?:the|a|an)\s+(?=\p{L})/iu, '');
   const leadIsOwnItem =
     !!held &&
     !!ownWords &&
-    (itemWordsHeld(ownWords[1], held.words) ||
-      (held.figures !== null && itemWordsHeld(ownWords[1], held.descriptionWords)));
+    (itemWordsHeld(ownItem, held.words) ||
+      (held.figures !== null && itemWordsHeld(ownItem, held.descriptionWords)));
   /* Or the draft's own customer as the sale's indirect object: "No, I sold Bola 4 caps not 3" beside
    * Bola's sale is "sold 4 caps to Bola" (Codex on #449 at f550fa0). Only the draft's own names and
    * only with a sale's own verb: "sold Ada 4 caps" or "paid Bola 6k" is still something else. */
@@ -3737,7 +3740,7 @@ const PAYER_IN =
 
 /* A payment method closing a restated record's figures (see `restatesDraft`). */
 const RESTATED_METHOD = new RegExp(
-  String.raw`(?:^|\s+)(?:cash|transfer|pos|(?:in|by|via|through|with)\s+${PAYMENT_CHANNEL})$`,
+  String.raw`(?:^|\s+)(?:cash|transfer|pos|(?:in|by|via|through|with|using)\s+${PAYMENT_CHANNEL})$`,
   'iu',
 );
 
@@ -3958,14 +3961,14 @@ function methodFollowUpAsSentence(text: string): string {
 }
 
 const OWN_METHOD_PAYMENT = new RegExp(
-  String.raw`^(?:paid|pay|pays)(?:\s+(?:it|them|that|this))?(?:\s+(?:cash|transfer|pos|already|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|(?:in|by|via|through|with)\s+${PAYMENT_CHANNEL}))+${PAYMENT_CLOSING}[\s,.;!:-]*$`,
+  String.raw`^(?:paid|pay|pays)(?:\s+(?:it|them|that|this))?(?:\s+(?:cash|transfer|pos|already|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|(?:in|by|via|through|with|using)\s+${PAYMENT_CHANNEL}))+${PAYMENT_CLOSING}[\s,.;!:-]*$`,
   'iu',
 );
 
 /* The record's own payment worded as a share with no figure, and nothing else: no party, no purpose
  * ("I paid in full", "Paid the balance", "I paid it in full"; Codex on #449 at acc5f96). */
 const OWN_RELATIVE_PAYMENT = new RegExp(
-  String.raw`^(?:paid|pay|pays|settled|cleared)(?:\s+(?:it|them|that|this))?\s+(?:in\s+full|fully|completely|everything|(?:the\s+)?(?:(?:full|entire|whole)\s+)?(?:balance|rest|remainder|outstanding(?:\s+balance)?|remaining\s+balance))(?:\s+(?:cash|transfer|pos|already|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|(?:in|by|via|through|with)\s+${PAYMENT_CHANNEL}))*${PAYMENT_CLOSING}[\s,.;!:-]*$`,
+  String.raw`^(?:paid|pay|pays|settled|cleared)(?:\s+(?:it|them|that|this))?\s+(?:in\s+full|fully|completely|everything|(?:the\s+)?(?:(?:full|entire|whole)\s+)?(?:balance|rest|remainder|outstanding(?:\s+balance)?|remaining\s+balance))(?:\s+(?:cash|transfer|pos|already|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|(?:in|by|via|through|with|using)\s+${PAYMENT_CHANNEL}))*${PAYMENT_CLOSING}[\s,.;!:-]*$`,
   'iu',
 );
 
@@ -4308,9 +4311,10 @@ function withCorrectedCustomer(text: string, record: HeldRecord): HeldRecord {
   /* The corrected name whole, of up to three words ("it was Ada Ige not Bola"; Codex on #449 at
    * 92811e4), without the words that introduce it. */
   for (const m of text.matchAll(
-    /(?<![\p{L}\p{N}'’-])(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,2})[^\S\n]*,?[^\S\n]+not[^\S\n]+(\p{L}+(?:[^\S\n]+\p{L}+){0,2})(?![\p{L}\p{N}])/giu,
+    /(?<![\p{L}\p{N}'’-])(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,2})[^\S\n]*,?[^\S\n]+not[^\S\n]+(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,2})(?![\p{L}\p{N}])/giu,
   )) {
-    /* The held name whole, of up to three words ("Ada not Bola Ade Ige"; Codex on #449 at 89347bd). */
+    /* The held name whole, of up to three words ("Ada not Bola Ade Ige"; Codex on #449 at 89347bd),
+     * a hyphen or an apostrophe part of it ("Ada not O'Neil"; Codex on #449 at a68bd8b). */
     if (heldNamePrefix(m[2]!, heldNames) === null) continue;
     /* Read as held and payer names are, a hyphen or an apostrophe parting words ("Ada-Marie",
      * "O’Neil"; Codex on #449 at c5f075f). */
@@ -4373,6 +4377,13 @@ function heldNamePrefix(
  * ("Bola paid nothing, she only asked for the price"; Codex on #449 at acc5f96). */
 const DENIED_PAYMENT = String.raw`(?![^\S\n]+(?:nothing|no[^\S\n]+(?:money|kobo|naira|cash|payment))(?:(?:[^\S\n]+(?:yet|at[^\S\n]+all|${PAYMENT_WHEN}|(?:on|last|this)[^\S\n]+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))){1,2}[^\S\n]*[.!]?[^\S\n]*$|(?:[^\S\n]+(?:yet|at[^\S\n]+all))?[^\S\n]*(?:$|[.!?;\n](?![\s\S]*(?<![\p{L}\p{N}])(?:paid|pays|pay|paying|sent|send|sends|transferred|transfers|settled|settles|cleared|clears|deposited)(?![\p{L}\p{N}]))|,(?![\s\S]*(?:\d|(?<![\p{L}\p{N}])(?:paid|pays|pay|paying|sent|send|sends|transferred|transfers|settled|settles|cleared|clears|deposited|bought|buys|buy|buying|purchased|ordered|orders|order|took|takes|collected|sold|owes|owed|owing|gave|give|gives|giving|handed|hands)(?![\p{L}\p{N}]))))))`;
 
+/** A held name's words as a pattern, parted by space, a hyphen or an apostrophe, as the held names
+ * are read ("O'Neil" and "O’Neil" are held as "o neil"; Codex on #449 at a68bd8b). The words are
+ * letters, digits and underscores only, so they need no escaping. */
+function heldNameSource(name: string): string {
+  return name.split(' ').join(String.raw`(?:[^\S\n]+|[-'’])`);
+}
+
 /** Whether the customer a message corrects away from pays after that correction ("No, it was Ada not
  * Bola. Bola paid 40k cash", "customer is Ada. Bola paid 40k"; CodeRabbit on #449 at 92811e4): the
  * corrected sale is Ada's, so Bola's payment is not its own and is asked about. The held name still
@@ -4383,8 +4394,10 @@ function replacedCustomerPays(text: string, record: HeldRecord): boolean {
   const heldNames = new Set(party.map((name) => name.join(' ')));
   const replaced: { name: string; from: number }[] = [];
   for (const m of text.matchAll(
-    /(?<![\p{L}\p{N}])not[^\S\n]+(\p{L}+(?:[^\S\n]+\p{L}+){0,2})(?![\p{L}\p{N}])/giu,
+    /(?<![\p{L}\p{N}])not[^\S\n]+(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,2})(?![\p{L}\p{N}])/giu,
   )) {
+    /* A hyphen or an apostrophe is part of the replaced name, as in `withCorrectedCustomer` ("not
+     * O'Neil"; Codex on #449 at a68bd8b). */
     const held = heldNamePrefix(m[1]!, heldNames);
     if (held === null) continue;
     /* Read on from the end of the held name, not of the words captured after it. */
@@ -4421,7 +4434,7 @@ function replacedCustomerPays(text: string, record: HeldRecord): boolean {
   const fromReplaced = ({ name, from }: { name: string; from: number }): boolean => {
     const rest = text.slice(from);
     const receipt = new RegExp(
-      String.raw`(?<![\p{L}\p{N}])(?:received|receive|receives|receiving|collected|collect|collects|collecting|got|get)(?![\p{L}\p{N}])([^.;!?\n]{0,60}?)(?<![\p{L}\p{N}])from[^\S\n]+${name.split(' ').join(String.raw`[^\S\n]+`)}(?![\p{L}\p{N}])`,
+      String.raw`(?<![\p{L}\p{N}])(?:received|receive|receives|receiving|collected|collect|collects|collecting|got|get)(?![\p{L}\p{N}])([^.;!?\n]{0,60}?)(?<![\p{L}\p{N}])from[^\S\n]+${heldNameSource(name)}(?![\p{L}\p{N}])`,
       'giu',
     );
     for (const m of rest.matchAll(receipt)) {
@@ -4446,7 +4459,7 @@ function replacedCustomerPays(text: string, record: HeldRecord): boolean {
   const discountToReplaced = ({ name, from }: { name: string; from: number }): boolean => {
     const rest = text.slice(from);
     const give = new RegExp(
-      String.raw`(?<![\p{L}\p{N}])(?:gave|give|gives|giving)[^\S\n]+${name.split(' ').join(String.raw`[^\S\n]+`)}(?![\p{L}\p{N}])([^.;!?\n,]*)`,
+      String.raw`(?<![\p{L}\p{N}])(?:gave|give|gives|giving)[^\S\n]+${heldNameSource(name)}(?![\p{L}\p{N}])([^.;!?\n,]*)`,
       'giu',
     );
     for (const m of rest.matchAll(give)) {
@@ -4466,7 +4479,7 @@ function replacedCustomerPays(text: string, record: HeldRecord): boolean {
   if (replaced.some(discountToReplaced)) return true;
   return replaced.some(({ name, from }) =>
     new RegExp(
-      String.raw`(?<![\p{L}\p{N}])${name.split(' ').join(String.raw`[^\S\n]+`)}[^\S\n]*[,:]?(?:[^\S\n]+(?:has|have|had|just|only|already|also|fully|completely|finally))*[^\S\n]+(?:paid|pays|pay|paying|sent|send|sends|transferred|transfers|settled|settles|cleared|clears|deposited)(?![\p{L}\p{N}])${DENIED_PAYMENT}`,
+      String.raw`(?<![\p{L}\p{N}])${heldNameSource(name)}[^\S\n]*[,:]?(?:[^\S\n]+(?:has|have|had|just|only|already|also|fully|completely|finally))*[^\S\n]+(?:paid|pays|pay|paying|sent|send|sends|transferred|transfers|settled|settles|cleared|clears|deposited)(?![\p{L}\p{N}])${DENIED_PAYMENT}`,
       'iu',
     ).test(text.slice(from)),
   );
