@@ -3063,7 +3063,12 @@ interface HeldRecord {
    * `groupsNameHeldLines`). */
   readonly lines?: readonly HeldLine[];
   /* A purchase's own supplier, as words in order (["musa"]), if it names one. */
-  readonly supplier?: readonly string[];
+  readonly supplier?: readonly string[]; /* Each item name that holds a digit ("A4 paper"), as words with their digits (["a4", "paper"]),
+   * so the name's number is never read as a figure (Codex on #449 at b7ed937). */
+  readonly digitNames?: readonly (readonly string[])[];
+  /* Whether it is a sale with nothing paid, so "on credit" states its own payment (Codex on #449 at
+   * b7ed937). */
+  readonly onCredit?: boolean;
 }
 
 interface HeldLine {
@@ -3122,6 +3127,10 @@ function heldRecord(
     ...(supplier.length > 0 ? { supplier } : {}),
     holdsDiscount: kind === null || kind === 'RecordSale',
     holdsDeliveryFee: Number(command['deliveryFee'] ?? 0) > 0,
+    onCredit: kind === 'RecordSale' && command['reportedPayment'] === 0,
+    digitNames: names
+      .map((name) => name.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])
+      .filter((ws) => ws.some((w) => /\d/u.test(w)) && ws.some((w) => /\p{L}/u.test(w))),
     figures: draftFigures(command),
     words,
     names: names
@@ -3675,10 +3684,14 @@ function opensNextCorrection(
    * Only with the purchase's own verb, only as the last words before the correcting phrase, and only
    * when nothing follows the correction: "... not 10, I owe 5k for diesel" is asked about
    * (independent review of #449 at 9e0dfa0). */
+  /* So does a sale with nothing paid, stated with its own verb or as its customer's purchase ("No,
+   * Bola bought 4 caps on credit not 3"; Codex on #449 at b7ed937), under the same conditions. */
   const item =
     held.soleCorrection === true &&
-    held.ownVerb === OWN_VERBS['RecordPurchase'] &&
-    held.ownVerb.test(verb)
+    ((held.ownVerb === OWN_VERBS['RecordPurchase'] && held.ownVerb.test(verb)) ||
+      (held.onCredit === true &&
+        held.ownVerb === OWN_VERBS['RecordSale'] &&
+        (held.ownVerb.test(verb) || (customerBuys && CUSTOMER_BUYS.test(verb)))))
       ? timeless.replace(HEAD_ON_CREDIT, '')
       : timeless;
   if (item === '' && timeless !== '') return true;
@@ -4800,13 +4813,37 @@ function heldPartiesWithDigitsFused(
       return token;
     });
   }
-  if (!changed) return { text, record };
+  /* So are the draft's own item names that hold a digit ("A4 paper"; Codex on #449 at b7ed937),
+   * plural or not, and the fused word joins the draft's item words and names. */
+  const items = new Set<string>();
+  for (const words of record.digitNames ?? []) {
+    const whole = new RegExp(
+      String.raw`(?<![\p{L}\p{N}])${words.join(String.raw`[^\S\n]*`)}(?:e?s)?(?![\p{L}\p{N}])`,
+      'giu',
+    );
+    const token = fuse(words)[0]!;
+    text = text.replace(whole, () => {
+      items.add(token);
+      return token;
+    });
+  }
+  if (!changed && items.size === 0) return { text, record };
   return {
     text,
     record: {
       ...record,
-      party: record.party.map(fuse),
-      ...(record.heldParty ? { heldParty: record.heldParty.map(fuse) } : {}),
+      ...(changed
+        ? {
+            party: record.party.map(fuse),
+            ...(record.heldParty ? { heldParty: record.heldParty.map(fuse) } : {}),
+          }
+        : {}),
+      ...(items.size > 0
+        ? {
+            words: new Set([...record.words, ...items]),
+            names: [...record.names, ...[...items].map((token) => [token])],
+          }
+        : {}),
     },
   };
 }
@@ -5041,14 +5078,20 @@ let commaMethod: RegExp | null = null;
 /* The correcting pair straight after a comma-led method, perhaps after a comma ("…, cash, not 5k").
  * Built when first read, after `CORRECTING_PAIR_SOURCE`'s words. */
 let commaMethodPairSource: RegExp | null = null;
+/* How or when the replaced figure was paid, straight after the correcting pair. */
+let commaMethodOwnRun: RegExp | null = null;
 const commaMethodPair = (): RegExp =>
   (commaMethodPairSource ??= new RegExp(
     String.raw`^[^\S\n]*,?[^\S\n]*${CORRECTING_PAIR_SOURCE().source}`,
     'iu',
   ));
 /* The balance a payment leaves, straight after its method or its correcting pair. */
-const COMMA_METHOD_BALANCE =
-  /^[\s,;.-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?/iu;
+/* The balance may be written in words ("balance one hundred and thirty thousand", a voice
+ * transcript's form), as `carriesAnotherRecord` reads it (Codex on #449 at b7ed937). */
+const COMMA_METHOD_BALANCE = new RegExp(
+  String.raw`^[\s,;.-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?|${WRITTEN_AMOUNT.source})(?:\s+(?:left|remaining|outstanding))?`,
+  'iu',
+);
 /* A promise to pay or settle ("Bola will pay the balance tomorrow"; Codex on #449 at 2601444). */
 const PROMISED_PAYMENT =
   /(?<![\p{L}\p{N}])(?:will|would|shall|go|gonna|going[^\S\n]+to)[^\S\n]+(?:pay|settle|clear)(?![\p{L}\p{N}])/giu;
@@ -5072,9 +5115,12 @@ function newFormWithMore(text: string): boolean {
      * 7290bf9) and the balance the payment leaves ("She paid 50k, cash, balance 110k", as
      * `PAYMENT_ONLY` reads it; Codex on #449 at d7da10c) are the payment's own, once each, in that
      * order. Anything else after them is still more. */
+    /* The replaced figure may carry its own method or time ("…, cash, not 5k cash"; Codex on #449
+     * at b7ed937), once, before the balance. */
     const rest = text
       .slice(m.index + m[0].length)
       .replace(commaMethodPair(), '')
+      .replace((commaMethodOwnRun ??= new RegExp(`^${METHOD_RUN()}`, 'iu')), '')
       .replace(COMMA_METHOD_BALANCE, '');
     if (!onlyClosingLeft(rest)) return true;
   }

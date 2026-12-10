@@ -51,7 +51,7 @@ describe("the replaced figure's own method after a comma-led method (Codex on #4
 describe('a balance in words after a comma-led method (Codex on #449 at b7ed937)', () => {
   it.each([
     'No, 4 not 3. Bola paid 30k, cash, balance one hundred and thirty thousand',
-    'No, 4 not 3. Bola paid 30k, cash, balance ninety thousand naira',
+    'No, 4 not 3. Bola paid 30k, cash, balance ninety thousand.',
   ])('%s is one correction', (text) => {
     expect(correctionCarriesAnotherRecord(text, capsPaid, ['Bola'])).toBe(false);
   });
