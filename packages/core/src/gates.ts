@@ -1489,8 +1489,11 @@ const SPEND_FIGURE_BEFORE = new RegExp(
 const HEAD_AMOUNT_QUALIFIER = new RegExp(String.raw`(?:^|\s+)${AMOUNT_QUALIFIER}$`, 'iu');
 /* The payment's own balance may follow it in the next sentence ("Bola paid 40k cash. Balance is
  * 110k"; Codex on #449 at f550fa0): `recordSegments` leaves that sentence on the payment. */
+/* A part payment of the record's own total ("paid 40k deposit", "paid 40k upfront", "paid a 40k
+ * deposit"): the record's own payment, never a second record (Codex on #449 at 0199d2a). */
+const PAYMENT_PART = String.raw`(?:(?:as\s+(?:a\s+|the\s+|my\s+)?)?(?:deposit|down\s*payment|part\s*payment)|upfront|up\s+front|in\s+advance)`;
 const PAYMENT_ONLY = new RegExp(
-  String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?(?:\s+${AMOUNT_QUALIFIER})?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?(?:\s+(?:cash|transfer|pos|already|in\s+full|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|(?:in|by|via|through|with)\s+${PAYMENT_CHANNEL}|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|orders?|sale))))*(?:[\s,;.-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?)?${PAYMENT_CLOSING}[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
+  String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?(?:\s+${AMOUNT_QUALIFIER})?(?:\s+a(?=\s*(?:₦|NGN|N)?\s*\d))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?(?:\s+(?:cash|transfer|pos|already|in\s+full|${PAYMENT_PART}|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|(?:in|by|via|through|with)\s+${PAYMENT_CHANNEL}|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|orders?|sale))))*(?:[\s,;.-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?)?${PAYMENT_CLOSING}[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
   'iu',
 );
 /* The merchant's own destination at the end of a payment, with what may close it, perhaps after when
@@ -3227,19 +3230,41 @@ function joinTimeComma(text: string): string {
 
 /* A figure as a field correction writes it: "4k", "₦4,000", "4000 naira". */
 const HELD_FIELD_FIGURE = String.raw`(?:₦|n)?\d[\d,]*(?:\.\d+)?\s*(?:k|m|naira)?`;
+/** A correction of a named field the waiting draft holds, its delivery fee or its discount ("delivery
+ * fee 4k not 3k", "discount should be 4k"), as a pattern source; null when it holds neither. */
+function heldFieldCorrection(stored: Record<string, unknown>): string | null {
+  const fields: string[] = [];
+  if (Number(stored['deliveryFee'] ?? 0) > 0)
+    fields.push(String.raw`(?:delivery|shipping)(?:\s+(?:fee|fees|charge|charges|cost))?`);
+  if (Number(stored['discount'] ?? 0) > 0) fields.push('discount');
+  if (fields.length === 0) return null;
+  const field = String.raw`(?:the\s+)?(?:${fields.join('|')})`;
+  return String.raw`(?:${field}\s+(?:(?:is|was)\s+)?${HELD_FIELD_FIGURE}\s*,?\s+(?:not|instead\s+of|rather\s+than)\s+${HELD_FIELD_FIGURE}|${field}\s+(?:should\s+be|is|was)\s+${HELD_FIELD_FIGURE})`;
+}
+
+/** Whether a clause only corrects a named field the waiting draft holds ("Discount 3k not 2k"
+ * beside a sale with a ₦2,000 discount), at most after an additive word: that clause adds no record,
+ * so a correction before it stays sole (Codex on #449 at 0199d2a). */
+function heldFieldCorrectionClause(
+  clause: string,
+  stored: Record<string, unknown> | null,
+): boolean {
+  const correction = stored ? heldFieldCorrection(stored) : null;
+  if (correction === null) return false;
+  return new RegExp(
+    String.raw`^\s*(?:(?:also|plus|additionally|and),?\s+)?${correction}[\s,]*$`,
+    'iu',
+  ).test(clause);
+}
+
 /** Text with "also", "plus" or "additionally" removed where it opens a clause that only corrects a
  * named field the waiting draft holds: its delivery fee ("Also delivery fee 4k not 3k", "Plus the
  * delivery fee should be 4k") or its discount ("Plus discount 4k not 3k"). A field the draft does not
  * hold ("Also delivery fee 4k" beside a sale with none), or a clause with anything else in it, keeps
  * its additive word and is read as before (Codex on #449 at e146754). */
 function withoutAdditiveFieldCorrections(text: string, stored: Record<string, unknown>): string {
-  const fields: string[] = [];
-  if (Number(stored['deliveryFee'] ?? 0) > 0)
-    fields.push(String.raw`(?:delivery|shipping)(?:\s+(?:fee|fees|charge|charges|cost))?`);
-  if (Number(stored['discount'] ?? 0) > 0) fields.push('discount');
-  if (fields.length === 0) return text;
-  const field = String.raw`(?:the\s+)?(?:${fields.join('|')})`;
-  const correction = String.raw`(?:${field}\s+(?:(?:is|was)\s+)?${HELD_FIELD_FIGURE}\s*,?\s+(?:not|instead\s+of|rather\s+than)\s+${HELD_FIELD_FIGURE}|${field}\s+(?:should\s+be|is|was)\s+${HELD_FIELD_FIGURE})`;
+  const correction = heldFieldCorrection(stored);
+  if (correction === null) return text;
   const additive = new RegExp(
     String.raw`(^|[.;!?\n])(\s*)(?:also|plus|additionally),?\s+(?=${correction}\s*(?:$|[.;!?\n]))`,
     'giu',
@@ -3436,7 +3461,7 @@ function opensNextCorrection(
     .trim()
     /* A copula alone links the payment to its figure ("the amount I paid was 6k not 5k"; Codex on
      * #449 at 803c7eb). Anything before it is still read ("what I paid for diesel was 6k"). */
-    .replace(/^(?:was|is)$/iu, '');
+    .replace(/^(?:was|is|were|are)$/iu, '');
   /* "Paid me", "paid us" is money coming in: a sale's or an order's own payment, another record
    * beside a purchase or an expense. */
   const pronoun =
@@ -3823,6 +3848,10 @@ function headSubject(rawBefore: string, held: HeldRecord | null, verb: string): 
     if (MERCHANT_RECEIVES.test(verb) && MERCHANT_SUBJECT.test(words.at(-1) ?? '')) return true;
     return !MERCHANT_RECEIVES.test(verb) && isParty(payerSpan(before).words, held?.party);
   }
+  /* The held goods as the subject of their own verb, after nothing but an opener ("No, the caps sold
+   * were 4 not 3"; Codex on #449 at 0199d2a): a passive restatement of the waiting record, never
+   * another party. Other goods ("the bags sold were 4") stay a record of their own. */
+  if (held?.ownVerb?.test(verb) && heldGoodsSubject(words, held.names)) return true;
   const last = words.at(-1) ?? '';
   const token = last.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
   /* A payer given as a label ("Ada: paid 50k not 40k") is checked like any named payer (Codex on
@@ -3883,6 +3912,27 @@ function headSubject(rawBefore: string, held: HeldRecord | null, verb: string): 
   return isParty(payerSpan(words.join(' ')).words, held?.party);
 }
 const HEAD_SUBJECT = /^(?:i|we|she|he|they|customer)$/iu;
+/** Whether the head's words are one of the held item names, perhaps after an article, with nothing
+ * before them but an opener or connector (see `headSubject`). */
+function heldGoodsSubject(
+  words: readonly string[],
+  names: readonly (readonly string[])[],
+): boolean {
+  const tokens = words.map((word) => word.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase());
+  /* Punctuation inside the subject ("No, the, caps") is not a plain subject. */
+  if (words.slice(1).some((word, i) => /[^\p{L}\p{N}]/u.test(word) && i < words.length - 2))
+    return false;
+  for (const name of names) {
+    if (name.length === 0 || name.length >= tokens.length + 1) continue;
+    const tail = tokens.slice(tokens.length - name.length);
+    if (!tail.every((token, i) => token === name[i])) continue;
+    const rest = tokens.slice(0, tokens.length - name.length);
+    if (/^(?:the|my|our|those|these)$/u.test(rest.at(-1) ?? '')) rest.pop();
+    if (rest.length === 0) return true;
+    if (rest.length === 1 && HEAD_CONNECTOR.test(rest[0]!)) return true;
+  }
+  return false;
+}
 /* The auxiliaries of a progressive head ("I am buying"; see `headSubject`). */
 /* Words that only mark the speaker's stance (see `headSubject`). */
 const STANCE_ADVERB = /^(?:actually|really|indeed)$/iu;
@@ -4682,7 +4732,12 @@ export function correctionCarriesAnotherRecord(
     plainCorrectionClause(messageClauses[0]!, numbered?.record.figures ?? null) &&
     messageClauses
       .slice(1)
-      .every((clause) => ownPaymentClause(clause) || UNCHANGED_FIELD_CLAUSE.test(clause));
+      .every(
+        (clause) =>
+          ownPaymentClause(clause) ||
+          UNCHANGED_FIELD_CLAUSE.test(clause) ||
+          heldFieldCorrectionClause(clause, stored ?? null),
+      );
   const record = numbered ? { ...numbered.record, soleCorrection } : null;
   /* "Also" or "plus" opening a correction of the draft's own named field ("Also delivery fee 4k not
    * 3k" beside a sale holding a ₦3,000 delivery fee) adds no record: read as that correction alone
@@ -4714,8 +4769,11 @@ export function correctionCarriesAnotherRecord(
      * other record before the change ("Sorry, spent 40k on diesel. Change customer to Ada") is not
      * the draft restated, and stays counted below. */
     if (held?.figures && trailingNameCorrection(text)) {
+      /* Split where `trailingNameCorrection` does, "and" and "then" included, so a change joined by
+       * a conjunction ("sold 3 caps at 40k and change customer to Ada") is set aside as one after a
+       * full stop is (Codex on #449 at 0199d2a). */
       const withoutChange = text
-        .split(/(?<=[.;,!?\n])/u)
+        .split(/(?<=[.;,!?\n])|(?=[^\S\n]+(?:and|then)(?![\p{L}\p{N}]))/iu)
         .filter((clause) => !(NAME_CORRECTION.test(clause) && recordSegments(clause).length === 0))
         .join('');
       if (withoutChange !== text && restatesDraft(withoutChange.replace(/[\s.,;:!?]+$/u, ''), held))
