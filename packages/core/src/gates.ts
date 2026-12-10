@@ -4812,7 +4812,11 @@ const ANOTHER_FIGURE =
 
 /** Whether the text after the last correcting "not <figure>" ("instead of", "rather than") adds a
  * figure of its own. */
-function anotherFigureAfterCorrection(text: string): boolean {
+function anotherFigureAfterCorrection(raw: string): boolean {
+  /* Each run of space read as one, and the correcting pairs scanned only when such a figure is there
+   * at all, so a long run of spaces is never rescanned (CI on #449 at a704d5a). */
+  const text = raw.replace(/[^\S\n]+/gu, ' ');
+  if (!ANOTHER_FIGURE.test(text)) return false;
   const last = [...text.matchAll(CORRECTING_PAIR_SOURCE())].at(-1);
   return !!last && ANOTHER_FIGURE.test(text.slice(last.index + last[0].length));
 }
