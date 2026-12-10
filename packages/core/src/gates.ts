@@ -3344,9 +3344,13 @@ function opensNextCorrection(
   if (!held) return /^\p{L}+$/u.test(timeless);
   /* A purchase bought on credit says how its own goods were paid for, never another item or purpose
    * ("No, bought 12 ankara on credit not 10" beside an unpaid purchase; Codex on #449 at e9119bf).
-   * Only with the purchase's own verb, and only as the last words before the correcting phrase. */
+   * Only with the purchase's own verb, only as the last words before the correcting phrase, and only
+   * when nothing follows the correction: "... not 10, I owe 5k for diesel" is asked about
+   * (independent review of #449 at 9e0dfa0). */
   const item =
-    held.ownVerb === OWN_VERBS['RecordPurchase'] && held.ownVerb.test(verb)
+    held.soleCorrection === true &&
+    held.ownVerb === OWN_VERBS['RecordPurchase'] &&
+    held.ownVerb.test(verb)
       ? timeless.replace(HEAD_ON_CREDIT, '')
       : timeless;
   if (item === '' && timeless !== '') return true;
@@ -3943,6 +3947,9 @@ function replacedCustomerPays(text: string, record: HeldRecord): boolean {
         .at(-1)!;
       const negated = NEGATED_BEFORE.test(before) && DISCOUNT_DENIABLE.test(what);
       if (!negated && !DISCOUNT_NOTHING.test(what)) return true;
+      /* A denial explains only while nothing after it moves money: "I gave Bola nothing, she paid me
+       * 2k" is still a payment (independent review of #449 at 9e0dfa0). */
+      if (MONEY_MOVES.test(rest.slice(m.index + m[0].length))) return true;
     }
     return false;
   };
@@ -3955,6 +3962,9 @@ function replacedCustomerPays(text: string, record: HeldRecord): boolean {
   );
 }
 
+/* A verb that moves money or goods, anywhere in the text. */
+const MONEY_MOVES =
+  /(?<![\p{L}\p{N}])(?:paid|pays|pay|paying|sent|send|sends|transferred|transfers|settled|settles|cleared|clears|deposited|gave|give|gives|giving|bought|sold|ordered|owes|owed|owe|refunded|returned)(?![\p{L}\p{N}])/iu;
 /* A negation ending the words before a receipt or a gift ("I have not", "I never", "I didn't"). */
 const NEGATED_BEFORE =
   /(?<![\p{L}\p{N}])(?:not|never|didn['’]?t|haven['’]?t|hasn['’]?t|hadn['’]?t|don['’]?t|doesn['’]?t)(?:[^\S\n]+(?:yet|even|been|ever))*[^\S\n]*$/iu;
