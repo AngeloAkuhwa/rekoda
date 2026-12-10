@@ -4400,9 +4400,11 @@ function replacedCustomerPays(text: string, record: HeldRecord): boolean {
      * O'Neil"; Codex on #449 at a68bd8b). */
     const held = heldNamePrefix(m[1]!, heldNames);
     if (held === null) continue;
-    /* Read on from the end of the held name, not of the words captured after it. */
+    /* Read on from the end of the held name, not of the words captured after it. Every held name
+     * is the replaced customer's, so any of them paying is ("not Ada-Marie. Ada paid 30k" beside
+     * Ada-Marie, also held as Ada; independent review of #449 at 79ccce3), as for "customer is". */
     const groupStart = m.index + m[0].length - m[1]!.length;
-    replaced.push({ name: held.name, from: groupStart + held.end });
+    for (const name of heldNames) replaced.push({ name, from: groupStart + held.end });
   }
   for (const m of text.matchAll(
     /(?<![\p{L}\p{N}])(?:(?:change|changed|switch|make)[^\S\n]+(?:the[^\S\n]+|it[^\S\n]+)?(?:customer|buyer|client|name|payer)?[^\S\n]*to|(?:customer|buyer|client|payer)[^\S\n]+(?:should[^\S\n]+be|is|was))[^\S\n]+(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,2})(?![\p{L}\p{N}])/giu,
