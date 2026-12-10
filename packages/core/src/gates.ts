@@ -1463,10 +1463,10 @@ const PAYMENT_WHEN = String.raw`(?:now|just\s+now|in\s+the\s+(?:morning|afternoo
 const NAMED_BANK = String.raw`(?:gt\s*bank|gtb|zenith|access|uba|first\s*bank|fcmb|fidelity|sterling|wema|union\s+bank|stanbic(?:\s+ibtc)?|ecobank|polaris|keystone|providus|alat)(?:\s+bank)?`;
 /**
  * A channel may carry an article or possessive and a card or bank qualifier ("by debit card", "with a
- * bank transfer", "with my debit card"): how the record's own payment moved, never a second record
- * (Codex on #449 at cab6849).
+ * bank transfer", "with my debit card", "with her debit card"): how the record's own payment moved,
+ * never a second record (Codex on #449 at cab6849 and a704d5a).
  */
-const PAYMENT_CHANNEL = String.raw`(?:(?:a|an|the|my|our)\s+)?(?:(?:debit|credit|atm|visa|verve|mastercard|bank|mobile|online)\s+)?(?:cash|transfer|bank\s+transfer|pos|bank|card|opay|palmpay|moniepoint|kuda|paystack|ussd|${NAMED_BANK})`;
+const PAYMENT_CHANNEL = String.raw`(?:(?:a|an|the|my|our|her|his|their)\s+)?(?:(?:debit|credit|atm|visa|verve|mastercard|bank|mobile|online)\s+)?(?:cash|transfer|bank\s+transfer|pos|bank|card|opay|palmpay|moniepoint|kuda|paystack|ussd|${NAMED_BANK})`;
 /* A conversational closing that states nothing ("Bola paid 40k. Thanks", "paid 40k abeg"; Codex on
  * #449 at f12d1c8). */
 const PAYMENT_CLOSING = String.raw`(?:[\s,.;!:&-]+(?:thanks|thank\s+(?:you|u)|thx|please|pls|abeg|o|oh|sir|ma))*`;
@@ -1908,7 +1908,7 @@ const RECORD_SENTENCE_BREAK = /[.!?](?!\d)|\n/u;
  * ("paid 6k today by transfer"; Codex on #449 at 8d94cb5), then the word that introduces how ("using"
  * too; Codex on #449 at 514854e). */
 const METHOD_AFTER_FIGURE = new RegExp(
-  String.raw`\d(?:\s*[km])?(?:\s+from\s+\p{L}+(?:\s+\p{L}+){0,2}|\s+(?:to|into)\s+(?:me|us|(?:my|our)\s+(?:own\s+)?(?:account|bank|acct|shop|business|store|pos|wallet)(?:\s+(?:account|bank|acct|wallet))?))?(?:\s+(?:${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)))?\s+(?:in|by|via|through|with|using)(?:\s+(?:a|bank))?\s*$`,
+  String.raw`\d(?:\s*[km])?(?:\s+from\s+\p{L}+(?:\s+\p{L}+){0,2}|\s+(?:to|into)\s+(?:me|us|(?:my|our)\s+(?:own\s+)?(?:account|bank|acct|shop|business|store|pos|wallet)(?:\s+(?:account|bank|acct|wallet))?))?(?:\s+(?:${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)))?\s+(?:in|by|via|through|with|using)(?:\s+(?:a|an|the|my|our|her|his|their))?(?:\s+bank)?\s*$`,
   'iu',
 );
 /** Whether "transfer" after this text is how a payment was made, not a record of its own: right after
