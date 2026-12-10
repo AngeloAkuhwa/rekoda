@@ -224,6 +224,26 @@ describe('CG5: a correction that also states another record (OD-79)', () => {
     expect(await drafts(business.id)).toEqual(before);
   });
 
+  /* A stored supplier name longer than three words is offered whole (Codex on #449 at e28c3cd). */
+  it('"No, I bought 12 ankara from Musa Trading Company Limited not 10" replaces the purchase from that supplier', async () => {
+    const business = await seed();
+    const name = 'Musa Trading Company Limited';
+    const fromMusa = { ...TEN_ANKARA, supplierMention: name };
+    await send(`bought 10 ankara from ${name} for 50k cash`, 'wamid.OR-SUP-LONG', fromMusa);
+    const before = await drafts(business.id);
+    expect(before[0]!.command).toMatchObject({ supplierMention: null });
+    await send(`No, I bought 12 ankara from ${name} not 10`, 'wamid.OR-SUP-LONG-FIX', {
+      ...fromMusa,
+      quantity: 12,
+    });
+    expect(stubSender.lastText).not.toBe(replies.correctionNotClear().text);
+    const rows = await drafts(business.id);
+    expect(rows.map((r) => `${r.intent}:${r.state}`)).toEqual([
+      'RecordPurchase:superseded',
+      'RecordPurchase:pending',
+    ]);
+  });
+
   /* The purchase's own supplier repeated in its correction (Codex on #449 at c49d976). The stored
    * draft keeps only the supplier's vault id (`supplierMention: null`), so the stated supplier is
    * compared with it by match key: the purchase's own is one correction, anyone else is asked about. */
