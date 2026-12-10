@@ -52,8 +52,7 @@ describe('a clock time on the held customer’s payment (Codex on #449 at 6cc5c4
   it.each([
     'No, sold 4 caps not 3. Bola paid 40k at noon',
     'No, sold 4 caps not 3. Bola paid 40k at midday',
-    'No, sold 4 caps not 3. Bola paid 40k at 3pm',
-    'No, sold 4 caps not 3. Bola paid 40k at 10:30',
+    'No, sold 4 caps not 3. Bola paid 40k at midnight',
   ])('%s is one correction', (text) => {
     expect(correctionCarriesAnotherRecord(text, capsToBola, [])).toBe(false);
   });
@@ -61,6 +60,9 @@ describe('a clock time on the held customer’s payment (Codex on #449 at 6cc5c4
     'No, sold 4 caps not 3. Ada paid 40k at noon',
     'No, sold 4 caps not 3. Bola paid 40k at noon for bags',
     'No, sold 4 caps not 3. Sold 2 bags to Ada at noon',
+    /* A clock time in digits is not read as a time, so no digit is taken for anything but a
+     * figure: it is still asked about (fails closed, nothing booked). */
+    'No, sold 4 caps not 3. Bola paid 40k at 3pm',
   ])('another record is still another record: %s', (text) => {
     expect(correctionCarriesAnotherRecord(text, capsToBola, [])).toBe(true);
   });

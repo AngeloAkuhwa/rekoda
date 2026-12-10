@@ -1453,8 +1453,10 @@ const SAME_PAYER =
 /* When a payment was made ("yesterday evening", "last month"; Codex on #449 at aafb685). */
 /* A part of the day after a weekday ("on Friday evening"; Codex on #449 at e4b2832). */
 const PART_OF_DAY = String.raw`(?:\s+(?:morning|afternoon|evening|night))?`;
-/* "In the morning" too (Codex on #449 at e4b2832). */
-const PAYMENT_WHEN = String.raw`(?:now|just\s+now|in\s+the\s+(?:morning|afternoon|evening)|at\s+night|(?:today|yesterday|tonight)(?:\s+(?:morning|afternoon|evening|night))?|this\s+(?:morning|afternoon|evening|week|month)|last\s+(?:night|week|month))`;
+/* "In the morning" too (Codex on #449 at e4b2832), and a time of day named in words ("at noon", "at
+ * midday"; Codex on #449 at 6cc5c40). A clock time in digits ("at 3pm") is left out, so no digit
+ * reads as a time rather than a figure: it is still asked about. */
+const PAYMENT_WHEN = String.raw`(?:now|just\s+now|in\s+the\s+(?:morning|afternoon|evening)|at\s+(?:night|noon|midday|midnight|lunch(?:\s*time)?)|(?:today|yesterday|tonight)(?:\s+(?:morning|afternoon|evening|night))?|this\s+(?:morning|afternoon|evening|week|month)|last\s+(?:night|week|month))`;
 /* How it was made, a named wallet or bank app included ("via opay"; Codex on #449 at aafb685). */
 /* A channel a payment was made through, a named Nigerian bank included ("via GTBank", "through
  * Zenith Bank"; Codex on #449 at 5713a56). Read only after "in", "by", "via", "through" or "with". */
@@ -2913,6 +2915,15 @@ interface HeldRecord {
    * a corrected head carry the draft's own purpose or customer (`ownQualifiedItem`; independent review
    * of #449 at 908330b). */
   readonly soleCorrection?: boolean;
+  /* Each of a sale's lines: its name's words, its count and its unit price in kobo (see
+   * `groupsNameHeldLines`). */
+  readonly lines?: readonly HeldLine[];
+}
+
+interface HeldLine {
+  readonly name: readonly string[];
+  readonly quantity: number;
+  readonly unitKobo: number;
 }
 
 /** The words naming what a draft records: its items' names and a purchase's product. */
@@ -2967,7 +2978,61 @@ function heldRecord(
       .filter((ws) => ws.length > 0),
     ownVerb: kind ? ownVerbsOf(kind, command) : null,
     paymentVerb: kind ? (OWN_PAYMENT_VERBS[kind] ?? null) : null,
+    lines: items.flatMap((item): HeldLine[] => {
+      if (!item || typeof item !== 'object') return [];
+      const { name, quantity, unitPrice } = item as {
+        name?: unknown;
+        quantity?: unknown;
+        unitPrice?: unknown;
+      };
+      if (typeof name !== 'string' || typeof quantity !== 'number' || typeof unitPrice !== 'number')
+        return [];
+      if (!Number.isFinite(unitPrice) || unitPrice < 0 || unitPrice > 10_000_000_000) return [];
+      const words = name.toLowerCase().match(/\p{L}+/gu) ?? [];
+      return words.length > 0 ? [{ name: words, quantity, unitKobo: nairaToKobo(unitPrice) }] : [];
+    }),
   };
+}
+
+/* One restated sale line: its count, its item words and its unit price ("3 caps at 40k"). */
+const RESTATED_LINE = new RegExp(
+  String.raw`(\d[\d,.]*)\s+(\p{L}+(?:[-'’]\p{L}+)*(?:\s+\p{L}+(?:[-'’]\p{L}+)*){0,3}?)\s+(?:at|for|@)\s*((?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?)(?:\s+each)?`,
+  'giu',
+);
+
+/** Whether a restated body is two or more sale groups ("3 caps at 40k and 2 bags at 5k"), joined
+ * only by a comma or "and", each naming one of the draft's lines by its count, item and unit price,
+ * and no line twice. What follows the last group is read by `restatesDraft` as before. */
+function groupsNameHeldLines(body: string, held: HeldRecord): boolean {
+  const lines = held.lines ?? [];
+  if (lines.length < 2) return false;
+  const used = new Set<number>();
+  let at = 0;
+  let groups = 0;
+  for (const m of body.matchAll(RESTATED_LINE)) {
+    const gap = body.slice(at, m.index);
+    if (!(groups === 0 ? /^\s*$/u : /^[\s,]*(?:(?:and|&|plus)[\s,]*)?$/iu).test(gap)) break;
+    const count = Number(m[1]!.replace(/,/gu, ''));
+    const price = figureKobo(m[3]!.trim());
+    const words = m[2]!.toLowerCase().match(/\p{L}+/gu) ?? [];
+    const line = lines.findIndex(
+      (l, i) =>
+        !used.has(i) &&
+        l.quantity === count &&
+        l.unitKobo === price &&
+        words.length > 0 &&
+        words.every((w, j) =>
+          j === words.length - 1
+            ? sameItem(w, l.name.join(' ')) || itemWordHeld(w, new Set(l.name))
+            : itemWordHeld(w, new Set(l.name)),
+        ),
+    );
+    if (line < 0) return false;
+    used.add(line);
+    groups += 1;
+    at = m.index + m[0].length;
+  }
+  return groups >= 2;
 }
 
 /** Whether an item word is one of the draft's, singular or plural. */
@@ -3456,7 +3521,13 @@ function restatesDraft(text: string, held: HeldRecord): boolean {
       /* A second counted group joined by "and" ("for 50k and 12 for 50k", "and a dozen") is a second
        * record of the same goods, never the draft restated (independent review of #449 at
        * 9cc1112). */
-      if (/^[\s,]*(?:and|&|plus)(?![\p{L}\p{N}])/iu.test(between)) return false;
+      /* Unless every group names its own one of the draft's lines, each once ("sold 3 caps at 40k
+       * and 2 bags at 5k" beside those two lines; Codex on #449 at 6cc5c40). */
+      if (
+        /^[\s,]*(?:and|&|plus)(?![\p{L}\p{N}])/iu.test(between) &&
+        !groupsNameHeldLines(body.slice(segment.verb.length), held)
+      )
+        return false;
       const gap = heldFigureGap(between);
       if (!gap || !itemWordsHeld(gap[1], held.words)) return false;
     } else {
@@ -3569,9 +3640,17 @@ function ownPaymentClause(clause: string): boolean {
     .replace(/^(?:(?:i|we|she|he|they)(?:\s+(?:have|has|had|already|just))*\s+)?/iu, '');
   return (
     (/^(?:paid|pay|pays|transferred|sent)\s/iu.test(rest) && PAYMENT_ONLY.test(rest)) ||
-    OWN_RELATIVE_PAYMENT.test(rest)
+    OWN_RELATIVE_PAYMENT.test(rest) ||
+    OWN_METHOD_PAYMENT.test(rest)
   );
 }
+
+/* The record's own payment worded by how or when it was made alone, with no figure, party or purpose
+ * ("Paid in cash", "I paid by transfer"; Codex on #449 at 6cc5c40). */
+const OWN_METHOD_PAYMENT = new RegExp(
+  String.raw`^(?:paid|pay|pays)(?:\s+(?:it|them|that|this))?(?:\s+(?:cash|transfer|pos|already|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|(?:in|by|via|through|with)\s+${PAYMENT_CHANNEL}))+${PAYMENT_CLOSING}[\s,.;!:-]*$`,
+  'iu',
+);
 
 /* The record's own payment worded as a share with no figure, and nothing else: no party, no purpose
  * ("I paid in full", "Paid the balance", "I paid it in full"; Codex on #449 at acc5f96). */
@@ -4657,7 +4736,11 @@ export function correctionCarriesAnotherRecord(
         if (PAYMENT_VERB.test(last.verb) || SETTLES.test(last.verb)) paymentHeads.add(i + 1);
       }
     }
-    if (recordsStated(slice, true, ownPayment, null, payment, null, text) > 0) return true;
+    /* The waiting record denied after the correction ("No, 4 not 3. I never sold 3 caps") states
+     * none, as before it (Codex on #449 at 6cc5c40). Its party, words and discount are the ones
+     * `payment` already carries; `deniesDraft` sets aside only a negated verb with the draft's own
+     * figures, so every positive record after the correction is still counted. */
+    if (recordsStated(slice, true, ownPayment, held, payment, null, text) > 0) return true;
   }
   /* Before the first one, a whole sentence that states a record. The sentence the correction itself
    * opens in may carry its own verb ("No, she paid 60k not 50k"), but no record before that one
