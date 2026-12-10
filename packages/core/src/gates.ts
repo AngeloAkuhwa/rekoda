@@ -33,7 +33,9 @@ export interface SaleLike {
   readonly discount?: number | null;
   readonly deliveryFee?: number | null;
   readonly customer?:
-    { kind: 'token'; token: string } | { kind: 'mention'; mention: string } | { kind: 'none' };
+    | { kind: 'token'; token: string }
+    | { kind: 'mention'; mention: string }
+    | { kind: 'none' };
 }
 
 /** Translate a parsed sale into the money engine's input. */
@@ -1475,6 +1477,14 @@ const CORRECTION_CLOSING = new RegExp(
   String.raw`(?:[\s,.;!:&-]+(?:thanks|thank\s+(?:you|u)|thx|please|pls|abeg|o|oh|sir|ma))+[\s,.;!:&-]*$`,
   'iu',
 );
+/** Whether the text left after a correction is only punctuation and closings ("", ". Thanks",
+ * ", please!"). A closing at the end never excuses an instruction before it ("…, also bought rice.
+ * Thanks"; Codex on #449 at e27d18b). */
+function onlyClosingLeft(rest: string): boolean {
+  if (/^[\s.,;:!?]*$/u.test(rest)) return true;
+  const closing = CORRECTION_CLOSING.exec(rest);
+  return closing !== null && /^[\s.,;:!?&-]*$/u.test(rest.slice(0, closing.index));
+}
 /* A word that only qualifies the payment's figure ("paid exactly 6k", "paid the full 6k"; Codex on #449
  * at 1ee8850), as `opensNextCorrection` already reads one in a correction's own head. */
 const AMOUNT_QUALIFIER = String.raw`(?:just|only|exactly|(?:a\s+)?total\s+of|the\s+(?:full|sum\s+of)|a\s+full)`;
@@ -1598,7 +1608,13 @@ function paysForStatedRecord(
   /* An auxiliary or "already" before the verb is not the payer ("she has paid 50k"; Codex on #449
    * at 6724386). */
   const words = before.trim().split(/\s+/u);
-  while (words.length > 1 && SUBJECT_FILLER.test(words.at(-1) ?? '')) words.pop();
+  /* A stance adverb is no payer either ("Bola actually paid 30k"; Codex on #449 at e27d18b): the
+   * word before it is checked, as `headSubject` checks it. */
+  while (
+    words.length > 1 &&
+    (SUBJECT_FILLER.test(words.at(-1) ?? '') || STANCE_ADVERB.test(words.at(-1) ?? ''))
+  )
+    words.pop();
   /* A payer labelled with a dash ("Ada — paid 40k cash") is checked like one labelled with a colon
    * (Codex on #449 at d8295da). */
   if (words.length > 1 && /^[-\u2013\u2014]+$/u.test(words.at(-1) ?? '')) {
@@ -1739,7 +1755,7 @@ function payerSpan(before: string): { words: string[]; index: number; comma?: tr
   let end = trimmed.length;
   for (;;) {
     const aux = /(?<![\p{L}\p{N}])(\p{L}+)$/u.exec(trimmed.slice(0, end));
-    if (!aux || !SUBJECT_FILLER.test(aux[1]!)) break;
+    if (!aux || !(SUBJECT_FILLER.test(aux[1]!) || STANCE_ADVERB.test(aux[1]!))) break;
     end = trimmed.slice(0, aux.index).replace(/\s+$/u, '').length;
   }
   const head = trimmed.slice(0, end);
@@ -2014,12 +2030,14 @@ function recordSegments(
       !(
         /* Only a participle that describes an item ("used", "returned"); "refunded Ada 5000" after a
          * figure is a record (CodeRabbit on #449 at 7441d0d). */
-        ITEM_PARTICIPLE.test(m[0]) &&
-        /(?<![\d.,])\d+[^\S\n]+$/u.test(text.slice(0, m.index)) &&
-        /* With its own amount or recipient ("for 6000 refunded 6000 to Ada", "returned Ada 5000")
-         * it is a record (Codex on #449 at 46023f2; independent review at c21c913). */
-        !/^\s*(?:(?:₦|NGN|N)?\s*\d|to\s+\p{L}|\p{L}+\s+(?:₦|NGN|N)?\s*\d)/iu.test(
-          text.slice(m.index + m[0].length),
+        (
+          ITEM_PARTICIPLE.test(m[0]) &&
+          /(?<![\d.,])\d+[^\S\n]+$/u.test(text.slice(0, m.index)) &&
+          /* With its own amount or recipient ("for 6000 refunded 6000 to Ada", "returned Ada 5000")
+           * it is a record (Codex on #449 at 46023f2; independent review at c21c913). */
+          !/^\s*(?:(?:₦|NGN|N)?\s*\d|to\s+\p{L}|\p{L}+\s+(?:₦|NGN|N)?\s*\d)/iu.test(
+            text.slice(m.index + m[0].length),
+          )
         )
       ) &&
       /* "Not fully paid", "not paid in full", "not paid yet" say how much of the record is paid,
@@ -2303,7 +2321,13 @@ function relativeWrongWay(
 ): boolean {
   if (ownPayment !== MONEY_OUT && ownPayment !== PAYMENT_VERB) return false;
   const words = before.trim().split(/\s+/u);
-  while (words.length > 1 && SUBJECT_FILLER.test(words.at(-1) ?? '')) words.pop();
+  /* A stance adverb is no payer either ("Bola actually paid 30k"; Codex on #449 at e27d18b): the
+   * word before it is checked, as `headSubject` checks it. */
+  while (
+    words.length > 1 &&
+    (SUBJECT_FILLER.test(words.at(-1) ?? '') || STANCE_ADVERB.test(words.at(-1) ?? ''))
+  )
+    words.pop();
   /* A payer labelled with a dash ("Customer \u2014 paid the rest"; Codex on #449 at ff81774). */
   if (words.length > 1 && /^[-\u2013\u2014]+$/u.test(words.at(-1) ?? '')) words.pop();
   const token = (words.at(-1) ?? '').replace(/[^\p{L}]/gu, '').toLowerCase();
@@ -3183,7 +3207,7 @@ function nameChangeAlone(clause: string, held?: { readonly words: ReadonlySet<st
     )
   )
     rest = rest.slice(continuation.length);
-  return rest === '' || CORRECTION_CLOSING.test(rest) || /^[\s.,;:!?]*$/u.test(rest);
+  return onlyClosingLeft(rest);
 }
 
 /* Words that never continue a new name (see `nameChangeAlone`). */
@@ -4701,9 +4725,16 @@ function heldNamesWithVerbsFused(
       }
     : {};
   if (fused.size === 0 && !partyFused) return { text, record };
+  /* The fused name is also one of the draft's names, so a correction whose subject is the held goods
+   * still finds them ("No, the order books sold were 4 not 3"; Codex on #449 at e27d18b). */
   return {
     text,
-    record: { ...record, ...party, words: new Set([...record.words, ...fused]) },
+    record: {
+      ...record,
+      ...party,
+      words: new Set([...record.words, ...fused]),
+      names: [...record.names, ...[...fused].map((joined) => [joined])],
+    },
   };
 }
 
@@ -4762,7 +4793,7 @@ function newHeadWithMore(text: string): boolean {
   const last = pairs.at(-1);
   if (!last || !NEW_HEAD.test(text.slice(0, last.index))) return false;
   const rest = text.slice(last.index + last[0].length);
-  return !(/^[\s.,;:!?]*$/u.test(rest) || CORRECTION_CLOSING.test(rest));
+  return !onlyClosingLeft(rest);
 }
 
 function carriesAnotherRecord(
