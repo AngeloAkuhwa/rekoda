@@ -6,7 +6,27 @@
 > where it names a document, that document may since have been archived
 > (see `REKODA_REFERENCE_MANIFEST.md`).
 
-## OD-79 PR, 10 Dec 2026 four Codex threads at 514854e fixed (read first)
+## OD-79 PR, 10 Dec 2026 five Codex threads at 4449a0e (read first)
+
+- **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. No stopping-rule ruling had arrived by 14:40 UTC, so this run followed the owner's standing instruction ("fix all open comments on 449", 4 Dec). Tests are in `gates-correction-round-4449a0e.test.ts`.
+- **Fixed (fail-closed over-asks; RED `06525ef`, fix `2c5b7a9`):**
+  - the purchase's own supplier in a corrected head ("No, I bought 12 ankara from Musa not 10"). This reads `supplierMention`, which is plain text in `RecordPurchase` (`HeldRecord.supplier`). It is not a vault identity, so no new identity-resolution path was needed. Another supplier is still asked about;
+  - the held customer, by name, "took" goods ("No, Bola took 4 caps not 3"). This follows the eval set's `new-name-1` and `credit-1`. "she took" stays asked about, as "she bought" already did;
+  - a payment method after a corrected deposit ("… deposit not 30k cash");
+  - a restated sale's "Unit price is 50k".
+- **Independent review of `2c5b7a9`** (about 34,700 old-vs-new probes): 0 BLOCKING and 2 IMPORTANT. Both reached older fail-opens through the new wordings:
+  - "Unit price is 50k. 2 bags to Ada 5k each": the unit price is now accepted only as the last clause, saying nothing else;
+  - the thousands separator in a denial ("didn't buy 10 ankara for 50,000"): reverted, so that thread stays **asked about** (fail-closed, held).
+  - RED `f25ab41`, fix `2476dc1`.
+- **NEW finding, PRE-EXISTING, IMPORTANT, fail-open, owner sequencing needed:** a second record with no verb of its own is not seen by `correctionCarriesAnotherRecord`, whether or not a correction is present. Examples:
+  - "No, I bought 5 lace for 20000 and 12 ankara for 60000" and "Sorry, bought 12 ankara for 60000 & 5 lace for 20000" beside a 10-ankara purchase;
+  - "Sorry, sold 3 caps to Bola, 2 bags to Ada 5k each" and "… Total is 50k. 2 bags to Ada 5k each" beside Bola's sale.
+  - Each returns false, so the draft is replaced and the second record is dropped.
+  - Main has no such gate at all, so #449 is still strictly safer than main. It is the same family as the figureless trailing-record gap already logged.
+  - Fixing it means recognising verbless "N items … figure" and "Name N items figure" clauses: a design-sized change to the reader, not a phrasing patch.
+- **Status:** CODE COMPLETE, PR OPEN, not merged, not deployed. The owner merges (19 Nov freeze). The stopping-rule ruling is still open, and so is the question of whether the verbless-record family belongs in #449 or a follow-up.
+
+## OD-79 PR, 10 Dec 2026 four Codex threads at 514854e fixed (history)
 
 - **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. Exact-head CI was green on `514854e`; Codex then posted four threads on it (test file `gates-correction-round-514854e.test.ts`, RED `b75db1e`, fix `aae8dad`):
   - **crash:** a customer change whose name runs into a digit the ASCII guard misses ("Change customer to Ada٣", "Ada²", "AdaⅣ") threw a TypeError in `nameChangeAlone`, failing the inbound-message job. It now returns "not a plain name change", so the merchant is asked;
