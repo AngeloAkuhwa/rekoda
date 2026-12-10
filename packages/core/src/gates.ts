@@ -1454,9 +1454,10 @@ const SAME_PAYER =
 /* A part of the day after a weekday ("on Friday evening"; Codex on #449 at e4b2832). */
 const PART_OF_DAY = String.raw`(?:\s+(?:morning|afternoon|evening|night))?`;
 /* "In the morning" too (Codex on #449 at e4b2832), and a time of day named in words ("at noon", "at
- * midday"; Codex on #449 at 6cc5c40). A clock time in digits ("at 3pm") is left out, so no digit
+ * midday"; Codex on #449 at 6cc5c40). A promise's time as well ("will pay 50k tomorrow", "next week";
+ * Codex on #449 at 1b6f6fc). A clock time in digits ("at 3pm") is left out, so no digit
  * reads as a time rather than a figure: it is still asked about. */
-const PAYMENT_WHEN = String.raw`(?:now|just\s+now|in\s+the\s+(?:morning|afternoon|evening)|at\s+(?:night|noon|midday|midnight|lunch(?:\s*time)?)|(?:today|yesterday|tonight)(?:\s+(?:morning|afternoon|evening|night))?|this\s+(?:morning|afternoon|evening|week|month)|last\s+(?:night|week|month))`;
+const PAYMENT_WHEN = String.raw`(?:now|just\s+now|in\s+the\s+(?:morning|afternoon|evening)|at\s+(?:night|noon|midday|midnight|lunch(?:\s*time)?)|(?:today|yesterday|tonight|tomorrow)(?:\s+(?:morning|afternoon|evening|night))?|this\s+(?:morning|afternoon|evening|week|month)|(?:last|next)\s+(?:night|week|month)|later(?:\s+today)?|soon)`;
 /* How it was made, a named wallet or bank app included ("via opay"; Codex on #449 at aafb685). */
 /* A channel a payment was made through, a named Nigerian bank included ("via GTBank", "through
  * Zenith Bank"; Codex on #449 at 5713a56). Read only after "in", "by", "via", "through" or "with". */
@@ -1564,7 +1565,9 @@ function paysForStatedRecord(
 ): boolean {
   /* A contracted payer ("I've paid 6k") is read as `headSubject` reads one (Codex on #449 at
    * 1ee8850). */
-  const before = expandContractedAuxiliary(rawBefore);
+  /* A promise to pay is read by whose it is ("Bola will pay 50k tomorrow"), as a promised share is
+   * (Codex on #449 at 1b6f6fc); what follows a promise is held by `newFormWithMore`. */
+  const before = expandContractedAuxiliary(rawBefore).replace(FUTURE_PAYER_AUXILIARY, ' ');
   /* Each run of space read as one, so `PAYMENT_ONLY`'s spaces are scanned once (Codex on #449 at
    * db2bc8a). */
   /* Settling a figure is paying it ("Bola settled 40k"; Codex on #449 at 8fde975), in whichever
@@ -3583,7 +3586,11 @@ function opensNextCorrection(
     .trim()
     /* A copula alone links the payment to its figure ("the amount I paid was 6k not 5k"; Codex on
      * #449 at 803c7eb). Anything before it is still read ("what I paid for diesel was 6k"). */
-    .replace(/^(?:was|is|were|are)$/iu, '');
+    .replace(/^(?:was|is|were|are)$/iu, '')
+    /* A payment noun before the amount names nothing either ("received payment of 50k not 40k",
+     * "made a payment of 50k"; Codex on #449 at 1b6f6fc): the head's verb is already the draft's
+     * own, and whatever follows the figure is still read. */
+    .replace(/^(?:(?:a|the)\s+)?payment\s+of$/iu, '');
   /* "Paid me", "paid us" is money coming in: a sale's or an order's own payment, another record
    * beside a purchase or an expense. */
   const pronoun =
@@ -3670,7 +3677,9 @@ function opensNextCorrection(
  * fuel", "buying fuel", "to buy fuel"; Codex on #449 at 1ee8850), the customer the sale was made to
  * ("to Bola") or the supplier the purchase was made from ("from Musa"). */
 const HEAD_QUALIFIER =
-  /^(?:(\p{L}+(?:\s+\p{L}+)*?)\s+)?(?:(?:for|on|buy|purchase|buying|purchasing)\s+(?:(?:the|my|our)\s+)?(\p{L}+(?:\s+\p{L}+)*)|to\s+(\p{L}+(?:[-'’]\p{L}+)*(?:\s+\p{L}+(?:[-'’]\p{L}+)*)*)|from\s+(\p{L}+(?:[-'’]\p{L}+)*(?:\s+\p{L}+(?:[-'’]\p{L}+)*)*))$/iu;
+  /^(?:(\p{L}+(?:\s+\p{L}+)*?)\s+)?(?:(?:for|on|buy|purchase|buying|purchasing)\s+(?:(?:the|my|our)\s+)?(\p{L}+(?:\s+\p{L}+)*)|to\s+(\p{L}+(?:[-'’]\p{L}+)*(?:\s+\p{L}+(?:[-'’]\p{L}+)*)*)|from\s+(\p{L}+(?:[-'’]\p{L}+)*(?:(?:\s+&)?\s+\p{L}+(?:[-'’]\p{L}+)*)*))$/iu;
+const LEADING_PURPOSE =
+  /^(?:for|on|buy|purchase|buying|purchasing)\s+(?:(?:the|my|our)\s+)?(\p{L}+(?:\s+\p{L}+)*)$/iu;
 /** Whether the words after a corrected head's figure are the draft's own item words followed by the
  * draft's own purpose ("No, I spent 6k on fuel not 5k" beside a fuel expense) or, for a sale stated
  * with its own verb, the draft's own customer ("No, sold 4 caps to Bola not 3" beside Bola's sale;
@@ -3680,13 +3689,20 @@ function ownQualifiedItem(item: string, verb: string, held: HeldRecord): boolean
   /* Only when nothing follows the correction: "…to Bola not 3 and Ada 2 hats" is asked about. */
   if (!held.soleCorrection) return false;
   /* "To buy fuel" is the purpose "buy fuel", never a customer "to …". */
-  const m = HEAD_QUALIFIER.exec(item.replace(/(^|\s)to\s+(buy|purchase)(?=\s)/iu, '$1$2'));
+  const qualified = item.replace(/(^|\s)to\s+(buy|purchase)(?=\s)/iu, '$1$2');
+  /* A purpose opening the words is read first, whatever stands inside it ("on fuel for generator"
+   * beside "fuel for generator"; Codex on #449 at ca24d8a): `HEAD_QUALIFIER` would take "on fuel" as
+   * item words and "for generator" as the purpose. */
+  const leading = LEADING_PURPOSE.exec(qualified);
+  if (leading && itemWordsHeld(leading[1]!, held.words)) return true;
+  const m = HEAD_QUALIFIER.exec(qualified);
   if (!m) return false;
   if (m[1] !== undefined && !itemWordsHeld(m[1], held.words)) return false;
   if (m[2] !== undefined) return itemWordsHeld(m[2], held.words);
   /* A purchase's own supplier ("No, I bought 12 ankara from Musa not 10" beside the purchase from
    * Musa; Codex on #449 at 4449a0e), only with the purchase's own verb. Another supplier ("from
-   * Tunde") is something else. */
+   * Tunde") is something else. An ampersand between its words is the name's own ("from Musa & Sons";
+   * Codex on #449 at ca24d8a); the words are compared as `heldRecord` reads them. */
   if (m[4] !== undefined) {
     const supplier = (m[4].toLowerCase().match(/\p{L}+/gu) ?? []).join(' ');
     return (
@@ -3885,6 +3901,11 @@ function heldNameAuxiliaryExpanded(text: string, parties: readonly (readonly str
   return text;
 }
 
+/* Further corrections of the draft's own fields after a second bare correcting pair, each joined by
+ * "and", "&" or a comma and opened by the record's own payment ("paid") or a named field, or by
+ * nothing ("… and 50k not 40k and paid 30k not 20k"; Codex on #449 at ca24d8a). A payer, an item or
+ * a purpose in one ("and Ada paid 30k", "and bought rice for 2k") is still more. */
+const FIELD_CORRECTIONS_AFTER = String.raw`(?:\s*(?:,\s*)?(?:and|&)?\s+(?:(?:paid|${FIELD}|delivery)\s+)?(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?\s+(?:not|instead\s+of|rather\s+than)\s+(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?){0,4}`;
 /* A correcting phrase's figure followed by "and" and another figure (see
  * `correctionCarriesAnotherRecord`). */
 /* A figure that is itself the first of a second, bare correcting pair ending the message ("… not 10
@@ -3894,7 +3915,7 @@ function heldNameAuxiliaryExpanded(text: string, parties: readonly (readonly str
 /* The second pair may name its field between the figure and the correcting phrase ("and 6k delivery
  * fee not 5k"; Codex on #449 at 514854e); any other word there is still read as goods. */
 const AND_FIGURE_AFTER_CORRECTION = new RegExp(
-  String.raw`(?<![\p{L}\p{N}])(?:not|instead\s+of|rather\s+than)\s+(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?\s*,?\s*(?:and|&|plus)\s+(?:₦|NGN|N)?\s*\d(?![\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?(?:\s+(?:${FIELD}|delivery))?\s+(?:not|instead\s+of|rather\s+than)\s+(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?${PAYMENT_CLOSING}[\s,.;!:&-]*$)`,
+  String.raw`(?<![\p{L}\p{N}])(?:not|instead\s+of|rather\s+than)\s+(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?\s*,?\s*(?:and|&|plus)\s+(?:₦|NGN|N)?\s*\d(?![\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?(?:\s+(?:${FIELD}|delivery))?\s+(?:not|instead\s+of|rather\s+than)\s+(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?${FIELD_CORRECTIONS_AFTER}${PAYMENT_CLOSING}[\s,.;!:&-]*$)`,
   'iu',
 );
 
@@ -4869,10 +4890,11 @@ function heldNamesWithVerbsFused(
  * payment after the correction is the corrected record's own ("No, 4 not 3. I paid 50k").
  */
 /* A supplier named after "from": up to twelve words, never another "from", a name's own hyphen or
- * apostrophe kept. A stored supplier's name may be longer than three words ("Musa Trading Company
- * Limited"; Codex on #449 at e28c3cd). */
+ * apostrophe kept, and an ampersand between its words ("Musa & Sons"; Codex on #449 at ca24d8a). A
+ * stored supplier's name may be longer than three words ("Musa Trading Company Limited"; Codex on
+ * #449 at e28c3cd). */
 const FROM_NAME =
-  /(?<![\p{L}\p{N}])from\s+(\p{L}+(?:[-'’]\p{L}+)*(?:\s+(?!from(?![\p{L}\p{N}]))\p{L}+(?:[-'’]\p{L}+)*){0,11})/giu;
+  /(?<![\p{L}\p{N}])from\s+(\p{L}+(?:[-'’]\p{L}+)*(?:\s+(?!from(?![\p{L}\p{N}]))(?:\p{L}+(?:[-'’]\p{L}+)*|&(?=\s+\p{L}))){0,11})/giu;
 /* The longest supplier name a command carries (`supplierMention`, 80 characters). */
 const MAX_SUPPLIER_NAME = 80;
 /** The names a message may give a purchase's supplier ("from Musa", "from Musa Ventures"): each
@@ -4886,6 +4908,8 @@ export function supplierMentionsIn(text: string): string[] {
   for (const m of text.slice(0, MAX_OTHER_RECORD_TEXT).matchAll(FROM_NAME)) {
     const words = m[1]!.split(/\s+/u);
     for (let n = 1; n <= words.length && out.length < 12; n += 1) {
+      /* A name never ends at its ampersand ("Musa &"). */
+      if (words[n - 1] === '&') continue;
       const name = words.slice(0, n).join(' ');
       if (name.length > MAX_SUPPLIER_NAME) break;
       out.push(name);
@@ -4895,11 +4919,43 @@ export function supplierMentionsIn(text: string): string[] {
   return out;
 }
 
+/* The one word a waiting purchase's own supplier is read as after "from" (see
+ * `heldSupplierSetAside`): letters only, no number word, verb, joiner or unit. */
+const HELD_SUPPLIER_WORD = 'Heldsupplier';
+
+/** The message with the waiting purchase's own supplier, named after "from", read as one plain word,
+ * and the draft with that word as its supplier. The name is the supplier's own however it is spelt:
+ * an ampersand ("Musa & Sons") is no joiner and a number word ("Two Brothers") no quantity (Codex on
+ * #449 at 1b6f6fc and ca24d8a). Only the whole stored name, its words in order, is set aside; any
+ * other supplier ("from Three Brothers", "from Musa & Daughters") is read as before. */
+function heldSupplierSetAside(
+  text: string,
+  stored: Record<string, unknown> | undefined,
+): { text: string; stored: Record<string, unknown> | undefined } {
+  if (!stored || draftKind(stored) !== 'RecordPurchase') return { text, stored };
+  const mention = stored['supplierMention'];
+  if (typeof mention !== 'string' || mention.length > MAX_SUPPLIER_NAME) return { text, stored };
+  const parts = mention.match(/[\p{L}\p{N}]+|&/gu) ?? [];
+  /* A name with no letters, or only "&", is left as it is. */
+  if (!parts.some((part) => /\p{L}/u.test(part))) return { text, stored };
+  const words = parts.map((part) => part.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'));
+  const name = new RegExp(
+    String.raw`(?<![\p{L}\p{N}])(from[^\S\n]+)${words.join(String.raw`[^\S\n]*[-'’.]?[^\S\n]*`)}(?![\p{L}\p{N}])`,
+    'giu',
+  );
+  if (!name.test(text.slice(0, MAX_OTHER_RECORD_TEXT))) return { text, stored };
+  return {
+    text: text.replace(name, `$1${HELD_SUPPLIER_WORD}`),
+    stored: { ...stored, supplierMention: HELD_SUPPLIER_WORD },
+  };
+}
+
 export function correctionCarriesAnotherRecord(
   text: string,
   stored?: Record<string, unknown>,
   customerNames: readonly string[] = [],
 ): boolean {
+  ({ text, stored } = heldSupplierSetAside(text, stored));
   if (carriesAnotherRecord(text, stored, customerNames)) return true;
   /* "Another 20k", "an extra 20k" after the correction is a second movement of money, whoever it is
    * from ("… not 30k and another 20k from Bola"; independent review of #449 at aae8dad). */
@@ -4939,7 +4995,15 @@ function newFormWithMore(text: string): boolean {
   const verb = new RegExp(RECORD_VERB_AT.source, 'iu');
   const method = new RegExp(METHOD_RUN(), 'giu');
   for (const m of text.matchAll(PROMISED_PAYMENT)) {
-    const rest = text.slice(m.index + m[0].length).replace(method, ' ');
+    /* The promise's own figure, once, straight after the verb ("Bola will pay 50k tomorrow"; Codex on
+     * #449 at 1b6f6fc): any other figure or record verb after it is still more. */
+    const rest = text
+      .slice(m.index + m[0].length)
+      .replace(
+        /^[^\S\n]+(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?/iu,
+        ' ',
+      )
+      .replace(method, ' ');
     if (/\d/u.test(rest) || verb.test(rest)) return true;
   }
   return false;

@@ -4,7 +4,7 @@
  * draft stayed. Each "more after it" case keeps another record asked about.
  */
 import { describe, expect, it } from 'vitest';
-import { correctionCarriesAnotherRecord } from './gates.js';
+import { correctionCarriesAnotherRecord, supplierMentionsIn } from './gates.js';
 
 const paymentFromBola = {
   intent: 'RecordPayment',
@@ -135,5 +135,15 @@ describe('another field correction after a bare correcting pair (Codex on #449 a
     'No, quantity 4 not 3 and 50k not 40k and bought rice for 2k',
   ])('another record is still asked about: %s', (text) => {
     expect(correctionCarriesAnotherRecord(text, capsPaid, ['Bola'])).toBe(true);
+  });
+});
+
+describe('the supplier names a message may give, with an ampersand (Codex on #449 at ca24d8a)', () => {
+  it('offers the whole name and never one ending at its ampersand', () => {
+    expect(supplierMentionsIn('No, I bought 12 ankara from Musa & Sons not 10')).toEqual([
+      'Musa',
+      'Musa & Sons',
+      'Musa & Sons not',
+    ]);
   });
 });
