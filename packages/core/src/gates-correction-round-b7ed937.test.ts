@@ -98,3 +98,35 @@ describe("a credit sale's own 'on credit' in its corrected head (Codex on #449 a
     ).toBe(true);
   });
 });
+
+describe("a held product name's digits never hide a trailing record (independent review of #449 at 6c67b82)", () => {
+  const purchase = {
+    intent: 'RecordPurchase',
+    description: 'A4 paper',
+    amount: 50_000,
+    reportedPayment: null,
+    productMention: 'A4 paper',
+    quantity: 10,
+  };
+  it.each([
+    'No, I sold 4 A4 paper not 3 and bought rice',
+    'No, I sold 4 A4 paper not 3 on credit to Ada',
+    'No, I sold 4 A4 paper not 3 and transport',
+    'No, I sold 4 A4 paper not 3 and also sold pens to Ada',
+    'No, I sold 4 A4 paper not 3 and Ada bought some',
+    'No, Bola bought 4 A4 paper not 3 and bought rice',
+    'No, I sold 4 A4 papers not 3 and bought rice',
+  ])('%s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, paper, ['Bola'])).toBe(true);
+  });
+  it('a purchase: No, I bought 12 A4 paper not 10 and bought rice', () => {
+    expect(
+      correctionCarriesAnotherRecord('No, I bought 12 A4 paper not 10 and bought rice', purchase),
+    ).toBe(true);
+  });
+  it('a purchase: No, I bought 12 A4 paper not 10 is one correction', () => {
+    expect(correctionCarriesAnotherRecord('No, I bought 12 A4 paper not 10.', purchase)).toBe(
+      false,
+    );
+  });
+});
