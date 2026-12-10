@@ -6,14 +6,16 @@
 > where it names a document, that document may since have been archived
 > (see `REKODA_REFERENCE_MANIFEST.md`).
 
-## OD-79 PR, 10 Dec 2026 Codex threads at cab6849 and f550fa0 fixed (read first)
+## OD-79 PR, 10 Dec 2026 all five Codex threads at cab6849 and f550fa0 fixed (read first)
 
-- **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. No owner stopping-rule ruling has arrived. Under the owner's standing instruction ("fix all open comments on 449", 4 Dec) this scheduled run fixed the three open fail-closed Codex threads in `790f7e2` (RED `151cb19`, `20c12e4`; `gates-correction-round-f550fa0.test.ts`, 21 cases):
+- **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. No owner stopping-rule ruling has arrived. Under the owner's standing instruction ("fix all open comments on 449", 4 Dec) this scheduled run fixed all five open fail-closed Codex threads in `790f7e2` and `059c586` (RED `151cb19`, `20c12e4`, `b9b00f8`; `gates-correction-round-f550fa0.test.ts`, 31 cases):
   - a qualified channel in the record's own payment ("I paid 6k by debit card", "with a bank transfer", "with my debit card"): `PAYMENT_CHANNEL` takes an article or possessive and a card or bank qualifier;
   - the held customer before a sale's corrected quantity ("No, I sold Bola 4 caps not 3" beside Bola's sale): `opensNextCorrection` accepts the draft's own customer name as the sale's indirect object, only with a sale's own verb; "sold Ada 4 caps" is still another record;
   - a balance after a full stop ("Bola paid 40k cash. Balance is 110k"): `PAYMENT_ONLY` accepts a full stop before the balance.
+  - the held customer between a sale's quantity and its corrected price ("sold 3 caps to Bola at 50k not 40k"): `withoutOwnRecipient` sets aside "to" or "for" the draft's own customer in the gap, only with a sale's own verb;
+  - a denied receipt from the replaced customer ("it was Ada not Bola. I received nothing from Bola", "I have not received any payment from Bola"): no longer counted as a payment from Bola; a receipt of a figure or of "payment" without a negation still is.
 - **Found while checking the second fix (pre-existing fail-open, fixed in the same commit):** a verbless recipient-first record after a correction ("No, I sold 4 caps not 3 and Ada 2 caps", "... Ada 2 bags", "to Ada 2 caps at 40k") was read as one correction, so the second sale would have dropped out of the preview. `countedOtherRecord` now reads `RECIPIENT_COUNTED` as it reads "2 caps for Ada".
-- **Tests:** core 5,925 pass, typecheck and Prettier green locally; api `src/ai` 309 pass. CODE COMPLETE, PR OPEN, not merged, not deployed. The autopilot's merge authority stays suspended (19 Nov freeze); the owner merges.
+- **Tests:** core 5,935 pass, typecheck and Prettier green locally; api `src/ai` 309 pass. CODE COMPLETE, PR OPEN, not merged, not deployed. The autopilot's merge authority stays suspended (19 Nov freeze); the owner merges.
 
 ## OD-79 PR, 10 Dec 2026 open threads at acc5f96 fixed (history)
 
