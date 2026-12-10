@@ -146,3 +146,63 @@ describe('an elliptical second record after a correction (independent review of 
     ).toBe(false);
   });
 });
+
+describe('three fail-closed phrasings from Codex on #449 at 7eb47dc', () => {
+  const anonymousSale = {
+    intent: 'RecordSale',
+    items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
+    reportedPayment: 40_000,
+  };
+  const capsToAdaMarie = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Ada-Marie' },
+    items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
+    reportedPayment: 40_000,
+  };
+  const capsToONeil = { ...capsToAdaMarie, customer: { kind: 'mention', mention: "O'Neil" } };
+  it('money used for the held expense is one correction', () => {
+    expect(correctionCarriesAnotherRecord('No, I used 6k for fuel not 5k', fuelExpense, [])).toBe(
+      false,
+    );
+  });
+  it.each(['No, I used 6k for diesel not 5k', 'No, I used 6k for fuel not 5k and 2k for diesel'])(
+    'another purpose is still another record: %s',
+    (text) => {
+      expect(correctionCarriesAnotherRecord(text, fuelExpense, [])).toBe(true);
+    },
+  );
+  it.each(["No, she's paid 50k not 40k", "No, he's paid 50k not 40k"])(
+    '%s is one correction',
+    (text) => {
+      expect(correctionCarriesAnotherRecord(text, anonymousSale, [])).toBe(false);
+    },
+  );
+  it("No, she's paid 50k not 40k and Musa paid 20k is still another record", () => {
+    expect(
+      correctionCarriesAnotherRecord(
+        "No, she's paid 50k not 40k and Musa paid 20k",
+        anonymousSale,
+        [],
+      ),
+    ).toBe(true);
+  });
+  it('a hyphenated held customer in the corrected head is one correction', () => {
+    expect(
+      correctionCarriesAnotherRecord('No, sold 4 caps to Ada-Marie not 3', capsToAdaMarie, [
+        'Ada-Marie',
+      ]),
+    ).toBe(false);
+  });
+  it.each(["No, sold 4 caps to O'Neil not 3", 'No, sold 4 caps to O’Neil not 3'])(
+    'an apostrophe in the held customer is one correction: %s',
+    (text) => {
+      expect(correctionCarriesAnotherRecord(text, capsToONeil, ["O'Neil"])).toBe(false);
+    },
+  );
+  it.each(['No, sold 4 caps to Ada-Rose not 3', 'No, sold 4 caps to Marie not 3'])(
+    'another customer is still another record: %s',
+    (text) => {
+      expect(correctionCarriesAnotherRecord(text, capsToAdaMarie, ['Ada-Marie'])).toBe(true);
+    },
+  );
+});
