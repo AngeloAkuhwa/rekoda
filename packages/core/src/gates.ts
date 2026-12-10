@@ -3452,7 +3452,12 @@ function restatesDraft(text: string, held: HeldRecord): boolean {
     if (!figureHeld(figure[1]!.trim(), held.figures)) return false;
     const end = figure.index + figure[1]!.length;
     if (i + 1 < figures.length) {
-      const gap = heldFigureGap(body.slice(end, figures[i + 1]!.index));
+      const between = body.slice(end, figures[i + 1]!.index);
+      /* A second counted group joined by "and" ("for 50k and 12 for 50k", "and a dozen") is a second
+       * record of the same goods, never the draft restated (independent review of #449 at
+       * 9cc1112). */
+      if (/^[\s,]*(?:and|&|plus)(?![\p{L}\p{N}])/iu.test(between)) return false;
+      const gap = heldFigureGap(between);
       if (!gap || !itemWordsHeld(gap[1], held.words)) return false;
     } else {
       /* How the restated record was paid ("for 50k cash", "for 50k by transfer") is no party, purpose
@@ -3544,6 +3549,11 @@ function heldNameAuxiliaryExpanded(text: string, parties: readonly (readonly str
   return text;
 }
 
+/* A correcting phrase's figure followed by "and" and another figure (see
+ * `correctionCarriesAnotherRecord`). */
+const AND_FIGURE_AFTER_CORRECTION =
+  /(?<![\p{L}\p{N}])(?:not|instead\s+of|rather\s+than)\s+(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?\s*,?\s*(?:and|&|plus)\s+(?:₦|NGN|N)?\s*\d/iu;
+
 /* A later clause that only says one of the draft's fields stays as it was, with no figure, party or
  * item of its own ("Price unchanged", "Same price", "Everything else is the same"; Codex on #449 at
  * e4b2832). It leaves the correction sole. */
@@ -3578,11 +3588,19 @@ function headSubject(rawBefore: string, held: HeldRecord | null, verb: string): 
   /* A progressive auxiliary before a gerund is no subject: the one before it is ("I am buying",
    * "we were buying", "Musa was buying"; Codex on #449 at e4b2832). Without the gerund "was" stays
    * a connector ("it was paid"). */
-  if (/ing$/iu.test(verb))
-    while (words.length > 1 && PROGRESSIVE_AUXILIARY.test(words.at(-1) ?? '')) {
+  /* A stance adverb ("Ada actually paid", "Ada is actually paying") is no subject either: the one
+   * before it is checked, so a named party is never accepted through it (independent review of #449
+   * at 9cc1112). Alone after an opener ("No, actually bought") the opener ends the head as before. */
+  const popFillers = (): void => {
+    while (
+      words.length > 1 &&
+      (SUBJECT_FILLER.test(words.at(-1) ?? '') ||
+        STANCE_ADVERB.test(words.at(-1) ?? '') ||
+        (/ing$/iu.test(verb) && PROGRESSIVE_AUXILIARY.test(words.at(-1) ?? '')))
+    )
       words.pop();
-      while (words.length > 1 && SUBJECT_FILLER.test(words.at(-1) ?? '')) words.pop();
-    }
+  };
+  popFillers();
   /* A subject labelled with a dash ("Ada - paid 50k not 40k") is checked like a colon label (Codex
    * on #449 at 6cd8353). */
   if (words.length > 1 && /^[-\u2013\u2014]+$/u.test(words.at(-1) ?? '')) {
@@ -3648,10 +3666,14 @@ function headSubject(rawBefore: string, held: HeldRecord | null, verb: string): 
   )
     return false;
   if (HEAD_SUBJECT.test(token) || HEAD_CONNECTOR.test(token)) return true;
-  return isParty(payerSpan(before).words, held?.party);
+  /* The subject as read once the fillers, stance adverbs and auxiliaries before the verb are set
+   * aside ("Bola actually paid"; independent review of #449 at 9cc1112). */
+  return isParty(payerSpan(words.join(' ')).words, held?.party);
 }
 const HEAD_SUBJECT = /^(?:i|we|she|he|they|customer)$/iu;
 /* The auxiliaries of a progressive head ("I am buying"; see `headSubject`). */
+/* Words that only mark the speaker's stance (see `headSubject`). */
+const STANCE_ADVERB = /^(?:actually|really|indeed)$/iu;
 const PROGRESSIVE_AUXILIARY = /^(?:am|is|are|was|were|be|been)$/iu;
 /* The merchant as a subject, with any punctuation around it. */
 const MERCHANT_SUBJECT = /^[^\p{L}\p{N}]*(?:i|we)[^\p{L}\p{N}]*$/iu;
@@ -4456,6 +4478,9 @@ export function correctionCarriesAnotherRecord(
   const held = record && !ADDS_ANOTHER_RECORD.test(text) ? record : wordsOnly;
   if (record && replacedCustomerPays(text, record)) return true;
   const phrases = [...text.matchAll(CORRECTING_PHRASE)];
+  /* A bare count joined by "and" after the correcting phrase's figure ("… not 50k and 6", "and half
+   * a dozen") adds goods of its own: another record (independent review of #449 at 9cc1112). */
+  if (AND_FIGURE_AFTER_CORRECTION.test(text)) return true;
   /* After a correction, a clause opened by "separately", "also", "in addition" with an amount of its
    * own, a figure or a share ("Separately, fuel 6k cash", "Separately, Bola paid the rest"), is
    * another record, verb or none (Codex on #449 at 74f4334). */
