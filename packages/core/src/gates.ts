@@ -4898,8 +4898,8 @@ const COMPOUND_PASSIVE =
  * (independent review of #449 at 352ba39). */
 function compoundPassiveWithMore(text: string): boolean {
   if (!COMPOUND_PASSIVE.test(text)) return false;
-  const last = [...text.matchAll(CORRECTING_PAIR_SOURCE())].at(-1);
-  if (!last) return true;
+  const last = lastCorrectingPair(text);
+  if (!last || last === 'ambiguous') return true;
   return !onlyClosingLeft(text.slice(last.index + last[0].length).replace(NEW_HEAD_METHOD, ''));
 }
 
@@ -4923,12 +4923,35 @@ const CORRECTING_PAIR_SOURCE = (): RegExp =>
     'giu',
   ));
 
+/* Any pair with up to two words that point at its figure, "paid", "was" and "it" too ("not paid
+ * 30k"). Never read as the correcting pair ("Ada has not paid 20k" is a record), only to see one. */
+let pointedPair: RegExp | null = null;
+const POINTED_PAIR_SOURCE = (): RegExp =>
+  (pointedPair ??= new RegExp(
+    CORRECTING_PAIR_SOURCE().source.replace(
+      String.raw`(?:[^\S\n]+(?:the|that|this))?`,
+      String.raw`(?:[^\S\n]+(?:the|that|this|it|its|it's|was|paid)(?![\p{L}\p{N}])){0,2}`,
+    ),
+    'giu',
+  ));
+
+/** The last correcting pair, or `ambiguous` when a pair with another pointing word ("not paid 30k",
+ * "not it 30k") stands after it, or with none before it: which figure is corrected cannot then be
+ * read, so the caller asks (independent re-review of #449 at 2a7361b). */
+function lastCorrectingPair(text: string): RegExpExecArray | 'ambiguous' | undefined {
+  const last = [...text.matchAll(CORRECTING_PAIR_SOURCE())].at(-1);
+  const pointed = [...text.matchAll(POINTED_PAIR_SOURCE())].at(-1);
+  if (pointed && (!last || pointed.index > last.index)) return 'ambiguous';
+  return last;
+}
+
 /** Whether one of those heads stands before the last correcting "not <figure>" ("instead of" and
  * "rather than" too) and anything but punctuation or a closing follows it. A part payment after the
  * correction ("No, 60k not 50k. I paid 40k deposit") is read as before. */
 function newHeadWithMore(text: string): boolean {
-  const pairs = [...text.matchAll(CORRECTING_PAIR_SOURCE())];
-  const last = pairs.at(-1);
+  if (!NEW_HEAD.test(text)) return false;
+  const last = lastCorrectingPair(text);
+  if (last === 'ambiguous') return true;
   if (!last || !NEW_HEAD.test(text.slice(0, last.index))) return false;
   /* How the replaced payment was made is that payment's own ("No, Bola paid 40k deposit not 30k
    * cash"; Codex on #449 at 4449a0e); a party, a purpose or another instruction after it is not. */
@@ -4955,7 +4978,8 @@ function anotherFigureAfterCorrection(raw: string): boolean {
    * at all, so a long run of spaces is never rescanned (CI on #449 at a704d5a). */
   const text = raw.replace(/[^\S\n]+/gu, ' ');
   if (!ANOTHER_FIGURE.test(text)) return false;
-  const last = [...text.matchAll(CORRECTING_PAIR_SOURCE())].at(-1);
+  const last = lastCorrectingPair(text);
+  if (last === 'ambiguous') return true;
   return !!last && ANOTHER_FIGURE.test(text.slice(last.index + last[0].length));
 }
 
