@@ -144,3 +144,47 @@ describe('a compound count with an article (Codex on #449 at e4b2832)', () => {
     expect(correctionCarriesAnotherRecord(text, dozenCaps, [])).toBe(true);
   });
 });
+
+/* Independent review of 9cc1112: two fail-opens the fixes made reachable, each from an older hole. */
+describe('a second counted group joined by "and" (independent review of #449 at 9cc1112)', () => {
+  it.each([
+    'Sorry, bought a dozen caps for 50k and a dozen caps for 50k, I paid 60k not 50k',
+    'Sorry, bought a dozen caps for 50k and a dozen, I paid 60k not 50k',
+    'Sorry, bought 12 caps for 50k and 12 for 50k, I paid 60k not 50k',
+    'No, bought a dozen caps for 60k not 50k and half a dozen',
+    'No, bought a dozen caps for 60k not 50k and a dozen',
+    'No, bought 12 caps for 60k not 50k and 6',
+    'No, bought 12 caps for 60k not 50k, and 12',
+    'No, 60k not 50k and 6',
+  ])('%s carries another record', (text) => {
+    expect(correctionCarriesAnotherRecord(text, dozenCaps, [])).toBe(true);
+  });
+  it.each([
+    'No, bought a dozen caps for 60k not 50k',
+    'Sorry, bought 12 caps for 50k, I paid 60k not 50k',
+  ])('%s is still one correction', (text) => {
+    expect(correctionCarriesAnotherRecord(text, dozenCaps, [])).toBe(false);
+  });
+});
+
+describe('a named subject before a connector word (independent review of #449 at 9cc1112)', () => {
+  it.each([
+    ['No, Ada actually is paying 50k not 40k', capsToBola, ['Bola']],
+    ['No, Ada actually paid 50k not 40k', capsToBola, ['Bola']],
+    ['No, Ada is actually paying 50k not 40k', capsToBola, ['Bola']],
+    ['No, Musa actually is buying 12 ankara not 10', ankara, []],
+    ['No, Musa actually bought 12 ankara not 10', ankara, []],
+    ['No, Musa actually is paying 6k not 5k', fuel, []],
+  ] as const)('%s carries another record', (text, draft, names) => {
+    expect(correctionCarriesAnotherRecord(text, draft, names)).toBe(true);
+  });
+  it.each([
+    ['No, Bola actually paid 50k not 40k', capsToBola, ['Bola']],
+    ['No, she actually paid 50k not 40k', capsToBola, ['Bola']],
+    ['No, I actually bought 12 ankara not 10', ankara, []],
+    ['No, actually bought 12 ankara not 10', ankara, []],
+    ['No, it was 12 ankara not 10', ankara, []],
+  ] as const)('%s is still one correction', (text, draft, names) => {
+    expect(correctionCarriesAnotherRecord(text, draft, names)).toBe(false);
+  });
+});
