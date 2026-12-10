@@ -2069,6 +2069,25 @@ function recordSegments(
         /^purchases?$/iu.test(m[0]) &&
         /(?<![\p{L}\p{N}])(?:the|this|that|my|our)\s+$/iu.test(text.slice(0, m.index))
       ) &&
+      /* So is "purchase" naming one of the record's own fields, with or without an article ("No,
+       * purchase amount was 60k not 50k"; Codex on #449 at be7468b): the noun before the field and
+       * its copula, never a purchase verb. "Purchase 2 lace" is still a verb. */
+      !(
+        /^purchase$/iu.test(m[0]) &&
+        /^\s+(?:amount|price|cost|total|quantity|figure)\s+(?:was|is|were|are|should\s+be)(?![\p{L}\p{N}])/iu.test(
+          text.slice(m.index + m[0].length),
+        )
+      ) &&
+      /* "Invoice" as a noun is the document a payment was for ("No, the invoice payment from Bola
+       * was 50k not 40k", "the payment for the invoice"; Codex on #449 at be7468b): after a
+       * determiner, or before "payment". "Invoice Ada 10k" is still a verb. */
+      !(
+        /^invoices?$/iu.test(m[0]) &&
+        (/(?<![\p{L}\p{N}])(?:the|this|that|my|our|her|his|their)\s+$/iu.test(
+          text.slice(0, m.index),
+        ) ||
+          /^\s+payments?(?![\p{L}\p{N}])/iu.test(text.slice(m.index + m[0].length)))
+      ) &&
       /* So is "the order" before what it was ("No, the order was 4 caps not 3"; Codex on #449 at
        * 2702c24). */
       !(
@@ -2711,7 +2730,6 @@ function deniesPaymentFigure(
   return (
     /\d/u.test(clause) &&
     PAYMENT_VERB.test(segment.verb) &&
-    !MERCHANT_RECEIVES.test(segment.verb) &&
     PAYMENT_ONLY.test(
       clause
         .trim()
@@ -3679,8 +3697,11 @@ function heldNameAuxiliaryExpanded(text: string, parties: readonly (readonly str
 
 /* A correcting phrase's figure followed by "and" and another figure (see
  * `correctionCarriesAnotherRecord`). */
+/* A figure that is itself the first of a second correcting pair ("… not 10 and 60k not 50k") is a
+ * second field of the same record, read by the gates below, not goods of its own (Codex on #449 at
+ * be7468b). */
 const AND_FIGURE_AFTER_CORRECTION =
-  /(?<![\p{L}\p{N}])(?:not|instead\s+of|rather\s+than)\s+(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?\s*,?\s*(?:and|&|plus)\s+(?:₦|NGN|N)?\s*\d/iu;
+  /(?<![\p{L}\p{N}])(?:not|instead\s+of|rather\s+than)\s+(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?\s*,?\s*(?:and|&|plus)\s+(?:₦|NGN|N)?\s*\d(?![\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?\s+(?:not|instead\s+of|rather\s+than)\s+(?:₦|NGN|N)?\s*\d)/iu;
 
 /* A later clause that only says one of the draft's fields stays as it was, with no figure, party or
  * item of its own ("Price unchanged", "Same price", "Everything else is the same"; Codex on #449 at
@@ -3704,6 +3725,22 @@ function ownPaymentClause(clause: string): boolean {
 
 /* The record's own payment worded by how or when it was made alone, with no figure, party or purpose
  * ("Paid in cash", "I paid by transfer"; Codex on #449 at 6cc5c40). */
+/* A trailing clause joined by a comma, "and" or "then" that opens with a payment verb (see
+ * `methodFollowUpAsSentence`). */
+const JOINED_PAYMENT_TAIL =
+  /(?:,|\s(?:and|then))\s+((?:(?:i|we)\s+(?:also\s+)?)?(?:paid|pay|pays)(?:\s[^,.;!?\n]*)?)[\s.!]*$/iu;
+
+/** The message with a trailing payment-method-only follow-up joined by "and", "then" or a comma
+ * ("No, I spent 6k on fuel not 5k and paid in cash") written as its own sentence, which is already
+ * read as the record's own payment. Anything with a figure, party or purpose is left as it is. */
+function methodFollowUpAsSentence(text: string): string {
+  const tail = JOINED_PAYMENT_TAIL.exec(text);
+  if (!tail || tail.index === 0) return text;
+  const clause = tail[1]!.replace(/^(?:(?:i|we)\s+(?:also\s+)?)/iu, '');
+  if (!OWN_METHOD_PAYMENT.test(clause)) return text;
+  return `${text.slice(0, tail.index)}. ${text.slice(tail.index + tail[0].indexOf(tail[1]!))}`;
+}
+
 const OWN_METHOD_PAYMENT = new RegExp(
   String.raw`^(?:paid|pay|pays)(?:\s+(?:it|them|that|this))?(?:\s+(?:cash|transfer|pos|already|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|(?:in|by|via|through|with)\s+${PAYMENT_CHANNEL}))+${PAYMENT_CLOSING}[\s,.;!:-]*$`,
   'iu',
@@ -4578,6 +4615,10 @@ export function correctionCarriesAnotherRecord(
    * Codex on #449 at 16a35b1). A joining "and" before that reading still rules a sole correction out:
    * "six thousand and two thousand" would otherwise be read as one figure (independent review of #449
    * at e35626b). */
+  /* A payment-method follow-up joined by "and" or a comma at the message's end reads as its own
+   * sentence ("… not 5k and paid in cash" as "… not 5k. paid in cash"), as that sentence is already
+   * read (Codex on #449 at be7468b). Only a follow-up with no figure, party or purpose is moved. */
+  text = methodFollowUpAsSentence(text);
   const joinedBeforeFigures = /(?<![\p{L}\p{N}])and(?![\p{L}\p{N}])/iu.test(text);
   text = writtenAmountsAsFigures(
     text.replace(/\s+/gu, (space) => (space.includes('\n') ? '\n' : ' ')),
