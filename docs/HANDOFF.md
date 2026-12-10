@@ -6,7 +6,21 @@
 > where it names a document, that document may since have been archived
 > (see `REKODA_REFERENCE_MANIFEST.md`).
 
-## OD-79 PR, 10 Dec 2026 five Codex threads at 4449a0e (read first)
+## OD-79 PR, 10 Dec 2026 six Codex threads at 2c5b7a9 and c49d976 (read first)
+
+- **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. No stopping-rule ruling had arrived by 15:37 UTC, so this run again followed the owner's standing instruction ("fix all open comments on 449", 4 Dec). RED `714b9ff`, fix `0008d64`; core tests in `gates-correction-round-c49d976.test.ts`.
+- **Fixed (all fail-closed over-asks):**
+  - a passive head in the opening sentence ("No, 6k was paid not 5k", "No, 6k was spent on fuel not 5k"): read as "paid 6k", "spent 6k on fuel" and held to the active head's rules;
+  - a channel with a time in a corrected head ("paid 6k via Opay yesterday not 5k"): `HEAD_PAYMENT_METHOD` now uses `PAYMENT_CHANNEL`;
+  - a comma-separated payment denial ("No, I didn't pay 5k, I paid 6k"); a comma inside a figure never ends the clause;
+  - a payment time after a corrected deposit ("… upfront not 30k on Monday");
+  - "per <held item>" after a corrected unit price ("sold 3 caps at 50k per cap not 40k");
+  - **the purchase's own supplier, on the real stored representation.** Codex showed the `2c5b7a9` supplier fix was inert in production: a stored purchase keeps `supplierMention: null` and only `supplierId`. The handler now compares the message's "from <name>" words (`supplierMentionsIn`) with the stored supplier by HMAC match key (`PrivacyGateway.supplierNamedIn`, `suppliersRepo.supplierMatchKeyFor`, under the business's own transaction) and hands the match to the gate in memory only. Nothing is created, opened, persisted or logged. Integration test on the stored shape: `meta-correction-other-record.integration.test.ts` ("OWN"/"OTHER" beside the purchase from Musa); RED reproduced with the old handler.
+- **Still held for the owner:** the thousands separator in a denial (thread at `4449a0e`, fail-closed) and the PRE-EXISTING verbless-second-record fail-open family (below).
+- **Verification (local):** core 6,352 unit tests, api 1,216 unit tests, db unit, typecheck and lint green; api integration `meta-correction-*`, `meta-purchase-truth-*` and `src/privacy` (367 tests) green against a local PostgreSQL 16 with all migrations.
+- **Status:** CODE COMPLETE, PR OPEN, not merged, not deployed. The owner merges (OWN-99).
+
+## OD-79 PR, 10 Dec 2026 five Codex threads at 4449a0e (history)
 
 - **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. No stopping-rule ruling had arrived by 14:40 UTC, so this run followed the owner's standing instruction ("fix all open comments on 449", 4 Dec). Tests are in `gates-correction-round-4449a0e.test.ts`.
 - **Fixed (fail-closed over-asks; RED `06525ef`, fix `2c5b7a9`):**
