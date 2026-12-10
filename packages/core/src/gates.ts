@@ -1685,6 +1685,9 @@ function otherCustomer(words: readonly string[]): boolean {
 function payeeElsewhere(segment: string, ownPayment: RegExp | null): boolean {
   return (
     ownPayment === PAYMENT_VERB &&
+    /* Only a verb that moves money has a payee: "sold her 4 caps" names the sale's customer (Codex on
+     * #449 at b422a04). */
+    PAYMENT_VERB.test(/^\p{L}+/u.exec(segment.trim())?.[0] ?? '') &&
     /* "Her" before a share is the payer's own ("She paid her balance"; Codex on #449 at 6b1e605),
      * qualified as `RELATIVE_AMOUNT` allows ("her full balance"; Codex on #449 at 69253bc). */
     /^\p{L}+\s+(?:him|her|them)(?![\p{L}\p{N}])(?!\s+(?:(?:remaining|outstanding|full|entire|whole|total|complete)\s+)?(?:rest|balance|remainder|remaining|outstanding|difference|debt)(?![\p{L}\p{N}]))/iu.test(
