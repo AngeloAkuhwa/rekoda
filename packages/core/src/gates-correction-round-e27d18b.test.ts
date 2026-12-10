@@ -72,3 +72,16 @@ describe('a held product name that holds a record verb, as the subject (Codex on
     ).toBe(true);
   });
 });
+
+describe('a stance adverb never hides the former customer paying after a customer change (independent review of #449 at e88a8a4)', () => {
+  it.each([
+    'No, customer is Ada, Bola actually paid 30k',
+    'No, change customer to Ada. Bola actually paid 30k',
+    'No, customer is Ada, Bola has actually paid 30k',
+    'No, customer is Ada, Bola actually already paid 30k',
+    'No, change customer to Ada. Bola actually paid 30k. Thanks',
+    'No, customer is Ada, Bola really received 30k',
+  ])('%s is another record', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBolaPaid, ['Bola'])).toBe(true);
+  });
+});
