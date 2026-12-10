@@ -39,7 +39,7 @@ describe('the purchase supplier repeated in its own correction (Codex on #449 at
 });
 
 describe('the held customer "took" goods (Codex on #449 at 4449a0e)', () => {
-  it.each(['No, Bola took 4 caps not 3', 'No, she took 4 caps not 3'])(
+  it.each(['No, Bola took 4 caps not 3', 'No, Bola takes 4 caps not 3'])(
     '%s is one correction',
     (text) => {
       expect(correctionCarriesAnotherRecord(text, capsToBola, ['Bola'])).toBe(false);

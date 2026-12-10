@@ -2862,7 +2862,10 @@ function deniesDraft(
    * caps, just 3 hats at 40k", "... 3 caps. 3 hats at 40k to Ada") starts something else, and
    * goods or a customer the draft does not hold ("2 bags at 5k to Ada") are no denial of it
    * (independent review of #449 at 1839929). */
-  const own = /^[^,;.!?\n]*(?:\.\d[^,;.!?\n]*)*/u.exec(segment.text)?.[0] ?? segment.text;
+  /* A thousands separator is part of its figure, never a clause break ("I didn't buy 10 ankara for
+   * 50,000."; Codex on #449 at 4449a0e). */
+  const own =
+    /^[^,;.!?\n]*(?:(?:\.\d|,\d{3}(?!\d))[^,;.!?\n]*)*/u.exec(segment.text)?.[0] ?? segment.text;
   if (/\d/u.test(segment.text.slice(own.length))) return false;
   const words =
     own
@@ -3015,6 +3018,8 @@ interface HeldRecord {
   /* Each of a sale's lines: its name's words, its count and its unit price in kobo (see
    * `groupsNameHeldLines`). */
   readonly lines?: readonly HeldLine[];
+  /* A purchase's own supplier, as words in order (["musa"]), if it names one. */
+  readonly supplier?: readonly string[];
 }
 
 interface HeldLine {
@@ -3063,9 +3068,14 @@ function heldRecord(
       ? (command['description'].toLowerCase().match(/\p{L}+/gu) ?? [])
       : [],
   );
+  const supplier =
+    kind === 'RecordPurchase' && typeof command['supplierMention'] === 'string'
+      ? (command['supplierMention'].toLowerCase().match(/\p{L}+/gu) ?? [])
+      : [];
   return {
     descriptionWords,
     party,
+    ...(supplier.length > 0 ? { supplier } : {}),
     holdsDiscount: kind === null || kind === 'RecordSale',
     holdsDeliveryFee: Number(command['deliveryFee'] ?? 0) > 0,
     figures: draftFigures(command),
@@ -3220,6 +3230,11 @@ const FIELD_FIGURE =
 const TOTAL_FIGURE =
   /^\s*(?:(?:and|then|so|ok|okay)[\s,]+)*(?:the\s+|its\s+|my\s+)?(?:total|amount|sum)(?![\p{L}\p{N}])/iu;
 
+/* A unit price or cost: the restated record's own figure as its per-item price ("Sorry, sold 3 caps
+ * to Bola. Unit price is 50k"; Codex on #449 at 4449a0e), as "at 50k" in the same clause is. */
+const UNIT_PRICE_FIGURE =
+  /^\s*(?:(?:and|then|so|ok|okay)[\s,]+)*(?:the\s+|its\s+|my\s+)?unit\s+(?:price|cost)(?![\p{L}\p{N}])/iu;
+
 /** Whether a clause after the first record verb corrects a figure alone, with no record verb of its
  * own ("Sorry, spent 40k on diesel. Price is 50k"; Codex on #449 at 30952eb): that is the
  * correction, so the record before it is another. `ownRecord`: the first record restates the waiting
@@ -3232,7 +3247,7 @@ function trailingFigureCorrection(text: string, ownRecord = false): boolean {
     .some(
       (clause) =>
         FIELD_FIGURE.test(clause) &&
-        !(ownRecord && TOTAL_FIGURE.test(clause)) &&
+        !(ownRecord && (TOTAL_FIGURE.test(clause) || UNIT_PRICE_FIGURE.test(clause))) &&
         recordSegments(clause).length === 0,
     );
 }
@@ -3599,10 +3614,10 @@ function opensNextCorrection(
 }
 
 /* After a corrected head's figure: its item words if any, then a purpose ("on fuel", "for the
- * fuel", "buying fuel", "to buy fuel"; Codex on #449 at 1ee8850) or the customer the sale was made to
- * ("to Bola"). */
+ * fuel", "buying fuel", "to buy fuel"; Codex on #449 at 1ee8850), the customer the sale was made to
+ * ("to Bola") or the supplier the purchase was made from ("from Musa"). */
 const HEAD_QUALIFIER =
-  /^(?:(\p{L}+(?:\s+\p{L}+)*?)\s+)?(?:(?:for|on|buy|purchase|buying|purchasing)\s+(?:(?:the|my|our)\s+)?(\p{L}+(?:\s+\p{L}+)*)|to\s+(\p{L}+(?:[-'’]\p{L}+)*(?:\s+\p{L}+(?:[-'’]\p{L}+)*)*))$/iu;
+  /^(?:(\p{L}+(?:\s+\p{L}+)*?)\s+)?(?:(?:for|on|buy|purchase|buying|purchasing)\s+(?:(?:the|my|our)\s+)?(\p{L}+(?:\s+\p{L}+)*)|to\s+(\p{L}+(?:[-'’]\p{L}+)*(?:\s+\p{L}+(?:[-'’]\p{L}+)*)*)|from\s+(\p{L}+(?:[-'’]\p{L}+)*(?:\s+\p{L}+(?:[-'’]\p{L}+)*)*))$/iu;
 /** Whether the words after a corrected head's figure are the draft's own item words followed by the
  * draft's own purpose ("No, I spent 6k on fuel not 5k" beside a fuel expense) or, for a sale stated
  * with its own verb, the draft's own customer ("No, sold 4 caps to Bola not 3" beside Bola's sale;
@@ -3616,6 +3631,18 @@ function ownQualifiedItem(item: string, verb: string, held: HeldRecord): boolean
   if (!m) return false;
   if (m[1] !== undefined && !itemWordsHeld(m[1], held.words)) return false;
   if (m[2] !== undefined) return itemWordsHeld(m[2], held.words);
+  /* A purchase's own supplier ("No, I bought 12 ankara from Musa not 10" beside the purchase from
+   * Musa; Codex on #449 at 4449a0e), only with the purchase's own verb. Another supplier ("from
+   * Tunde") is something else. */
+  if (m[4] !== undefined) {
+    const supplier = (m[4].toLowerCase().match(/\p{L}+/gu) ?? []).join(' ');
+    return (
+      held.ownVerb === OWN_VERBS['RecordPurchase'] &&
+      held.ownVerb.test(verb) &&
+      !!held.supplier &&
+      held.supplier.join(' ') === supplier
+    );
+  }
   /* Only the draft's own customer names, never a name this message corrects it to. */
   const party = held.heldParty ?? held.party;
   /* Read as `heldRecord` splits the party's names, at hyphens and apostrophes too ("Ada-Marie",
@@ -3746,7 +3773,11 @@ function withoutPartyNames(
 const SETTLES = /^(?:settled|settle|settles|settling|cleared|clear|clears|clearing)$/iu;
 /* A customer's buying verbs, a sale's own only with the held customer as subject. */
 /* Every inflection the record scanner reads ("purchases", "buying"; Codex on #449 at 2d806c4). */
-const CUSTOMER_BUYS = /^(?:bought|buy|buys|buying|purchased|purchase|purchases|purchasing)$/iu;
+/* The held customer taking goods is that sale too ("No, Bola took 4 caps not 3"; `new-name-1` and
+ * `credit-1` in the AI eval set; Codex on #449 at 4449a0e); taking out of stock stays an adjustment's
+ * verb, and is only read so with the held customer as subject. */
+const CUSTOMER_BUYS =
+  /^(?:bought|buy|buys|buying|purchased|purchase|purchases|purchasing|took|take|takes|taking)$/iu;
 /** Whether the subject before a head is the held customer by name ("Bola bought 3 caps"). */
 function customerSubject(before: string, held: HeldRecord | null): boolean {
   const payer = payerSpan(before).words;
@@ -4802,9 +4833,17 @@ function newHeadWithMore(text: string): boolean {
   const pairs = [...text.matchAll(CORRECTING_PAIR_SOURCE())];
   const last = pairs.at(-1);
   if (!last || !NEW_HEAD.test(text.slice(0, last.index))) return false;
-  const rest = text.slice(last.index + last[0].length);
+  /* How the replaced payment was made is that payment's own ("No, Bola paid 40k deposit not 30k
+   * cash"; Codex on #449 at 4449a0e); a party, a purpose or another instruction after it is not. */
+  const rest = text.slice(last.index + last[0].length).replace(NEW_HEAD_METHOD, '');
   return !onlyClosingLeft(rest);
 }
+
+/* A payment method straight after the replaced figure ("cash", "by transfer", "with her card"). */
+const NEW_HEAD_METHOD = new RegExp(
+  String.raw`^(?:[^\S\n]+(?:cash|transfer|pos|(?:in|by|via|through|with|using)[^\S\n]+${PAYMENT_CHANNEL}))+(?![\p{L}\p{N}])`,
+  'iu',
+);
 
 /* A word that adds a figure of its own, then that figure ("another 20k", "an extra ₦20,000"). */
 const ANOTHER_FIGURE =
