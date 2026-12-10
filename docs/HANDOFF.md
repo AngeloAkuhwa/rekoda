@@ -6,7 +6,17 @@
 > where it names a document, that document may since have been archived
 > (see `REKODA_REFERENCE_MANIFEST.md`).
 
-## OD-79 PR, 10 Dec 2026 six Codex threads at 2c5b7a9 and c49d976 (read first)
+## OD-79 PR, 10 Dec 2026 six Codex threads at 5ac1f9e and e28c3cd (read first)
+
+- **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. No stopping-rule ruling had arrived by 16:37 UTC, so this run followed the owner's standing instruction ("fix all open comments on 449", 4 Dec). RED `7c586f4` (core, `gates-correction-round-e28c3cd.test.ts`) and `dca6d80` (integration, stored supplier shape), fix `352ba39`.
+- **Fixed:**
+  - **a fail-open:** "No, she paid 40k deposit not the 30k, also bought rice" replaced the draft and dropped the rice. The correcting pair `newHeadWithMore` reads now takes the pointing words `REPLACED_FIGURE` and `CORRECTING_PHRASE` already read ("not the 30k", "instead of the 30k"), so the trailing instruction is asked about;
+  - fail-closed over-asks: a compound passive head ("6k has been paid", "6k was already paid"); a deposit qualifier with a method or time ("40k deposit by transfer", "40k upfront yesterday"); a time on the replaced customer's denial ("Bola paid nothing yesterday"); a passive payment after the correction ("No, 4 not 3. 30k was paid", read as "paid 30k" by `passiveAsActive`); a stored supplier name longer than three words (`supplierMentionsIn` offers runs of up to twelve words and 80 characters, never across another "from", still at most twelve candidates). The `c49d976` test that pinned the three-word cap was updated.
+- **Still held for the owner:** the thousands separator in a denial (thread at `4449a0e`, fail-closed) and the PRE-EXISTING verbless-second-record fail-open family (below).
+- **Verification (local):** core 6,387 unit tests, api 1,216 unit tests, core typecheck and prettier green; api integration `meta-correction-*`, `meta-purchase-truth-*` and `src/privacy` green against a local PostgreSQL 16 with all migrations; the long-supplier integration case fails on the old core and passes on the new.
+- **Status:** CODE COMPLETE, PR OPEN, not merged, not deployed. The owner merges (OWN-99).
+
+## OD-79 PR, 10 Dec 2026 six Codex threads at 2c5b7a9 and c49d976 (history)
 
 - **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. No stopping-rule ruling had arrived by 15:37 UTC, so this run again followed the owner's standing instruction ("fix all open comments on 449", 4 Dec). RED `714b9ff`, fix `0008d64`; core tests in `gates-correction-round-c49d976.test.ts`.
 - **Fixed (all fail-closed over-asks):**
