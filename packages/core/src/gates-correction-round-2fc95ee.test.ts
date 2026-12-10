@@ -43,6 +43,16 @@ describe('a punctuated held supplier name (Codex on #449 at 2fc95ee)', () => {
       'No, I bought 12 ankara from Musa Trading Ltd. not 10, also bought rice for 2k',
     ],
     ['Musa Trading Ltd.', 'No, I bought 12 ankara from Musa Trading Ltd. not 10. Ada paid 5k'],
+    /* The name's own stop never joins the next sentence to the correction (independent review of
+     * #449 at 95d93b4). */
+    ['Musa Ltd.', 'No, I bought 12 ankara not 10 from Musa Ltd. 5k transport'],
+    ['Musa Ltd.', 'No, I bought 12 ankara not 10 from Musa Ltd. 3 caps to Ada 6k'],
+    ['Musa Ltd.', 'No, I bought 12 ankara not 10 from Musa Ltd. I owe Tunde 5k'],
+    ['Musa Co.', 'No, I bought 12 ankara not 10 from Musa Co. 5k from Ada'],
+    ['Musa Trading Ltd.', 'No, I bought 12 ankara from Musa Trading Ltd. Rent 5k'],
+    ['Musa Inc.', 'No, I bought 12 ankara from Musa Inc. Salary 20k'],
+    /* A comma the stored name does not have is a list, not the name. */
+    ['Musa Bello', 'No, I bought 12 ankara from Musa, Bello not 10'],
   ])('another supplier or record is still asked about: %s, %s', (supplier, text) => {
     expect(correctionCarriesAnotherRecord(text, purchaseFrom(supplier))).toBe(true);
   });
