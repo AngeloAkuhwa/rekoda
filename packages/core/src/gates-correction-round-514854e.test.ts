@@ -73,3 +73,20 @@ describe('the held customer as a corrected receipt source (Codex on #449 at 5148
     ).toBe(true);
   });
 });
+
+describe('another figure after the correction is another record (independent review of #449 at aae8dad)', () => {
+  it.each([
+    'No, I received 50k from Bola not 30k and another 20k from Bola',
+    'No, I received 50k from Bola not 30k and another 20k from Bola yesterday',
+    'No, I received 50k not 30k and another 20k from Bola',
+    'No, I received 50k not 30k, plus an extra 20k from Bola',
+  ])('%s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, paymentFromBola, ['Bola'])).toBe(true);
+  });
+  it.each([
+    'No, 4 not 3 and another 20k from Bola',
+    'No, she paid 40k not 30k and another 10k cash',
+  ])('%s beside a sale', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBolaPaid, ['Bola'])).toBe(true);
+  });
+});
