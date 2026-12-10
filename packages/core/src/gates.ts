@@ -2862,10 +2862,7 @@ function deniesDraft(
    * caps, just 3 hats at 40k", "... 3 caps. 3 hats at 40k to Ada") starts something else, and
    * goods or a customer the draft does not hold ("2 bags at 5k to Ada") are no denial of it
    * (independent review of #449 at 1839929). */
-  /* A thousands separator is part of its figure, never a clause break ("I didn't buy 10 ankara for
-   * 50,000."; Codex on #449 at 4449a0e). */
-  const own =
-    /^[^,;.!?\n]*(?:(?:\.\d|,\d{3}(?!\d))[^,;.!?\n]*)*/u.exec(segment.text)?.[0] ?? segment.text;
+  const own = /^[^,;.!?\n]*(?:\.\d[^,;.!?\n]*)*/u.exec(segment.text)?.[0] ?? segment.text;
   if (/\d/u.test(segment.text.slice(own.length))) return false;
   const words =
     own
@@ -3232,8 +3229,8 @@ const TOTAL_FIGURE =
 
 /* A unit price or cost: the restated record's own figure as its per-item price ("Sorry, sold 3 caps
  * to Bola. Unit price is 50k"; Codex on #449 at 4449a0e), as "at 50k" in the same clause is. */
-const UNIT_PRICE_FIGURE =
-  /^\s*(?:(?:and|then|so|ok|okay)[\s,]+)*(?:the\s+|its\s+|my\s+)?unit\s+(?:price|cost)(?![\p{L}\p{N}])/iu;
+const UNIT_PRICE_CLAUSE =
+  /^\s*(?:(?:so|ok|okay)[\s,]+)*(?:the\s+|its\s+|my\s+)?unit\s+(?:price|cost)(?:\s+(?:is|was|of))?\s*[:=]?\s*(?:₦|NGN|N)?\s*\d[\d,]*(?:\.\d+)?(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?(?:\s+each)?\s*$/iu;
 
 /** Whether a clause after the first record verb corrects a figure alone, with no record verb of its
  * own ("Sorry, spent 40k on diesel. Price is 50k"; Codex on #449 at 30952eb): that is the
@@ -3241,15 +3238,21 @@ const UNIT_PRICE_FIGURE =
  * draft (its own verb and item word, opened by at most an apology), so a total or amount after it
  * is that record's own ("Sorry, sold 3 caps at 50k, total 150k"; Codex on #449 at 6b1e605). */
 function trailingFigureCorrection(text: string, ownRecord = false): boolean {
-  return text
+  const clauses = text
     .split(/[;,!?\n]|[.](?!\d)|(?<![\p{L}\p{N}])(?:and|then)(?![\p{L}\p{N}])/iu)
-    .slice(1)
-    .some(
-      (clause) =>
-        FIELD_FIGURE.test(clause) &&
-        !(ownRecord && (TOTAL_FIGURE.test(clause) || UNIT_PRICE_FIGURE.test(clause))) &&
-        recordSegments(clause).length === 0,
-    );
+    .slice(1);
+  /* The last clause that says anything. */
+  const lastSaid = clauses.findLastIndex((clause) => !onlyClosingLeft(clause));
+  return clauses.some(
+    (clause, i) =>
+      FIELD_FIGURE.test(clause) &&
+      !(ownRecord && TOTAL_FIGURE.test(clause)) &&
+      /* A unit price only as the message's last clause, saying nothing else: "Unit price is 50k. 2
+       * bags to Ada 5k each" or "Unit price is 50k for 2 bags to Ada" stays asked about (independent
+       * review of #449 at 2c5b7a9). */
+      !(ownRecord && i === lastSaid && UNIT_PRICE_CLAUSE.test(clause)) &&
+      recordSegments(clause).length === 0,
+  );
 }
 
 const JOINING_WORD =
