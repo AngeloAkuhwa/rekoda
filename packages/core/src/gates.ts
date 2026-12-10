@@ -4909,7 +4909,40 @@ export function correctionCarriesAnotherRecord(
    * see a record with no figure ("…, also bought rice", "… to Ada"), so these heads must not make that
    * reachable (independent review of #449 at f3e3029). */
   if (compoundPassiveWithMore(text)) return true;
+  if (newFormWithMore(text)) return true;
   return newHeadWithMore(text);
+}
+
+/* How or when a payment was made, in a run ("cash", "by transfer", "yesterday", "in full"). */
+const METHOD_RUN = (): string =>
+  String.raw`(?:[^\S\n]+(?:cash|transfer|pos|already|in[^\S\n]+full|${PAYMENT_PART}|(?:in|by|via|through|with|using)[^\S\n]+${PAYMENT_CHANNEL}|${HEAD_PAYMENT_TIME})(?![\p{L}\p{N}]))+`;
+/* A comma between a figure and how or when it was paid ("I paid 6k, cash"; Codex on #449 at
+ * 2601444). */
+let commaMethod: RegExp | null = null;
+/* A promise to pay or settle ("Bola will pay the balance tomorrow"; Codex on #449 at 2601444). */
+const PROMISED_PAYMENT =
+  /(?<![\p{L}\p{N}])(?:will|would|shall|go|gonna|going[^\S\n]+to)[^\S\n]+(?:pay|settle|clear)(?![\p{L}\p{N}])/giu;
+
+/** Whether a comma before the record's own payment method, or a promise to pay the rest, has
+ * anything after it: the trailing-record reader does not yet see a record with no figure ("…, cash
+ * and bought rice", "… will pay the balance then I bought rice"), so these forms are one correction
+ * only with nothing but how or when it was paid and a closing after them (independent review of #449
+ * at 0afef4c). */
+function newFormWithMore(text: string): boolean {
+  commaMethod ??= new RegExp(
+    String.raw`\d(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?[^\S\n]*,(${METHOD_RUN()})`,
+    'giu',
+  );
+  for (const m of text.matchAll(commaMethod)) {
+    if (!onlyClosingLeft(text.slice(m.index + m[0].length))) return true;
+  }
+  const verb = new RegExp(RECORD_VERB_AT.source, 'iu');
+  const method = new RegExp(METHOD_RUN(), 'giu');
+  for (const m of text.matchAll(PROMISED_PAYMENT)) {
+    const rest = text.slice(m.index + m[0].length).replace(method, ' ');
+    if (/\d/u.test(rest) || verb.test(rest)) return true;
+  }
+  return false;
 }
 
 /* A compound passive head ("6k has been paid", "6k was already paid"; Codex on #449 at 5ac1f9e). */
