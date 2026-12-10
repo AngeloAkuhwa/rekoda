@@ -6,7 +6,13 @@
 > where it names a document, that document may since have been archived
 > (see `REKODA_REFERENCE_MANIFEST.md`).
 
-## OD-79 PR, 10 Dec 2026 both Codex threads at e9119bf fixed (read first)
+## OD-79 PR, 10 Dec 2026 all six Codex threads at e4b2832 fixed (read first)
+
+- **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. No owner stopping-rule ruling has arrived. Under the owner's standing instruction ("fix all open comments on 449", 4 Dec) this scheduled run fixed all six open fail-closed Codex threads at `e4b2832` in `9cc1112` (RED `0023bb4`, `gates-correction-round-e4b2832.test.ts`): a time of day on the payment (`PART_OF_DAY`, "in the morning"), a progressive auxiliary before a gerund (`PROGRESSIVE_AUXILIARY`), the held customer's "Bola's paid" (`heldNameAuxiliaryExpanded`), a restated payment method (`RESTATED_METHOD`), "a dozen" as 12 (`DOZEN_COUNT`), and "Price unchanged" after a correction (`UNCHANGED_FIELD_CLAUSE`). Two pre-existing fail-opens fixed alongside: "Musa was buying ..." and "... and a dozen lace".
+- **Independent review of `9cc1112`:** 0 BLOCKING, 2 IMPORTANT (older holes newly reachable), fixed in `c06545c` (RED `283faaf`): an "and"-joined second counted group (`restatesDraft`, `AND_FIGURE_AFTER_CORRECTION`) and a named subject before "actually" (`STANCE_ADVERB`). MINORs left as they are (all fail-closed or odd phrasing): "Received 50k from Bola at night", "sold 3 caps at 40k to Bola by transfer, she paid 50k not 40k", "a dozen cartons caps", "with a pos" read as a method.
+- **Tests:** core 6,053 pass, typecheck and Prettier green; api `src/ai` 309 pass. CODE COMPLETE, PR OPEN, not merged, not deployed. The autopilot's merge authority stays suspended (19 Nov freeze); the owner merges. The owner's stopping-rule ruling on Codex phrasing rounds is still open.
+
+## OD-79 PR, 10 Dec 2026 both Codex threads at e9119bf fixed (history)
 
 - **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. No owner stopping-rule ruling has arrived. Under the owner's standing instruction ("fix all open comments on 449", 4 Dec) this scheduled run fixed both open fail-closed Codex threads at `e9119bf` in `7a70818` and `eb89dd0` (RED `3ec8182`, `b6da0e0`, `gates-correction-round-e9119bf.test.ts`, 24 cases):
   - a purchase on credit in a corrected head ("No, bought 12 ankara on credit not 10" beside an unpaid ankara purchase): `HEAD_ON_CREDIT` sets aside a trailing "on credit" before the item words are checked, only with the purchase's own verb. "12 lace on credit", "on credit from Musa", "on credit for diesel" and a second "and 2 lace on credit" are still asked about;
