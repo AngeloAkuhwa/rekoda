@@ -3177,7 +3177,9 @@ function nameChangeAlone(clause: string, held?: { readonly words: ReadonlySet<st
         !NAME_CONTINUATION_STOP.test(part) &&
         !new RegExp(String.raw`^${NUMBER_WORD}$`, 'iu').test(part) &&
         !UNIT_WORDS.has(part) &&
-        !(held?.words.has(part) ?? false),
+        !UNIT_WORDS.has(part.replace(/s$/u, '')) &&
+        !(held?.words.has(part) ?? false) &&
+        !(held?.words.has(part.replace(/s$/u, '')) ?? false),
     )
   )
     rest = rest.slice(continuation.length);
@@ -3186,7 +3188,7 @@ function nameChangeAlone(clause: string, held?: { readonly words: ReadonlySet<st
 
 /* Words that never continue a new name (see `nameChangeAlone`). */
 const NAME_CONTINUATION_STOP =
-  /^(?:one|a|an|and|or|with|plus|also|too|me|us|him|her|them|to|for|from|at|of|on|in|by|not|no|paid|pay|pays|paying|owe|owes|owed|owing|bought|buy|buys|sold|sell|sells|spent|spend|gave|give|got|took|sent|send|received|ordered|order|fee|fees|delivery|transport|fuel|diesel|rent|cash|transfer|pos|deposit|balance|total|each|naira|k|discount|price|amount|quantity|qty)$/iu;
+  /^(?:one|a|an|and|or|with|plus|also|too|me|us|him|her|them|to|for|from|at|of|on|in|by|not|no|paid|pay|pays|paying|owe|owes|owed|owing|bought|buy|buys|sold|sell|sells|spent|spend|gave|give|got|took|sent|send|received|ordered|order|fee|fees|delivery|transport|fuel|diesel|rent|cash|transfer|pos|deposit|balance|total|each|naira|k|discount|price|amount|quantity|qty|credit|debt|expense|salary|brought|bring)$/iu;
 
 /* A clause that corrects a figure of the draft by naming its field ("Price is 50k", "the amount was
  * 60k", "quantity 4"). */
@@ -4731,27 +4733,30 @@ export function correctionCarriesAnotherRecord(
    * correction only with nothing after the replaced figure: the trailing-record reader does not yet
    * see a record with no figure ("…, also bought rice", "… to Ada"), so these heads must not make that
    * reachable (independent review of #449 at f3e3029). */
-  return NEW_HEAD.test(text) && !nothingAfterCorrection(text);
+  return newHeadWithMore(text);
 }
 
-/* The corrected heads added in the f6131e7 round: a part-payment qualifier before the correcting
- * "not", or a quantity label as the subject. */
+/* The corrected heads added in the f6131e7 round: a part-payment qualifier anywhere in the message
+ * (before a comma, "and not" or "instead of" too; re-review of #449 at 8025d06), or a quantity label
+ * as the subject. */
 const NEW_HEAD = new RegExp(
-  String.raw`(?<![\p{L}\p{N}])(?:(?:${PAYMENT_PART})[^\S\n]+not|(?:quantity|qty|number|count)(?:[^\S\n]+of[^\S\n]+\p{L}+)?[^\S\n]+\p{L}+[^\S\n]+(?:was|were|is|are))(?![\p{L}\p{N}])`,
+  String.raw`(?<![\p{L}\p{N}])(?:${PAYMENT_PART}|(?:quantity|qty|number|count)(?:[^\S\n]+of[^\S\n]+\p{L}+)?[^\S\n]+\p{L}+[^\S\n]+(?:was|were|is|are))(?![\p{L}\p{N}])`,
   'iu',
 );
 
-/** Whether nothing but punctuation or a closing follows the last correcting "not <figure>". */
-function nothingAfterCorrection(text: string): boolean {
+/** Whether one of those heads stands before the last correcting "not <figure>" ("instead of" and
+ * "rather than" too) and anything but punctuation or a closing follows it. A part payment after the
+ * correction ("No, 60k not 50k. I paid 40k deposit") is read as before. */
+function newHeadWithMore(text: string): boolean {
   const pairs = [
     ...text.matchAll(
-      /(?<![\p{L}\p{N}])not[^\S\n]+(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?/giu,
+      /(?<![\p{L}\p{N}])(?:not|instead[^\S\n]+of|rather[^\S\n]+than)[^\S\n]+(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?/giu,
     ),
   ];
   const last = pairs.at(-1);
-  if (!last) return false;
+  if (!last || !NEW_HEAD.test(text.slice(0, last.index))) return false;
   const rest = text.slice(last.index + last[0].length);
-  return /^[\s.,;:!?]*$/u.test(rest) || CORRECTION_CLOSING.test(rest);
+  return !(/^[\s.,;:!?]*$/u.test(rest) || CORRECTION_CLOSING.test(rest));
 }
 
 function carriesAnotherRecord(
