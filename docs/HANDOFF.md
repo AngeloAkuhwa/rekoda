@@ -14,7 +14,8 @@
   - a customer change joined by "and" or "then" ("sold 3 caps at 40k and change customer to Ada");
   - a held-field correction after a qualified head ("charged 50k to Bola not 40k. Discount 3k not 2k"): `heldFieldCorrectionClause` keeps the correction sole.
 - **Independent review of `cc18a8a`** (fresh read-only context, about 5.98M old-vs-new probes): 1 BLOCKING fail-open. The new "and" split set aside a name-change clause that carried goods, a figure or another party ("… and change customer to Ada 2 bags at 5k"); the "."/"," form was the same before this run. Fixed in both forms in `d375738` (RED `75cc574`, `nameChangeAlone`). 0 IMPORTANT. The deposit, passive, copula and field flips were all benign; the passive form only reaches what the active form already decided.
-- **Pre-existing, logged for the owner:** "No, sold 4 caps not 3 yesterday and 2 today" is read as one correction at both heads (a second count after a time word).
+- **Re-review of `d375738`** (same reviewer, widened name-change area): 0 BLOCKING, 0 IMPORTANT.
+- **Pre-existing, logged for the owner** (one correction at `0199d2a` and now): "No, sold 4 caps not 3 yesterday and 2 today"; "No, sold 3 caps at 40k and Ada 2 bags at 5k not Bola"; "No, sold 3 caps at 40k and change customer to Ada 20k paid" beside a paid sale.
 - **Commit identity:** a session stop hook asked for these commits to be re-authored as Claude. They were left as Angelo Akuhwa under CLAUDE.md §7b.
 - **Status:** CODE COMPLETE, PR OPEN, not merged, not deployed. The autopilot's merge authority stays suspended (19 Nov freeze); the owner merges. The owner's stopping-rule ruling on Codex phrasing rounds is still open. Rounds still find 4 to 6 phrasings each.
 
