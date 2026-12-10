@@ -2654,6 +2654,15 @@ function openingOwnPayment(
 const HELD_FIGURE_GAP =
   /^(?=[^]*[\p{L}@,])\s*(?:(?:,\s*)?and(?![\p{L}\p{N}])\s*|,\s*)?((?:\p{L}+(?:[-'’]\p{L}+)*\s+)*?)(?:(?:at|for|@)\s*)?(?:₦|NGN|N)?\s*$/iu;
 
+/** Item words with a trailing "to" or "for" the draft's own customer set aside, only beside a sale
+ * and with a sale's own verb ("caps to Bola" beside Bola's caps). Otherwise the words as they are. */
+function withoutOwnRecipient(words: string, held: HeldRecord, verb: string): string {
+  if (held.ownVerb !== OWN_VERBS['RecordSale'] || !held.ownVerb.test(verb)) return words;
+  const m = /^(.*?)\s*(?<![\p{L}\p{N}])(?:to|for)\s+(\p{L}+(?:\s+\p{L}+){0,5})\s*$/iu.exec(words);
+  if (!m || !isParty(m[2]!.toLowerCase().split(/\s+/u), held.heldParty ?? held.party)) return words;
+  return m[1]!;
+}
+
 /** `HELD_FIGURE_GAP` on the text with each run of space read as one, so its spaces are scanned once
  * (Codex on #449 at 3444bd9). */
 function heldFigureGap(text: string): RegExpExecArray | null {
@@ -3304,8 +3313,9 @@ function opensNextCorrection(
     const gap = heldFigureGap(head.slice(figure.index + figure[1]!.length, figures[i + 1]!.index));
     if (!gap) return false;
     /* The item words, when there are any, are the draft's own ("3 caps" beside caps, never "3
-     * shoes" beside bags). */
-    if (!itemWordsHeld(gap[1], held!.words)) return false;
+     * shoes" beside bags), perhaps followed by the sale's own customer ("sold 3 caps to Bola at 50k
+     * not 40k" beside Bola's sale; Codex on #449 at cab6849). Any other recipient is another record. */
+    if (!itemWordsHeld(withoutOwnRecipient(gap[1] ?? '', held!, verb), held!.words)) return false;
   }
   const figure = figures.at(-1)!;
   const after = head.slice(figure.index + figure[1]!.length).trim();
@@ -3862,11 +3872,30 @@ function replacedCustomerPays(text: string, record: HeldRecord): boolean {
   }
   /* The merchant receiving from that customer is the same payment ("it was Ada not Bola. I received
    * the balance from Bola"; Codex on #449 at 3c6a6a6). */
-  const fromReplaced = ({ name, from }: { name: string; from: number }): boolean =>
-    new RegExp(
-      String.raw`(?<![\p{L}\p{N}])(?:received|receive|receives|receiving|collected|collect|collects|collecting|got)(?![\p{L}\p{N}])[^.;!?\n]{0,60}?(?<![\p{L}\p{N}])from[^\S\n]+${name.split(' ').join(String.raw`[^\S\n]+`)}(?![\p{L}\p{N}])`,
-      'iu',
-    ).test(text.slice(from));
+  /* A denied receipt explains the correction and is no payment ("I received nothing from Bola", "I
+   * have not received any payment from Bola"; Codex on #449 at f550fa0), as `DENIED_PAYMENT` reads
+   * "Bola paid nothing". */
+  const fromReplaced = ({ name, from }: { name: string; from: number }): boolean => {
+    const rest = text.slice(from);
+    const receipt = new RegExp(
+      String.raw`(?<![\p{L}\p{N}])(?:received|receive|receives|receiving|collected|collect|collects|collecting|got|get)(?![\p{L}\p{N}])([^.;!?\n]{0,60}?)(?<![\p{L}\p{N}])from[^\S\n]+${name.split(' ').join(String.raw`[^\S\n]+`)}(?![\p{L}\p{N}])`,
+      'giu',
+    );
+    for (const m of rest.matchAll(receipt)) {
+      const what = m[1]!.trim();
+      const before = rest
+        .slice(0, m.index)
+        .split(/[.;!?\n,]/u)
+        .at(-1)!;
+      const negated =
+        /(?<![\p{L}\p{N}])(?:not|never|didn['’]?t|haven['’]?t|hasn['’]?t|hadn['’]?t|don['’]?t|doesn['’]?t)(?:[^\S\n]+(?:yet|even|been|ever))*[^\S\n]*$/iu.test(
+          before,
+        ) && RECEIPT_OBJECT_DENIABLE.test(what);
+      const nothing = RECEIPT_NOTHING.test(what);
+      if (!negated && !nothing) return true;
+    }
+    return false;
+  };
   if (replaced.some(fromReplaced)) return true;
   /* So is a discount given to that customer ("it was Ada not Bola. I gave Bola 4k discount"; Codex
    * on #449 at c311a6d). */
@@ -3884,6 +3913,13 @@ function replacedCustomerPays(text: string, record: HeldRecord): boolean {
   );
 }
 
+/* What a receipt received when it received nothing ("nothing", "no money", "not a kobo"). */
+const RECEIPT_NOTHING =
+  /^(?:nothing|no[^\S\n]+(?:payment|money|cash|kobo|naira|transfer)|not[^\S\n]+(?:a[^\S\n]+)?(?:kobo|naira|penny|dime|thing))$/iu;
+/* What a negated receipt may name and still deny it: nothing more ("I haven't received from Bola"),
+ * anything, or any or the payment ("I have not received any payment from Bola"). */
+const RECEIPT_OBJECT_DENIABLE =
+  /^(?:|anything|(?:any|a|the|her|his|their)(?:[^\S\n]+(?:payment|money|cash|transfer|kobo|naira))?|payment|money)$/iu;
 /* Words that name a figure of the waiting record, how or when it was paid, or nothing at all, and a
  * customer's title or possessive ("Mr Bola 60k", "Bola's 60k"; review of #449 at ca67800). A field
  * said to be unchanged names nothing either ("Price is still 50k"; Codex on #449 at 2d806c4). */
