@@ -6,7 +6,26 @@
 > where it names a document, that document may since have been archived
 > (see `REKODA_REFERENCE_MANIFEST.md`).
 
-## OD-79 PR, 10 Dec 2026 all six Codex threads at e4b2832 fixed (read first)
+## OD-79 PR, 10 Dec 2026 all four Codex threads at 6cc5c40 fixed (read first)
+
+- **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. No owner stopping-rule ruling has arrived. Under the owner's standing instruction ("fix all open comments on 449", 4 Dec), this scheduled run fixed the four open fail-closed Codex threads at `6cc5c40` in `1839929` (RED `cc7a271`, `gates-correction-round-6cc5c40.test.ts`):
+  - a payment-method-only follow-up ("Paid in cash"): `OWN_METHOD_PAYMENT`;
+  - a time of day in words ("at noon", "at midday", "at midnight", "at lunchtime"): added to `PAYMENT_WHEN`. A clock time in digits ("at 3pm") is not read as a time on purpose, and is pinned as still asked;
+  - a denial of the held sale after the correction ("No, 4 not 3. I never sold 3 caps"): the held record now reaches `deniesDraft` there too;
+  - the held sale lines joined by "and" ("3 caps at 40k and 2 bags at 5k"): `groupsNameHeldLines`.
+    All four threads were replied to and resolved.
+- **Independent review of `1839929`** (fresh read-only context, 10,251 old-vs-new probes) found 1 BLOCKING and 1 IMPORTANT fail-open. Both are fixed in `94b1782` (RED `c5ba35b`):
+  - a third group of the held goods after two matched lines ("... and 2 bags at 5k and 3 caps to Bola"). Every figure must now fall in a matched group;
+  - a verbless sale after a denial ("I never sold 3 caps, just 3 hats at 40k", "... 2 bags at 5k to Ada"). A denial is now limited to its own clause, with only the draft's goods, customer and filler words. This was pre-existing before the correcting phrase and is now closed in both positions.
+  - A differential against `1839929` moved results only toward asking.
+- **MINORs left as they are:**
+  - "Paid 2k at lunch" now reads as a time, as "at night" already did;
+  - "She paid in cash" beside an expense counts as the record's own payment.
+- **Pre-existing and logged:** "Paid in cash for diesel" beside a sale is read as one correction (it was already at `6cc5c40`), and "Paid Musa in cash" with no figure is not counted.
+- **Tests:** core 6,088 pass, typecheck and Prettier green; api `src/ai` 309 pass.
+- **Status:** CODE COMPLETE, PR OPEN, not merged, not deployed. The autopilot's merge authority stays suspended (19 Nov freeze), so the owner merges. The owner's stopping-rule ruling on Codex phrasing rounds is still open. Rounds now find 3 to 6 phrasings each.
+
+## OD-79 PR, 10 Dec 2026 all six Codex threads at e4b2832 fixed (history)
 
 - **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. No owner stopping-rule ruling has arrived. Under the owner's standing instruction ("fix all open comments on 449", 4 Dec) this scheduled run fixed all six open fail-closed Codex threads at `e4b2832` in `9cc1112` (RED `0023bb4`, `gates-correction-round-e4b2832.test.ts`): a time of day on the payment (`PART_OF_DAY`, "in the morning"), a progressive auxiliary before a gerund (`PROGRESSIVE_AUXILIARY`), the held customer's "Bola's paid" (`heldNameAuxiliaryExpanded`), a restated payment method (`RESTATED_METHOD`), "a dozen" as 12 (`DOZEN_COUNT`), and "Price unchanged" after a correction (`UNCHANGED_FIELD_CLAUSE`). Two pre-existing fail-opens fixed alongside: "Musa was buying ..." and "... and a dozen lace".
 - **Independent review of `9cc1112`:** 0 BLOCKING, 2 IMPORTANT (older holes newly reachable), fixed in `c06545c` (RED `283faaf`): an "and"-joined second counted group (`restatesDraft`, `AND_FIGURE_AFTER_CORRECTION`) and a named subject before "actually" (`STANCE_ADVERB`). MINORs left as they are (all fail-closed or odd phrasing): "Received 50k from Bola at night", "sold 3 caps at 40k to Bola by transfer, she paid 50k not 40k", "a dozen cartons caps", "with a pos" read as a method.
