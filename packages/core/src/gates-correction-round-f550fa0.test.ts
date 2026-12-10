@@ -206,3 +206,26 @@ describe('three fail-closed phrasings from Codex on #449 at 7eb47dc', () => {
     },
   );
 });
+
+describe("a sale's indirect object is no payee (Codex on #449 at b422a04)", () => {
+  const anonymousCaps = {
+    intent: 'RecordSale',
+    items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
+    reportedPayment: 40_000,
+  };
+  it('No, I sold her 4 caps not 3. Customer is Bola is one correction', () => {
+    expect(
+      correctionCarriesAnotherRecord(
+        'No, I sold her 4 caps not 3. Customer is Bola',
+        anonymousCaps,
+        ['Bola'],
+      ),
+    ).toBe(false);
+  });
+  it.each(['No, I paid her 50k not 40k', 'No, I sent him 50k not 40k'])(
+    'money paid to someone is still another record: %s',
+    (text) => {
+      expect(correctionCarriesAnotherRecord(text, anonymousCaps, [])).toBe(true);
+    },
+  );
+});
