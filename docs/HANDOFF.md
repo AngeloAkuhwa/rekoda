@@ -6,7 +6,15 @@
 > where it names a document, that document may since have been archived
 > (see `REKODA_REFERENCE_MANIFEST.md`).
 
-## OD-79 PR, 10 Dec 2026 three Codex threads at e27d18b fixed (read first)
+## OD-79 PR, 10 Dec 2026 four Codex threads at 514854e fixed (read first)
+
+- **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. Exact-head CI was green on `514854e`; Codex then posted four threads on it (test file `gates-correction-round-514854e.test.ts`, RED `b75db1e`, fix `aae8dad`):
+  - **crash:** a customer change whose name runs into a digit the ASCII guard misses ("Change customer to Ada٣", "Ada²", "AdaⅣ") threw a TypeError in `nameChangeAlone`, failing the inbound-message job. It now returns "not a plain name change", so the merchant is asked;
+  - **fail-closed:** a named field between a joined second figure and its "not" ("discount 4k not 3k and 6k delivery fee not 5k"); a channel introduced by "using" ("paid 40k using transfer not 30k"); the held customer as a corrected receipt's source ("I received 50k from Bola not 30k").
+- **Independent review of `aae8dad`** (780 old-vs-new calls, 6 drafts): 0 BLOCKING, 1 IMPORTANT fail-open, "… from Bola not 30k and another 20k from Bola" dropped the second receipt (the bare form "… 50k not 30k and another 20k from Bola" was already missed at `514854e`). Fixed in `2258498`: "another / extra / additional / further <figure>" after the last correcting pair is another record. This only makes the gate stricter, so it cannot fail open; no re-review was run on it.
+- **Status:** CODE COMPLETE, PR OPEN, not merged, not deployed. The owner merges. The stopping-rule ruling on Codex phrasing rounds is still open: this is the tenth round today, and Codex has posted new phrasings on every head.
+
+## OD-79 PR, 10 Dec 2026 three Codex threads at e27d18b fixed (history)
 
 - **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. No owner stopping-rule ruling has arrived; the owner's standing instruction ("fix all open comments on 449", 4 Dec) still applies. The ninth run on 10 Dec fixed the three Codex threads at `e27d18b` (RED `b24ebad`, fix `e88a8a4`, test file `gates-correction-round-e27d18b.test.ts`):
   - **fail-open:** a closing at the end of the message ("…, also bought rice. Thanks") was read as "nothing follows the correction", so a corrected part-payment head or a customer change could drop another instruction. Now only punctuation and closings may follow (`onlyClosingLeft`, used by `newHeadWithMore` and `nameChangeAlone`);
