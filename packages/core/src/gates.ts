@@ -3636,10 +3636,16 @@ function opensNextCorrection(
   }
   const figure = figures.at(-1)!;
   const after = head.slice(figure.index + figure[1]!.length).trim();
+  /* How it was paid may stand after a comma ("No, I paid 6k, cash, not 5k"; Codex on #449 at
+   * 7290bf9), as `PAYMENT_ONLY` reads it after a correction. Only a method: any other word after
+   * the comma is read as before. */
+  const commaMethod = /^,\s*/u.test(after) ? after.replace(/^,\s*/u, '') : null;
   if (
     after === '' ||
     PAYMENT_METHOD_TAIL.test(after) ||
     /^(?:cash|transfer|pos|each|naira)$/iu.test(after) ||
+    (commaMethod !== null &&
+      (PAYMENT_METHOD_TAIL.test(commaMethod) || /^(?:cash|transfer|pos)$/iu.test(commaMethod))) ||
     /* "Per" one of the draft's own items, as "each" ("sold 3 caps at 50k per cap not 40k"; Codex on
      * #449 at c49d976). Any other item ("per bag" beside caps) is something else. */
     (!!held && /^per\s+\p{L}+$/iu.test(after) && itemWordsHeld(after.slice(3), held.words)) ||
@@ -4910,7 +4916,8 @@ const MAX_SUPPLIER_NAME = 80;
  * memory only (Codex on #449 at c49d976). */
 export function supplierMentionsIn(text: string): string[] {
   const out: string[] = [];
-  for (const m of text.slice(0, MAX_OTHER_RECORD_TEXT).matchAll(FROM_NAME)) {
+  const scanned = text.slice(0, MAX_OTHER_RECORD_TEXT);
+  for (const m of scanned.matchAll(FROM_NAME)) {
     const words = m[1]!.split(/\s+/u);
     for (let n = 1; n <= words.length && out.length < 12; n += 1) {
       /* A name never ends at its ampersand ("Musa &"). */
@@ -4918,6 +4925,44 @@ export function supplierMentionsIn(text: string): string[] {
       const name = words.slice(0, n).join(' ');
       if (name.length > MAX_SUPPLIER_NAME) break;
       out.push(name);
+    }
+    if (out.length >= 12) break;
+  }
+  return [...out, ...punctuatedSupplierMentions(scanned, out)];
+}
+
+/* A word of a supplier's name with its own punctuation ("(Nig)", "Ltd.", "Musa,"). */
+const PUNCTUATED_NAME_WORD = /^[\p{L}\p{N}&().,'’-]+$/u;
+/* The punctuation a name's own last word may carry that a sentence also ends with. */
+const NAME_END_STOP = /[.,;:!?]+$/u;
+
+/** The names after "from" that keep their own punctuation ("from Musa (Nig) Ltd", "from Musa
+ * Trading Ltd.", "from Musa, Bello & Co"), at most twelve more. A stored supplier's match key keeps
+ * its punctuation (`normaliseFacet('supplier_name')`), so only the name as typed can match it (Codex
+ * on #449 at 7290bf9 and d7da10c). Each run of words from the first is offered whole and, when it
+ * ends with a stop or a comma, without it ("from Musa (Nig) Ltd. Thanks" beside "Musa (Nig) Ltd").
+ * Only a run with punctuation the plain names cannot carry is added; the caller compares each with
+ * the stored supplier and never logs or stores them. */
+function punctuatedSupplierMentions(text: string, plain: readonly string[]): string[] {
+  const out: string[] = [];
+  const offer = (name: string): void => {
+    if (name.length === 0 || name.length > MAX_SUPPLIER_NAME) return;
+    if (!/[().,]/u.test(name) || !/\p{L}/u.test(name)) return;
+    if (plain.includes(name) || out.includes(name) || out.length >= 12) return;
+    out.push(name);
+  };
+  for (const m of text.matchAll(/(?<![\p{L}\p{N}])from\s+/giu)) {
+    const words: string[] = [];
+    for (const word of text.slice(m.index + m[0].length).split(/\s+/u, 12)) {
+      if (!PUNCTUATED_NAME_WORD.test(word) || /^from$/iu.test(word)) break;
+      words.push(word);
+    }
+    for (let n = 1; n <= words.length && out.length < 12; n += 1) {
+      if (words[n - 1] === '&') continue;
+      const name = words.slice(0, n).join(' ');
+      if (name.length > MAX_SUPPLIER_NAME + 4) break;
+      offer(name);
+      offer(name.replace(NAME_END_STOP, ''));
     }
     if (out.length >= 12) break;
   }
@@ -4991,6 +5036,17 @@ const METHOD_RUN = (): string =>
 /* A comma between a figure and how or when it was paid ("I paid 6k, cash"; Codex on #449 at
  * 2601444). */
 let commaMethod: RegExp | null = null;
+/* The correcting pair straight after a comma-led method, perhaps after a comma ("…, cash, not 5k").
+ * Built when first read, after `CORRECTING_PAIR_SOURCE`'s words. */
+let commaMethodPairSource: RegExp | null = null;
+const commaMethodPair = (): RegExp =>
+  (commaMethodPairSource ??= new RegExp(
+    String.raw`^[^\S\n]*,?[^\S\n]*${CORRECTING_PAIR_SOURCE().source}`,
+    'iu',
+  ));
+/* The balance a payment leaves, straight after its method or its correcting pair. */
+const COMMA_METHOD_BALANCE =
+  /^[\s,;.-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?/iu;
 /* A promise to pay or settle ("Bola will pay the balance tomorrow"; Codex on #449 at 2601444). */
 const PROMISED_PAYMENT =
   /(?<![\p{L}\p{N}])(?:will|would|shall|go|gonna|going[^\S\n]+to)[^\S\n]+(?:pay|settle|clear)(?![\p{L}\p{N}])/giu;
@@ -5006,7 +5062,15 @@ function newFormWithMore(text: string): boolean {
     'giu',
   );
   for (const m of text.matchAll(commaMethod)) {
-    if (!onlyClosingLeft(text.slice(m.index + m[0].length))) return true;
+    /* The correcting pair the method's figure replaces ("I paid 6k, cash, not 5k"; Codex on #449 at
+     * 7290bf9) and the balance the payment leaves ("She paid 50k, cash, balance 110k", as
+     * `PAYMENT_ONLY` reads it; Codex on #449 at d7da10c) are the payment's own, once each, in that
+     * order. Anything else after them is still more. */
+    const rest = text
+      .slice(m.index + m[0].length)
+      .replace(commaMethodPair(), '')
+      .replace(COMMA_METHOD_BALANCE, '');
+    if (!onlyClosingLeft(rest)) return true;
   }
   const verb = new RegExp(RECORD_VERB_AT.source, 'iu');
   const method = new RegExp(METHOD_RUN(), 'giu');
