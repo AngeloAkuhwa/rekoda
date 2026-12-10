@@ -3151,6 +3151,19 @@ function trailingNameCorrection(text: string): boolean {
     .some((clause) => NAME_CORRECTION.test(clause) && recordSegments(clause).length === 0);
 }
 
+/** Whether a clause is a name change and nothing else ("and change customer to Ada", ". Customer is
+ * Ada."): no record verb, no figure, and nothing beyond the change but a connector, punctuation or a
+ * closing. A change that carries goods, a figure or another party ("change customer to Ada 2 bags at
+ * 5k", "switch to Ada 2 caps for Musa") is not set aside (independent review of #449 at cc18a8a). */
+function nameChangeAlone(clause: string): boolean {
+  if (/\d/u.test(clause) || recordSegments(clause).length > 0) return false;
+  const body = clause.replace(/^[\s.,;:!?]*(?:(?:and|then)(?![\p{L}\p{N}]))?[\s,]*/iu, '');
+  const match = NAME_CORRECTION.exec(body);
+  if (!match || match.index !== 0) return false;
+  const rest = body.slice(match[0].length);
+  return rest === '' || CORRECTION_CLOSING.test(rest) || /^[\s.,;:!?]*$/u.test(rest);
+}
+
 /* A clause that corrects a figure of the draft by naming its field ("Price is 50k", "the amount was
  * 60k", "quantity 4"). */
 const FIELD_FIGURE =
@@ -4774,7 +4787,7 @@ export function correctionCarriesAnotherRecord(
        * full stop is (Codex on #449 at 0199d2a). */
       const withoutChange = text
         .split(/(?<=[.;,!?\n])|(?=[^\S\n]+(?:and|then)(?![\p{L}\p{N}]))/iu)
-        .filter((clause) => !(NAME_CORRECTION.test(clause) && recordSegments(clause).length === 0))
+        .filter((clause) => !nameChangeAlone(clause))
         .join('');
       if (withoutChange !== text && restatesDraft(withoutChange.replace(/[\s.,;:!?]+$/u, ''), held))
         return false;
