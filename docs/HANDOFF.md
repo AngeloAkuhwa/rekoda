@@ -6,7 +6,15 @@
 > where it names a document, that document may since have been archived
 > (see `REKODA_REFERENCE_MANIFEST.md`).
 
-## OD-79 PR, 10 Dec 2026 four Codex threads at f6131e7 fixed (read first)
+## OD-79 PR, 10 Dec 2026 three Codex threads at e27d18b fixed (read first)
+
+- **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. No owner stopping-rule ruling has arrived; the owner's standing instruction ("fix all open comments on 449", 4 Dec) still applies. The ninth run on 10 Dec fixed the three Codex threads at `e27d18b` (RED `b24ebad`, fix `e88a8a4`, test file `gates-correction-round-e27d18b.test.ts`):
+  - **fail-open:** a closing at the end of the message ("…, also bought rice. Thanks") was read as "nothing follows the correction", so a corrected part-payment head or a customer change could drop another instruction. Now only punctuation and closings may follow (`onlyClosingLeft`, used by `newHeadWithMore` and `nameChangeAlone`);
+  - **fail-closed:** a stance adverb before a follow-up payer ("No, 4 not 3. Bola actually paid 30k") is read past, as `headSubject` already did; "Ada actually paid 30k" stays another record;
+  - **fail-closed:** a held product name holding a record verb ("order books") is fused in the text and now also kept among the draft's names, so "No, the order books sold were 4 not 3" is one correction.
+- **Status:** CODE COMPLETE, PR OPEN, not merged, not deployed. The owner merges (19 Nov freeze suspended the autopilot's merge authority). Exact-head CI and one Codex review are requested on the new head. The stopping-rule ruling on Codex phrasing rounds is still open: this is the ninth round today.
+
+## OD-79 PR, 10 Dec 2026 four Codex threads at f6131e7 fixed (history)
 
 - **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. No owner stopping-rule ruling has arrived. Under the owner's standing instruction ("fix all open comments on 449", 4 Dec), the eighth scheduled run on 10 Dec fixed the four Codex threads at `f6131e7`:
   - **fail-open:** a verbless added clause counting half of another item ("… not 3 and half a bag of rice") is another record (`ARTICLE_COUNTED`), RED `22be267`, fix `a9e086b`;
