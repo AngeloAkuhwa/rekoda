@@ -1700,8 +1700,9 @@ function payeeElsewhere(segment: string, ownPayment: RegExp | null): boolean {
  * adverbs of a full payment among them ("Ada has fully paid"; Codex on #449 at 6e33f44). */
 /* A completed receipt's auxiliary is no subject either ("I finished receiving 40k"; Codex on #449 at
  * 85c85ca). */
+/* "Now" too ("Bola has now paid"; Codex on #449 at 835e017). */
 const SUBJECT_FILLER =
-  /^(?:has|have|had|already|just|only|did|then|so|fully|completely|finished|completed)$/iu;
+  /^(?:has|have|had|already|just|only|did|then|so|fully|completely|finished|completed|now)$/iu;
 
 /** A third person labelled with a comma as the whole clause before the verb, after any auxiliary
  * ("She, received the balance", "They, already received 40k"; Codex on #449 at 85c85ca and
@@ -3754,12 +3755,14 @@ const HALF_AFTER_GOODS_VERB =
 /* A stock movement counts its goods the same way ("Remove a cap from stock"; Codex on #449 at
  * b9003e0), after every stock verb the gate reads ("Took a cap from stock"; Codex on #449 at
  * 07ee47d). */
+/* Never an article that only qualifies a count stated after it ("bought a full 12 caps"; Codex on #449
+ * at 835e017). */
 const A_AFTER_GOODS_VERB =
-  /(?<![\p{L}\p{N}])(sold|sell|sells|selling|bought|buy|buys|buying|purchased|purchase|purchases|purchasing|supplied|supply|supplies|collected|collect|collects|collecting|ordered|order|orders|added|add|adds|removed|remove|removes|restocked|restock|restocks|took|take|takes|used|use|uses)((?:[^\S\n]+(?:just|only))?[^\S\n]+)an?(?=[^\S\n]+\p{L})(?![^\S\n]+(?:discount|few|lot|bit|deposit|while|moment|look|break)(?![\p{L}\p{N}]))/giu;
+  /(?<![\p{L}\p{N}])(sold|sell|sells|selling|bought|buy|buys|buying|purchased|purchase|purchases|purchasing|supplied|supply|supplies|collected|collect|collects|collecting|ordered|order|orders|added|add|adds|removed|remove|removes|restocked|restock|restocks|took|take|takes|used|use|uses)((?:[^\S\n]+(?:just|only))?[^\S\n]+)an?(?=[^\S\n]+\p{L})(?![^\S\n]+(?:discount|few|lot|bit|deposit|while|moment|look|break)(?![\p{L}\p{N}]))(?![^\S\n]+(?:full|total|whole|complete)[^\S\n]+\d)/giu;
 /* A verb that hands goods to someone, a recipient of one to three words (Codex on #449 at 89347bd), then "one", "half", "a" or
  * "an" before the goods. */
 const QUANTITY_AFTER_RECIPIENT =
-  /(?<![\p{L}\p{N}])(sold|sell|sells|selling|supplied|supply|supplies|ordered|order|orders)([^\S\n]+(?!(?:a|an|one|half|the|it|this|that|some|more|another|just|only|to|for|at|of|and|then|me|us|by|on|in|with)(?![\p{L}\p{N}]))\p{L}+(?:[^\S\n]+(?!(?:a|an|one|half|just|only)(?![\p{L}\p{N}]))\p{L}+){0,2}(?:[^\S\n]+(?:just|only))?[^\S\n]+)(one|half(?:[^\S\n]+an?(?![\p{L}\p{N}]))?|an?)(?=[^\S\n]+\p{L})(?![^\S\n]+(?:of|more|another|other|each|discount|few|lot|bit|deposit|while|moment|look|break)(?![\p{L}\p{N}]))/giu;
+  /(?<![\p{L}\p{N}])(sold|sell|sells|selling|supplied|supply|supplies|ordered|order|orders)([^\S\n]+(?!(?:a|an|one|half|the|it|this|that|some|more|another|just|only|to|for|at|of|and|then|me|us|by|on|in|with)(?![\p{L}\p{N}]))\p{L}+(?:[^\S\n]+(?!(?:a|an|one|half|just|only)(?![\p{L}\p{N}]))\p{L}+){0,2}(?:[^\S\n]+(?:just|only))?[^\S\n]+)(one|half(?:[^\S\n]+an?(?![\p{L}\p{N}]))?|an?)(?=[^\S\n]+\p{L})(?![^\S\n]+(?:of|more|another|other|each|discount|few|lot|bit|deposit|while|moment|look|break)(?![\p{L}\p{N}]))(?![^\S\n]+(?:full|total|whole|complete)[^\S\n]+\d)/giu;
 /* A time, a count of parts or "ago" after number words: no amount ("paid two days ago", "in two
  * parts", "with two transfers"; independent review of #449 at a5eaadb). */
 const NOT_AN_AMOUNT =
@@ -3977,6 +3980,7 @@ function verblessOtherItem(rest: string, held: HeldRecord): boolean {
   }).length;
   return clauses.some((paidClause) => {
     if (ellipticalOtherRecord(paidClause, held)) return true;
+    if (articleCountedOtherItem(paidClause, held)) return true;
     const clause = paidClause.replace(PAYMENT_METHOD_PREFIX, '');
     /* How it was paid is set aside first, so "40k for diesel by transfer" is read as "40k for
      * diesel" (Codex on #449 at 5650fa7). */
@@ -4056,6 +4060,32 @@ function ellipticalOtherRecord(clause: string, held: HeldRecord): boolean {
       !UNIT_WORDS.has(w) &&
       !itemWordHeld(w, goods) &&
       !held.descriptionWords.has(w),
+  );
+}
+
+/* One of something, by its article and no figure ("a bag", "one bag", "another bag"). */
+const ARTICLE_COUNTED =
+  /^[^\S\n]*(?:a|an|one|another)[^\S\n]+(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,3})[^\S\n]*$/iu;
+/** Whether a clause after the correction counts one of an item the draft does not hold ("and a
+ * bag", "and one bag" beside caps; found beside Codex on #449 at 835e017): its first word, the goods,
+ * is neither the draft's own goods nor a figure's label, filler or a measure of time or degree. */
+function articleCountedOtherItem(clause: string, held: HeldRecord): boolean {
+  const m = ARTICLE_COUNTED.exec(clause);
+  if (!m) return false;
+  const first = m[1]!.toLowerCase().split(/[^\S\n]+/u)[0]!;
+  if (
+    /^(?:few|lot|bit|little|while|moment|look|break|total|sum|discount|deposit|balance|part|half|quarter|day|week|month|time|minute)$/u.test(
+      first,
+    )
+  )
+    return false;
+  const goods = heldGoodsWords(held);
+  return (
+    !NAME_JOINER.test(first) &&
+    !NOT_ANOTHER_ITEM.test(first) &&
+    !UNIT_WORDS.has(first) &&
+    !itemWordHeld(first, goods) &&
+    !held.descriptionWords.has(first)
   );
 }
 
