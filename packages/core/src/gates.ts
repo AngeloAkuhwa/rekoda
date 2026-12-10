@@ -1456,7 +1456,12 @@ const PAYMENT_WHEN = String.raw`(?:now|just\s+now|(?:today|yesterday|tonight)(?:
 /* A channel a payment was made through, a named Nigerian bank included ("via GTBank", "through
  * Zenith Bank"; Codex on #449 at 5713a56). Read only after "in", "by", "via", "through" or "with". */
 const NAMED_BANK = String.raw`(?:gt\s*bank|gtb|zenith|access|uba|first\s*bank|fcmb|fidelity|sterling|wema|union\s+bank|stanbic(?:\s+ibtc)?|ecobank|polaris|keystone|providus|alat)(?:\s+bank)?`;
-const PAYMENT_CHANNEL = String.raw`(?:cash|transfer|bank\s+transfer|pos|bank|card|opay|palmpay|moniepoint|kuda|paystack|ussd|${NAMED_BANK})`;
+/**
+ * A channel may carry an article or possessive and a card or bank qualifier ("by debit card", "with a
+ * bank transfer", "with my debit card"): how the record's own payment moved, never a second record
+ * (Codex on #449 at cab6849).
+ */
+const PAYMENT_CHANNEL = String.raw`(?:(?:a|an|the|my|our)\s+)?(?:(?:debit|credit|atm|visa|verve|mastercard|bank|mobile|online)\s+)?(?:cash|transfer|bank\s+transfer|pos|bank|card|opay|palmpay|moniepoint|kuda|paystack|ussd|${NAMED_BANK})`;
 /* A conversational closing that states nothing ("Bola paid 40k. Thanks", "paid 40k abeg"; Codex on
  * #449 at f12d1c8). */
 const PAYMENT_CLOSING = String.raw`(?:[\s,.;!:&-]+(?:thanks|thank\s+(?:you|u)|thx|please|pls|abeg|o|oh|sir|ma))*`;
@@ -1477,8 +1482,10 @@ const SPEND_FIGURE_BEFORE = new RegExp(
 /* The same qualifiers at the end of a corrected head's lead ("paid the full 6k not 5k"; Codex on #449
  * at 970df5a). */
 const HEAD_AMOUNT_QUALIFIER = new RegExp(String.raw`(?:^|\s+)${AMOUNT_QUALIFIER}$`, 'iu');
+/* The payment's own balance may follow it in the next sentence ("Bola paid 40k cash. Balance is
+ * 110k"; Codex on #449 at f550fa0): `recordSegments` leaves that sentence on the payment. */
 const PAYMENT_ONLY = new RegExp(
-  String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?(?:\s+${AMOUNT_QUALIFIER})?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?(?:\s+(?:cash|transfer|pos|already|in\s+full|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|(?:in|by|via|through|with)\s+${PAYMENT_CHANNEL}|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|orders?|sale))))*(?:[\s,;-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?)?${PAYMENT_CLOSING}[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
+  String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?(?:\s+${AMOUNT_QUALIFIER})?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?(?:\s+(?:cash|transfer|pos|already|in\s+full|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|(?:in|by|via|through|with)\s+${PAYMENT_CHANNEL}|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|orders?|sale))))*(?:[\s,;.-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?)?${PAYMENT_CLOSING}[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
   'iu',
 );
 /* The merchant's own destination at the end of a payment, with what may close it, perhaps after when
@@ -3280,7 +3287,15 @@ function opensNextCorrection(
     !!ownWords &&
     (itemWordsHeld(ownWords[1], held.words) ||
       (held.figures !== null && itemWordsHeld(ownWords[1], held.descriptionWords)));
-  if (lead !== '' && !pronoun.test(lead) && !leadIsOwnItem) return false;
+  /* Or the draft's own customer as the sale's indirect object: "No, I sold Bola 4 caps not 3" beside
+   * Bola's sale is "sold 4 caps to Bola" (Codex on #449 at f550fa0). Only the draft's own names and
+   * only with a sale's own verb: "sold Ada 4 caps" or "paid Bola 6k" is still something else. */
+  const leadIsOwnCustomer =
+    !!held &&
+    held.ownVerb === OWN_VERBS['RecordSale'] &&
+    held.ownVerb.test(verb) &&
+    isParty(lead.toLowerCase().split(/\s+/u), held.heldParty ?? held.party);
+  if (lead !== '' && !pronoun.test(lead) && !leadIsOwnItem && !leadIsOwnCustomer) return false;
   const heldFigures = held?.figures ?? null;
   if (figures.length > 1 && !heldFigures) return false;
   for (let i = 0; i + 1 < figures.length; i += 1) {
@@ -3983,6 +3998,11 @@ function heldGoodsWords(held: HeldRecord): ReadonlySet<string> {
  * at 50k"). */
 const COUNTED_FOR =
   /^[^\S\n]*\d+[^\S\n]+(\p{L}+(?:[^\S\n]+\p{L}+){0,3}?)[^\S\n]+(?:for|to)[^\S\n]+(\p{L}+(?:[^\S\n]+\p{L}+){0,2}?)(?:[^\S\n]+(?:at|for|@)[^\S\n]+(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*[^\S\n]*[km]?)?[^\S\n]*$/iu;
+/* Whom the goods went to, a count, the goods and at most a price ("Ada 2 caps", "to Ada 2 caps at
+ * 40k"): the same record as "2 caps for Ada", spoken recipient first (review of the fix for #449 at
+ * f550fa0). */
+const RECIPIENT_COUNTED =
+  /^[^\S\n]*(\p{L}+(?:[^\S\n]+\p{L}+){0,2}?)[^\S\n]+\d+[^\S\n]+(\p{L}+(?:[^\S\n]+\p{L}+){0,3}?)(?:[^\S\n]+(?:at|for|@)[^\S\n]+(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*[^\S\n]*[km]?)?[^\S\n]*$/iu;
 /* An amount, then what it was spent on, after "on" or "for" ("50k on diesel") or directly ("6k
  * diesel"; Codex on #449 at a372066). */
 const AMOUNT_ON =
@@ -4007,6 +4027,21 @@ function countedOtherRecord(clause: string, held: HeldRecord): boolean {
       isParty(recipient, held.party) ||
       (recipient.length === 1 && /^(?:her|him|them|customer|client|buyer)$/u.test(recipient[0]!));
     return !own || (goods.length > 0 && !goods.some(heldWord));
+  }
+  const toWhom = RECIPIENT_COUNTED.exec(clause);
+  if (toWhom) {
+    const recipient = toWhom[1]!
+      .toLowerCase()
+      .split(/\s+/u)
+      .filter((w, i) => i > 0 || !/^(?:to|for)$/u.test(w));
+    const goods = content(toWhom[2]!.toLowerCase().split(/\s+/u));
+    const own =
+      isParty(recipient, held.party) ||
+      (recipient.length === 1 && /^(?:her|him|them|customer|client|buyer)$/u.test(recipient[0]!));
+    if (own) return goods.length > 0 && !goods.some(heldWord);
+    /* A recipient only when some word of it names someone: not a figure's label, a unit or the
+     * draft's own goods ("Total 2 bags", "Caps 4 pieces"). */
+    if (content(recipient).some((w) => !heldWord(w))) return true;
   }
   const spent = AMOUNT_ON.exec(clause);
   if (spent) {
