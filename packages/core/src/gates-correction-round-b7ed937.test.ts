@@ -116,6 +116,9 @@ describe("a held product name's digits never hide a trailing record (independent
     'No, I sold 4 A4 paper not 3 and Ada bought some',
     'No, Bola bought 4 A4 paper not 3 and bought rice',
     'No, I sold 4 A4 papers not 3 and bought rice',
+    'Bought rice. No, I sold 4 A4 paper not 3',
+    'I bought rice and sold 4 A4 paper not 3',
+    'Rice, no, I sold 4 A4 paper not 3',
   ])('%s', (text) => {
     expect(correctionCarriesAnotherRecord(text, paper, ['Bola'])).toBe(true);
   });
