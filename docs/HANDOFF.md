@@ -6,7 +6,21 @@
 > where it names a document, that document may since have been archived
 > (see `REKODA_REFERENCE_MANIFEST.md`).
 
-## OD-79 PR, 10 Dec 2026 four Codex threads at 0199d2a fixed (read first)
+## OD-79 PR, 10 Dec 2026 four Codex threads at f6131e7 fixed (read first)
+
+- **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. No owner stopping-rule ruling has arrived. Under the owner's standing instruction ("fix all open comments on 449", 4 Dec), the eighth scheduled run on 10 Dec fixed the four Codex threads at `f6131e7`:
+  - **fail-open:** a verbless added clause counting half of another item ("… not 3 and half a bag of rice") is another record (`ARTICLE_COUNTED`), RED `22be267`, fix `a9e086b`;
+  - **fail-closed** (RED `ea8b840`, fix `f3e3029`): a full new name in a customer change ("change customer to Ada Ige", "Ada-Ige", "O'Neil"); a part payment in a corrected payment head ("she paid 40k deposit not 30k"); a quantity subject ("the quantity sold was 4 not 3", "the number of caps sold was 4 not 3").
+  - Test file: `gates-correction-round-f6131e7.test.ts`.
+- **Independent review of `f3e3029`** (fresh read-only context, about 210 old-vs-new probes on 6 drafts): 2 IMPORTANT fail-opens and 1 MINOR, all fixed in `8025d06` (RED `d57b4af`):
+  - the deposit and quantity heads made a figureless trailing record reachable ("… not 3 and Ada bought rice", "… not 3 to Ada"). These heads now count as one correction only when nothing but a closing follows the last "not <figure>";
+  - the new-name continuation swallowed Title-Case records ("Ada Two Bags", "Ada With Musa", "Ada Owes Me", "Ada Fuel"). It now takes one capitalised word and excludes number words, joiners, verbs, record labels, units and the draft's goods;
+  - the quantity label now needs a draft with items.
+- **Pre-existing, logged for the owner** (one correction at `f6131e7` and now; the trailing-record reader does not see a record with no figure): "No, 4 not 3 and Ada bought rice", "No, Bola bought 4 caps not 3 to Ada", "No, she paid 40k not 30k, also bought rice". A Title-Case hyphenated goods word as a surname ("Ada-Rice") is still read as a name.
+- **Commit identity:** the session stop hook again asked for re-authoring as Claude. The commits stay Angelo Akuhwa under CLAUDE.md §7b.
+- **Status:** CODE COMPLETE, PR OPEN, not merged, not deployed. The autopilot's merge authority stays suspended (19 Nov freeze), so the owner merges. The owner's stopping-rule ruling on Codex phrasing rounds is still open: this is the eighth round today, and each finds about 4 phrasings.
+
+## OD-79 PR, 10 Dec 2026 four Codex threads at 0199d2a fixed (history)
 
 - **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. No owner stopping-rule ruling has arrived. Under the owner's standing instruction ("fix all open comments on 449", 4 Dec), this scheduled run (seventh on 10 Dec) fixed the four open fail-closed Codex threads at `0199d2a` in `cc18a8a` (RED `cead4c4`, `gates-correction-round-0199d2a.test.ts`):
   - a part payment on the record's own payment ("I paid 40k deposit", "upfront", "in advance", "a 40k deposit"): `PAYMENT_PART` in `PAYMENT_ONLY`;
