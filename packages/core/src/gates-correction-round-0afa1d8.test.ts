@@ -116,3 +116,50 @@ describe('unchanged figures in a sole correction clause (Codex on #449 at acc5f9
     expect(correctionCarriesAnotherRecord(text, capsToBola, [])).toBe(true);
   });
 });
+
+/* Codex on #449 at 8d94cb5: three more fail-closed phrasings. */
+describe("the merchant's destination in a corrected payment head (Codex on #449 at 8d94cb5)", () => {
+  it.each(['No, Bola paid 50k to me not 40k', 'No, Bola paid 50k into my account not 40k'])(
+    '%s is one correction',
+    (text) => {
+      expect(correctionCarriesAnotherRecord(text, capsToBola, [])).toBe(false);
+    },
+  );
+  it.each(['No, Bola paid 50k to Musa not 40k', 'No, Bola paid 50k to me not 40k for diesel'])(
+    'another record is still another record: %s',
+    (text) => {
+      expect(correctionCarriesAnotherRecord(text, capsToBola, [])).toBe(true);
+    },
+  );
+});
+
+describe('a payment method after a time in a correction head (Codex on #449 at 8d94cb5)', () => {
+  it.each(['No, I paid 6k today in cash not 5k', 'No, I paid 6k on Monday by transfer not 5k'])(
+    '%s is one correction',
+    (text) => {
+      expect(correctionCarriesAnotherRecord(text, fuelExpense, [])).toBe(false);
+    },
+  );
+  it.each([
+    'No, I paid 6k today in cash for diesel not 5k',
+    'No, I paid Musa 6k today in cash not 5k',
+  ])('another record is still another record: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, fuelExpense, [])).toBe(true);
+  });
+});
+
+describe('a contracted subject in an own-payment clause (Codex on #449 at 8d94cb5)', () => {
+  it.each([
+    "No, I spent 6k on fuel not 5k. I've paid in full",
+    "No, I spent 6k on fuel not 5k. I've paid 6k cash",
+    "No, I spent 6k on fuel not 5k. We've paid the balance",
+  ])('%s is one correction', (text) => {
+    expect(correctionCarriesAnotherRecord(text, fuelExpense, [])).toBe(false);
+  });
+  it.each([
+    "No, I spent 6k on fuel not 5k. I've paid Musa in full",
+    "No, I spent 6k on fuel not 5k. I've paid 6k for diesel",
+  ])('another record is still another record: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, fuelExpense, [])).toBe(true);
+  });
+});
