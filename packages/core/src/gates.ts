@@ -3409,7 +3409,10 @@ function opensNextCorrection(
     .slice(verb.length, figures[0]!.index)
     .trim()
     .replace(HEAD_AMOUNT_QUALIFIER, '')
-    .trim();
+    .trim()
+    /* A copula alone links the payment to its figure ("the amount I paid was 6k not 5k"; Codex on
+     * #449 at 803c7eb). Anything before it is still read ("what I paid for diesel was 6k"). */
+    .replace(/^(?:was|is)$/iu, '');
   /* "Paid me", "paid us" is money coming in: a sale's or an order's own payment, another record
    * beside a purchase or an expense. */
   const pronoun =
