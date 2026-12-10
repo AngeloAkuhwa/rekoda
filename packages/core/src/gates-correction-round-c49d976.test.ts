@@ -115,3 +115,42 @@ describe('the supplier names a message may give (Codex on #449 at c49d976)', () 
     ).toBe(12);
   });
 });
+
+describe('a passive head after another figure stays asked about (independent review of #449 at 0008d64)', () => {
+  const sale = capsToBola;
+  const tenAnkara = {
+    intent: 'RecordPurchase',
+    supplierMention: null,
+    description: 'ankara',
+    amount: 50_000,
+    reportedPayment: 50_000,
+    productMention: 'ankara',
+    quantity: 10,
+  };
+  it.each([
+    'No, 6k and 3k was paid not 5k',
+    'No, 6k and 3k were paid not 5k',
+    'No, 6k and 3k were spent not 5k',
+    'No, 6k, 3k was paid not 5k',
+    'No, 2k, 6k were paid not 5k',
+    'No, 6k & 3k was paid not 5k',
+    'No, 6k 3k was paid not 5k',
+    'No, 6k then 3k was paid not 5k',
+    'No, 6k and N3000 was paid not 5k',
+    'No, 6k and 3,000 naira was paid not 5k',
+    'No, 6k and 3k was paid via Opay not 5k',
+    'No, 6k and 3k is paid not 5k',
+  ])('beside the expense: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, fuel)).toBe(true);
+  });
+  it('beside the sale: No, 40k and 20k was paid not 30k', () => {
+    expect(correctionCarriesAnotherRecord('No, 40k and 20k was paid not 30k', sale, ['Bola'])).toBe(
+      true,
+    );
+  });
+  it('beside the purchase: No, 60k and 10k was paid not 50k', () => {
+    expect(correctionCarriesAnotherRecord('No, 60k and 10k was paid not 50k', tenAnkara)).toBe(
+      true,
+    );
+  });
+});
