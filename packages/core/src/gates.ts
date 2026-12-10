@@ -4767,6 +4767,9 @@ export function correctionCarriesAnotherRecord(
   customerNames: readonly string[] = [],
 ): boolean {
   if (carriesAnotherRecord(text, stored, customerNames)) return true;
+  /* "Another 20k", "an extra 20k" after the correction is a second movement of money, whoever it is
+   * from ("… not 30k and another 20k from Bola"; independent review of #449 at aae8dad). */
+  if (anotherFigureAfterCorrection(text)) return true;
   /* A part payment or a quantity named in the corrected head (Codex on #449 at f6131e7) is one
    * correction only with nothing after the replaced figure: the trailing-record reader does not yet
    * see a record with no figure ("…, also bought rice", "… to Ada"), so these heads must not make that
@@ -4801,6 +4804,17 @@ function newHeadWithMore(text: string): boolean {
   if (!last || !NEW_HEAD.test(text.slice(0, last.index))) return false;
   const rest = text.slice(last.index + last[0].length);
   return !onlyClosingLeft(rest);
+}
+
+/* A word that adds a figure of its own, then that figure ("another 20k", "an extra ₦20,000"). */
+const ANOTHER_FIGURE =
+  /(?<![\p{L}\p{N}])(?:another|extra|additional|further)[^\S\n]+(?:₦|NGN|N)?[^\S\n]*\d/iu;
+
+/** Whether the text after the last correcting "not <figure>" ("instead of", "rather than") adds a
+ * figure of its own. */
+function anotherFigureAfterCorrection(text: string): boolean {
+  const last = [...text.matchAll(CORRECTING_PAIR_SOURCE())].at(-1);
+  return !!last && ANOTHER_FIGURE.test(text.slice(last.index + last[0].length));
 }
 
 function carriesAnotherRecord(
