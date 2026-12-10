@@ -3638,8 +3638,10 @@ function opensNextCorrection(
   const after = head.slice(figure.index + figure[1]!.length).trim();
   /* How it was paid may stand after a comma ("No, I paid 6k, cash, not 5k"; Codex on #449 at
    * 7290bf9), as `PAYMENT_ONLY` reads it after a correction. Only a method: any other word after
-   * the comma is read as before. */
-  const commaMethod = /^,\s*/u.test(after) ? after.replace(/^,\s*/u, '') : null;
+   * the comma is read as before. `newFormWithMore` holds every such comma method, spaced or not and
+   * after a figure in digits or in words, to nothing but its correcting pair, its balance and a
+   * closing (independent review of #449 at dff4793). */
+  const commaMethod = /^,/u.test(after) ? after.replace(/^,[^\S\n]*/u, '') : null;
   if (
     after === '' ||
     PAYMENT_METHOD_TAIL.test(after) ||
@@ -4933,8 +4935,8 @@ export function supplierMentionsIn(text: string): string[] {
 
 /* A word of a supplier's name with its own punctuation ("(Nig)", "Ltd.", "Musa,"). */
 const PUNCTUATED_NAME_WORD = /^[\p{L}\p{N}&().,'’-]+$/u;
-/* The punctuation a name's own last word may carry that a sentence also ends with. */
-const NAME_END_STOP = /[.,;:!?]+$/u;
+/* A stop or a comma a name's own last word may carry that a sentence also ends with. */
+const NAME_END_STOP = /[.,]+$/u;
 
 /** The names after "from" that keep their own punctuation ("from Musa (Nig) Ltd", "from Musa
  * Trading Ltd.", "from Musa, Bello & Co"), at most twelve more. A stored supplier's match key keeps
@@ -5057,10 +5059,14 @@ const PROMISED_PAYMENT =
  * only with nothing but how or when it was paid and a closing after them (independent review of #449
  * at 0afef4c). */
 function newFormWithMore(text: string): boolean {
+  /* A figure in digits or in words ("six thousand, cash"), and a comma with or without a space
+   * after it ("6k,cash"), as the corrected head reads them (independent review of #449 at
+   * dff4793). */
   commaMethod ??= new RegExp(
-    String.raw`\d(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?[^\S\n]*,(${METHOD_RUN()})`,
+    String.raw`(?:\d(?:[^\S\n]*[km](?![\p{L}\p{N}]))?|(?<![\p{L}\p{N}])(?:one|${NUMBER_WORD}))(?:[^\S\n]+naira)?[^\S\n]*,(${METHOD_RUN()})`,
     'giu',
   );
+  text = text.replace(/,(?=\p{L})/gu, ', ');
   for (const m of text.matchAll(commaMethod)) {
     /* The correcting pair the method's figure replaces ("I paid 6k, cash, not 5k"; Codex on #449 at
      * 7290bf9) and the balance the payment leaves ("She paid 50k, cash, balance 110k", as
