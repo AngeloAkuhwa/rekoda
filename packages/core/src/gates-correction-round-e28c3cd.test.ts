@@ -94,3 +94,26 @@ describe('a supplier name longer than three words (Codex on #449 at e28c3cd)', (
     ).toContain('Musa Trading Company Limited');
   });
 });
+
+describe('the independent review of #449 at 352ba39: more after the new forms is still asked about', () => {
+  it.each([
+    'No, Bola paid 40k deposit not 30k, Ada has not paid 20k',
+    'No, Bola paid 40k deposit by transfer not 30k, Ada has not paid 20k',
+    'No, 4 not 3. 30k was paid, bought rice from Musa',
+    'No, it was Ada not Bola. Bola paid nothing yesterday. Also bought fuel',
+  ])('beside the sale: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBola, ['Bola'])).toBe(true);
+  });
+  it.each([
+    'No, 6k has been paid not 5k, Ada has not paid 20k',
+    'No, 6k has been paid not 5k, also bought rice',
+    'No, 6k has been paid not 5k to Ada',
+    'No, 6k has been paid not 5k. Also bought fuel',
+    'No, 6k has been paid not 5k and fuel',
+    'No, 6k had been paid not 5k, bought rice from Musa',
+    'No, 6k is already paid not 5k, also bought rice',
+    'No, 6k was already paid not 5k, also bought rice',
+  ])('beside the expense: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, fuel)).toBe(true);
+  });
+});
