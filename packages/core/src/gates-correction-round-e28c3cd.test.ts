@@ -117,3 +117,19 @@ describe('the independent review of #449 at 352ba39: more after the new forms is
     expect(correctionCarriesAnotherRecord(text, fuel)).toBe(true);
   });
 });
+
+describe('the independent re-review of #449 at 2a7361b: a pair with another pointing word is asked about', () => {
+  it.each([
+    'No, she paid 40k deposit, not paid 30k, also bought rice',
+    'No, she paid 40k deposit not it 30k, also bought rice',
+    'No, she paid 40k deposit not was 30k and 20k',
+    'No, 4 caps not paid 30k plus another 2k for rice',
+  ])('beside the sale: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBola, ['Bola'])).toBe(true);
+  });
+  it('beside the expense: No, 6k not paid 5k plus another 2k for rice', () => {
+    expect(
+      correctionCarriesAnotherRecord('No, 6k not paid 5k plus another 2k for rice', fuel),
+    ).toBe(true);
+  });
+});
