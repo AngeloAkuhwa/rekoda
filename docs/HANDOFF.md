@@ -22,7 +22,9 @@
   - a method after a time ("today in cash", "on Monday by transfer"): time and method read in either order, and `paymentMethodTransfer` (`METHOD_AFTER_FIGURE`) accepts a time between the figure and "by";
   - a contracted subject ("I've paid in full"): expanded once at the gate's entry with `expandContractedAuxiliary`.
     Differential check against `02ee74e` (14,400 evaluations, three drafts): 0 moved to asking, 186 moved to one correction, all the intended shapes. Core 5,902 pass; api `src/ai` 309 pass.
-- **Status:** CODE COMPLETE, PR OPEN, not merged, not deployed. The owner merges (OWN-99). The owner's stopping-rule question is still open: rounds have found 3, 3, 5, 6 and 3 fail-closed phrasings, none failing open in the last two.
+- **Codex at `cab6849`** (exact-head CI all green there) posted three more fail-closed P2s. One was a side effect of this run's "half" change: the held names' places were read before "half a" became "0.5", so a later "Two Sisters" lost its protection. Fixed in `00a6ba7` (RED `a8fde36`) by reading the places after the replacements. This also fixes the same latent shift for "one" and "a". Core 5,904 pass.
+- **Left OPEN for the owner's stopping rule (both fail closed: the merchant is asked, nothing is booked):** a qualified channel in the record's own payment ("by debit card", "with a bank transfer"), and the held customer between a sale's quantity and price ("No, sold 3 caps to Bola at 50k not 40k").
+- **Status:** CODE COMPLETE, PR OPEN, not merged, not deployed. The owner merges (OWN-99). The owner's stopping-rule question is still open. Rounds found 3, 3, 5, 6, 3 and 3 fail-closed phrasings. Over the last three rounds, the only finding this PR introduced was the offset side effect, fixed above.
 
 ## OD-79 PR, 4 Dec 2026 Codex round at 970df5a (history)
 
