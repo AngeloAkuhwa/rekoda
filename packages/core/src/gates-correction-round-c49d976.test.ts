@@ -99,7 +99,8 @@ describe('a per-item qualifier on a corrected unit price (Codex on #449 at c49d9
 });
 
 describe('the supplier names a message may give (Codex on #449 at c49d976)', () => {
-  it('reads one to three words after each "from", at most twelve', () => {
+  /* Up to three words until Codex on #449 at e28c3cd: a longer stored name was never offered. */
+  it('reads each run of the words after each "from", at most twelve', () => {
     expect(supplierMentionsIn('No, I bought 12 ankara from Musa not 10')).toEqual([
       'Musa',
       'Musa not',
@@ -108,6 +109,7 @@ describe('the supplier names a message may give (Codex on #449 at c49d976)', () 
       'Musa',
       'Musa Ventures',
       'Musa Ventures Ltd',
+      'Musa Ventures Ltd today',
     ]);
     expect(supplierMentionsIn('No, 4 not 3')).toEqual([]);
     expect(

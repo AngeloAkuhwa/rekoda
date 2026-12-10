@@ -1500,8 +1500,6 @@ const HEAD_AMOUNT_QUALIFIER = new RegExp(String.raw`(?:^|\s+)${AMOUNT_QUALIFIER}
 /* A part payment of the record's own total ("paid 40k deposit", "paid 40k upfront", "paid a 40k
  * deposit"): the record's own payment, never a second record (Codex on #449 at 0199d2a). */
 const PAYMENT_PART = String.raw`(?:(?:as\s+(?:a\s+|the\s+|my\s+)?)?(?:deposit|down\s*payment|part\s*payment)|upfront|up\s+front|in\s+advance)`;
-/* A part-payment qualifier and nothing else, after a corrected payment head's figure. */
-const HEAD_PAYMENT_PART = new RegExp(String.raw`^${PAYMENT_PART}$`, 'iu');
 const PAYMENT_ONLY = new RegExp(
   String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?(?:\s+${AMOUNT_QUALIFIER})?(?:\s+a(?=\s*(?:₦|NGN|N)?\s*\d))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?(?:\s+(?:cash|transfer|pos|already|in\s+full|${PAYMENT_PART}|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|(?:in|by|via|through|with)\s+${PAYMENT_CHANNEL}|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|orders?|sale))))*(?:[\s,;.-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?)?${PAYMENT_CLOSING}[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
   'iu',
@@ -1904,11 +1902,12 @@ const CORRECTING_PHRASE = new RegExp(
 /* A sentence end, never a decimal point (a digit follows it). */
 const RECORD_SENTENCE_BREAK = /[.!?](?!\d)|\n/u;
 
-/* A figure, perhaps a receipt's source or the merchant's own destination, perhaps when it was paid
+/* A figure, perhaps a receipt's source or the merchant's own destination, perhaps the part of the
+ * payment it is ("paid 40k deposit by transfer"; Codex on #449 at 5ac1f9e), perhaps when it was paid
  * ("paid 6k today by transfer"; Codex on #449 at 8d94cb5), then the word that introduces how ("using"
  * too; Codex on #449 at 514854e). */
 const METHOD_AFTER_FIGURE = new RegExp(
-  String.raw`\d(?:\s*[km])?(?:\s+from\s+\p{L}+(?:\s+\p{L}+){0,2}|\s+(?:to|into)\s+(?:me|us|(?:my|our)\s+(?:own\s+)?(?:account|bank|acct|shop|business|store|pos|wallet)(?:\s+(?:account|bank|acct|wallet))?))?(?:\s+(?:${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)))?\s+(?:in|by|via|through|with|using)(?:\s+(?:a|an|the|my|our|her|his|their))?(?:\s+bank)?\s*$`,
+  String.raw`\d(?:\s*[km])?(?:\s+from\s+\p{L}+(?:\s+\p{L}+){0,2}|\s+(?:to|into)\s+(?:me|us|(?:my|our)\s+(?:own\s+)?(?:account|bank|acct|shop|business|store|pos|wallet)(?:\s+(?:account|bank|acct|wallet))?))?(?:\s+${PAYMENT_PART})?(?:\s+(?:${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)))?\s+(?:in|by|via|through|with|using)(?:\s+(?:a|an|the|my|our|her|his|their))?(?:\s+bank)?\s*$`,
   'iu',
 );
 /** Whether "transfer" after this text is how a payment was made, not a record of its own: right after
@@ -2206,9 +2205,34 @@ const PASSIVE_FIGURE =
   /\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?\s+(?:was|were|is|are|been|has\s+been|have\s+been|had\s+been|got)(?:\s+\p{L}+){0,2}\s+$/iu;
 
 /* A figure and a bare passive auxiliary, nothing else, at the end of the text before a verb ("No,
- * 6k was "): the passive form of a corrected head (see `correctionCarriesAnotherRecord`'s opening). */
+ * 6k was "): the passive form of a corrected head (see `correctionCarriesAnotherRecord`'s opening).
+ * A compound auxiliary or "already" is the same head ("6k has been paid", "6k was already paid";
+ * Codex on #449 at 5ac1f9e). */
 const PASSIVE_HEAD =
-  /(^|[\s,.;:!-])((?:₦|NGN|N)?\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?)\s+(?:was|were|is|are)\s+$/iu;
+  /(^|[\s,.;:!-])((?:₦|NGN|N)?\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?)\s+(?:(?:was|were|is|are)|(?:has|have|had)\s+been)(?:\s+already)?\s+$/iu;
+
+/** A passive payment read as its active form ("No, 4 not 3. 30k was paid" as "… paid 30k"; Codex on
+ * #449 at e28c3cd), so it is held to every rule an active payment is. Only when the verb's own text
+ * has no figure and no other figure stands before the passive one in its sentence ("6k and 3k was
+ * paid" is read as it was). */
+function passiveAsActive(
+  before: string,
+  segment: { verb: string; text: string },
+): { before: string; segment: { verb: string; text: string } } {
+  if (/\d/u.test(segment.text)) return { before, segment };
+  const passive = PASSIVE_HEAD.exec(before);
+  if (!passive) return { before, segment };
+  const end = passive.index + passive[1]!.length;
+  const sentenceStart = before.slice(0, end).search(/[^.!?\n]*$/u);
+  if (/\d/u.test(before.slice(sentenceStart, end))) return { before, segment };
+  return {
+    before: before.slice(0, end),
+    segment: {
+      ...segment,
+      text: `${segment.verb} ${passive[2]}${segment.text.slice(segment.verb.length)}`,
+    },
+  };
+}
 
 /* A figure alone, the whole of a clause, before a verb ("3k paid", "and 3k transfer"), perhaps after
  * a word that adds it ("Also 3,000 paid"; independent review of #449 at 3444bd9). */
@@ -2630,12 +2654,13 @@ function recordsStated(
     const stated = records > 0 || afterRecord;
     /* One payment for the record; a second one ("paid 6k cash, then paid 6k cash") is a record of its
      * own (CodeRabbit on #449 at dcaab48). */
+    const active = passiveAsActive(text.slice(0, segment.index), segment);
     if (
       stated &&
       !payment.paid &&
       paysForStatedRecord(
-        text.slice(0, segment.index),
-        segment,
+        active.before,
+        active.segment,
         ownPayment,
         denied?.party ?? payment.party ?? null,
         whole,
@@ -3597,7 +3622,7 @@ function opensNextCorrection(
     (held?.paymentVerb === PAYMENT_VERB && HEAD_INCOMING_TAIL.test(after)) ||
     /* A part payment on the record's own payment ("No, she paid 40k deposit not 30k"; Codex on #449
      * at f6131e7), as `PAYMENT_ONLY` reads it after a correction. */
-    (!!held?.paymentVerb?.test(verb) && HEAD_PAYMENT_PART.test(after)) ||
+    (!!held?.paymentVerb?.test(verb) && HEAD_PAYMENT_PART_TAIL.test(after)) ||
     /* The held customer as the receipt's source ("No, I received 50k from Bola not 30k"; Codex on
      * #449 at 514854e), as `paysForStatedRecord` reads one after the correction. */
     (!!held && MERCHANT_RECEIVES.test(verb) && heldReceiptSource(after, held.party))
@@ -3683,6 +3708,13 @@ const HEAD_PAYMENT_TIME = String.raw`(?:${PAYMENT_WHEN}|(?:(?:on|last|this)\s+)?
 const HEAD_OWN_DESTINATION = String.raw`(?:(?:to|into)\s+(?:me|us|(?:my|our)\s+(?:own\s+)?(?:account|bank|acct|shop|business|store|pos|wallet)(?:\s+(?:account|bank|acct|wallet))?))`;
 const HEAD_TIME_TAIL = new RegExp(
   String.raw`^(?:${HEAD_PAYMENT_METHOD}|${HEAD_PAYMENT_TIME})(?:\s+(?:${HEAD_PAYMENT_METHOD}|${HEAD_PAYMENT_TIME})){0,3}$`,
+  'iu',
+);
+/* A part-payment qualifier with how or when that part was paid, in any order ("40k deposit by
+ * transfer", "40k upfront yesterday"; Codex on #449 at 5ac1f9e): the same payment, read only on the
+ * record's own payment verb. */
+const HEAD_PAYMENT_PART_TAIL = new RegExp(
+  String.raw`^(?=.*?(?<![\p{L}\p{N}])${PAYMENT_PART}(?![\p{L}\p{N}]))(?:${PAYMENT_PART}|${HEAD_PAYMENT_METHOD}|${HEAD_PAYMENT_TIME})(?:\s+(?:${PAYMENT_PART}|${HEAD_PAYMENT_METHOD}|${HEAD_PAYMENT_TIME})){0,3}$`,
   'iu',
 );
 /* The same with the merchant's own destination, read only beside a draft whose own payment comes in
@@ -4328,12 +4360,13 @@ function heldNamePrefix(
 }
 
 /* What follows a payment verb to deny that anything was paid, as the whole rest of its clause ("Bola
- * paid nothing", "Bola paid no money yet"; Codex on #449 at 82c71f9). Anything after it ("paid
+ * paid nothing", "Bola paid no money yet"; Codex on #449 at 82c71f9), perhaps with when ("Bola paid
+ * nothing yesterday"; Codex on #449 at 5ac1f9e). Anything else after it ("paid
  * nothing yesterday but paid 20k today"), or any payment verb later in the message ("Bola paid nothing.
  * She paid 20k"; independent review of #449 at 06eb7ae), leaves it read as a payment. An explanation
  * after a comma that states no figure and no payment, purchase or order stays part of the denial
  * ("Bola paid nothing, she only asked for the price"; Codex on #449 at acc5f96). */
-const DENIED_PAYMENT = String.raw`(?![^\S\n]+(?:nothing|no[^\S\n]+(?:money|kobo|naira|cash|payment))(?:[^\S\n]+(?:yet|at[^\S\n]+all))?[^\S\n]*(?:$|[.!?;\n](?![\s\S]*(?<![\p{L}\p{N}])(?:paid|pays|pay|paying|sent|send|sends|transferred|transfers|settled|settles|cleared|clears|deposited)(?![\p{L}\p{N}]))|,(?![\s\S]*(?:\d|(?<![\p{L}\p{N}])(?:paid|pays|pay|paying|sent|send|sends|transferred|transfers|settled|settles|cleared|clears|deposited|bought|buys|buy|buying|purchased|ordered|orders|order|took|takes|collected|sold|owes|owed|owing|gave|give|gives|giving|handed|hands)(?![\p{L}\p{N}])))))`;
+const DENIED_PAYMENT = String.raw`(?![^\S\n]+(?:nothing|no[^\S\n]+(?:money|kobo|naira|cash|payment))(?:[^\S\n]+(?:yet|at[^\S\n]+all|${PAYMENT_WHEN}|(?:on|last|this)[^\S\n]+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))){0,2}[^\S\n]*(?:$|[.!?;\n](?![\s\S]*(?<![\p{L}\p{N}])(?:paid|pays|pay|paying|sent|send|sends|transferred|transfers|settled|settles|cleared|clears|deposited)(?![\p{L}\p{N}]))|,(?![\s\S]*(?:\d|(?<![\p{L}\p{N}])(?:paid|pays|pay|paying|sent|send|sends|transferred|transfers|settled|settles|cleared|clears|deposited|bought|buys|buy|buying|purchased|ordered|orders|order|took|takes|collected|sold|owes|owed|owing|gave|give|gives|giving|handed|hands)(?![\p{L}\p{N}])))))`;
 
 /** Whether the customer a message corrects away from pays after that correction ("No, it was Ada not
  * Bola. Bola paid 40k cash", "customer is Ada. Bola paid 40k"; CodeRabbit on #449 at 92811e4): the
@@ -4807,11 +4840,16 @@ function heldNamesWithVerbsFused(
  * verb with no figure after it states no record ("it was 60k not 50k, paid by transfer"). A bare
  * payment after the correction is the corrected record's own ("No, 4 not 3. I paid 50k").
  */
-/* A supplier named after "from": up to three words, a name's own hyphen or apostrophe kept. */
+/* A supplier named after "from": up to twelve words, never another "from", a name's own hyphen or
+ * apostrophe kept. A stored supplier's name may be longer than three words ("Musa Trading Company
+ * Limited"; Codex on #449 at e28c3cd). */
 const FROM_NAME =
-  /(?<![\p{L}\p{N}])from\s+(\p{L}+(?:[-'’]\p{L}+)*(?:\s+\p{L}+(?:[-'’]\p{L}+)*){0,2})/giu;
+  /(?<![\p{L}\p{N}])from\s+(\p{L}+(?:[-'’]\p{L}+)*(?:\s+(?!from(?![\p{L}\p{N}]))\p{L}+(?:[-'’]\p{L}+)*){0,11})/giu;
+/* The longest supplier name a command carries (`supplierMention`, 80 characters). */
+const MAX_SUPPLIER_NAME = 80;
 /** The names a message may give a purchase's supplier ("from Musa", "from Musa Ventures"): each
- * "from" with one, two and three of the words after it, at most twelve in all. A stored purchase
+ * "from" with each run of the words after it, from the first, up to the longest name a supplier may
+ * have, at most twelve in all. A stored purchase
  * keeps only its supplier's vault id, so the caller compares these with it by match key and hands
  * the one that matches to `correctionCarriesAnotherRecord` as the draft's `supplierMention`, in
  * memory only (Codex on #449 at c49d976). */
@@ -4819,8 +4857,11 @@ export function supplierMentionsIn(text: string): string[] {
   const out: string[] = [];
   for (const m of text.slice(0, MAX_OTHER_RECORD_TEXT).matchAll(FROM_NAME)) {
     const words = m[1]!.split(/\s+/u);
-    for (let n = 1; n <= words.length && out.length < 12; n += 1)
-      out.push(words.slice(0, n).join(' '));
+    for (let n = 1; n <= words.length && out.length < 12; n += 1) {
+      const name = words.slice(0, n).join(' ');
+      if (name.length > MAX_SUPPLIER_NAME) break;
+      out.push(name);
+    }
     if (out.length >= 12) break;
   }
   return out;
@@ -4850,13 +4891,14 @@ const NEW_HEAD = new RegExp(
   'iu',
 );
 
-/* A correcting pair: "not", "instead of" or "rather than", then a figure in digits or in words ("not
- * thirty thousand", "not three"; re-review of #449 at cfd7e5c). Built when first read, after
+/* A correcting pair: "not", "instead of" or "rather than", past the words that only point at its
+ * figure as `REPLACED_FIGURE` reads them ("not the 30k"; Codex on #449 at e28c3cd), then a figure in
+ * digits or in words ("not thirty thousand", "not three"; re-review of #449 at cfd7e5c). Built when first read, after
  * `NUMBER_WORD`. */
 let correctingPair: RegExp | null = null;
 const CORRECTING_PAIR_SOURCE = (): RegExp =>
   (correctingPair ??= new RegExp(
-    String.raw`(?<![\p{L}\p{N}])(?:not|instead[^\S\n]+of|rather[^\S\n]+than)[^\S\n]+(?:(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?|(?:one|${NUMBER_WORD})(?:[^\S\n]+(?:one|${NUMBER_WORD}|k))*(?![\p{L}\p{N}]))(?:[^\S\n]+naira)?`,
+    String.raw`(?<![\p{L}\p{N}])(?:not|instead[^\S\n]+of|rather[^\S\n]+than)(?:[^\S\n]+(?:the|that|this|it|its|it's|was|paid)(?![\p{L}\p{N}])){0,2}[^\S\n]+(?:(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?|(?:one|${NUMBER_WORD})(?:[^\S\n]+(?:one|${NUMBER_WORD}|k))*(?![\p{L}\p{N}]))(?:[^\S\n]+naira)?`,
     'giu',
   ));
 
