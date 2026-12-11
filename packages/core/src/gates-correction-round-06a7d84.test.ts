@@ -109,6 +109,15 @@ describe("a labelled receipt of the sale's own payment (Codex on #449 at 06a7d84
     'No, Bola bought 4 caps not 3. Payment received is 50k from Ada',
     'No, Bola bought 4 caps not 3. Payment received is 50k. Rent 5k',
     'No, Bola bought 4 caps not 3. Payment received is 50k and sold 2 hats to Ada',
+    /* A figureless record before the label is never folded into the correction (independent
+     * review of #449 at 4db60df). */
+    'No, Bola bought 4 caps not 3. Sold hats to Ada. Payment received is 20k',
+    'No, Bola bought 4 caps not 3. Ada bought hats. Payment received is 20k',
+    'No, Bola bought 4 caps not 3. Sold hats to Ada, payment received is 20k',
+    'No, Bola bought 4 caps not 3. Sold hats to Ada. Received: 20k',
+    'No, Bola bought 4 caps not 3. Ada paid. Total received: 20k',
+    'No, Bola bought 4 caps not 3. Transfer from Ada, amount received was 20k',
+    'No, Bola bought 4 caps not 3. Hats sold, payment received is 20k',
   ])('more is still asked about: %s', (text) => {
     expect(correctionCarriesAnotherRecord(text, capsToBolaPaid50k, ['Bola'])).toBe(true);
   });
