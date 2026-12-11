@@ -1530,6 +1530,30 @@ const OWN_SOURCE = new RegExp(
   String.raw`\s(?:from|out\sof)\s(?:my|our)\s(?:own\s)?(?:account|bank|acct|shop|business|store|pos|wallet)(?:\s(?:account|bank|acct|wallet))?(?=(?:\s+(?:cash|transfer|pos|already|in\s+full|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|(?:in|by|via|through|with|using)\s+${PAYMENT_CHANNEL}))*${PAYMENT_CLOSING}[\s,.;!:&-]*$)`,
   'iu',
 );
+/* The payer's own account as the source of a payment in ("She paid 40k from her account", "from her
+ * bank account"; Codex on #449 at 6d034af), read as `OWN_SOURCE` is for a payment out: only a
+ * possessive pronoun, which `payerOwnsSource` checks against the payer, never someone else's
+ * named account ("from Ada's account"). */
+const PAYER_SOURCE = new RegExp(
+  String.raw`\s(?:from|out\sof)\s(her|his|their)\s(?:own\s)?(?:account|bank|acct|wallet)(?:\s(?:account|bank|acct|wallet))?(?=(?:\s+(?:cash|transfer|pos|already|in\s+full|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|(?:in|by|via|through|with|using)\s+${PAYMENT_CHANNEL}))*${PAYMENT_CLOSING}[\s,.;!:&-]*$)`,
+  'iu',
+);
+/* The possessive each payer pronoun takes. */
+const PAYER_POSSESSIVE: Readonly<Record<string, string>> = { she: 'her', he: 'his', they: 'their' };
+
+/** Whether the possessive of a payer's source account agrees with the payer before the verb: "she"
+ * with "her", "he" with "his", "they" with "their"; a named payer with any of them (whether that
+ * name is the held customer's is checked after, as for any payer). Anyone else ("I", nobody named)
+ * is left as before. */
+function payerOwnsSource(before: string, verb: string, possessive: string): boolean {
+  const words = withoutProgressiveAuxiliary(before, verb).trim().split(/\s+/u);
+  while (words.length > 1 && SUBJECT_FILLER.test(words.at(-1) ?? '')) words.pop();
+  const token = (words.at(-1) ?? '').replace(/[^\p{L}]/gu, '').toLowerCase();
+  if (token === '') return false;
+  const pronoun = PAYER_POSSESSIVE[token];
+  if (pronoun !== undefined) return pronoun === possessive.toLowerCase();
+  return !SAME_PAYER.test(token);
+}
 /* How a payment was made, after its figure ("in cash", "by transfer", "via GTBank", "using cash";
  * Codex on #449 at 514854e): no purpose or party. The channels are `PAYMENT_CHANNEL`'s, wherever the channel stands (Codex on #449 at
  * df1301c). */
@@ -1616,8 +1640,16 @@ function paysForStatedRecord(
    * payment only when that payment comes in to the merchant (a sale's, an order's; Codex on #449 at
    * b5ee0fd). Beside an expense or a purchase, money into the merchant's account is a movement of its
    * own and stays another record (independent review of #449 at ec2bc6a). */
-  if (ownPayment !== null && ownPayment !== MONEY_OUT && ownPayment !== NO_PAYMENT)
+  if (ownPayment !== null && ownPayment !== MONEY_OUT && ownPayment !== NO_PAYMENT) {
     paymentText = paymentText.replace(OWN_DESTINATION, '');
+    /* The payer's own account as the source ("She paid 40k from her account"; Codex on #449 at
+     * 6d034af) is how that payment came in, when the possessive agrees with the payer. */
+    const payerSource = PAYER_SOURCE.exec(paymentText);
+    if (payerSource && payerOwnsSource(before, segment.verb, payerSource[1]!))
+      paymentText =
+        paymentText.slice(0, payerSource.index) +
+        paymentText.slice(payerSource.index + payerSource[0].length);
+  }
   if (ownPayment === MONEY_OUT) paymentText = paymentText.replace(OWN_SOURCE, '');
   if (!(PAYMENT_VERB.test(segment.verb) || settles) || !PAYMENT_ONLY.test(paymentText))
     return false;
@@ -3358,9 +3390,21 @@ function groupsNameHeldLines(body: string, held: HeldRecord): boolean {
 function itemWordHeld(word: string, words: ReadonlySet<string>): boolean {
   if (words.has(word)) return true;
   for (const w of words) {
-    if (word === `${w}s` || word === `${w}es` || w === `${word}s` || w === `${word}es`) return true;
+    if (pluralOf(word, w) || pluralOf(w, word)) return true;
   }
   return false;
+}
+
+/** Whether `word` is a plural of `base`: with "s" or "es" ("wigs", "boxes"), "f" or "fe" as "ves"
+ * ("loaves" for "loaf", "knives" for "knife"; Codex on #449 at 6d034af), or a consonant's "y" as
+ * "ies" ("batteries" for "battery"). Only the regular English endings: any other word is another
+ * word. */
+function pluralOf(word: string, base: string): boolean {
+  if (base === '') return false;
+  if (word === `${base}s` || word === `${base}es`) return true;
+  if (/f$/u.test(base) && word === `${base.slice(0, -1)}ves`) return true;
+  if (/fe$/u.test(base) && word === `${base.slice(0, -2)}ves`) return true;
+  return /[^aeiou]y$/u.test(base) && word === `${base.slice(0, -1)}ies`;
 }
 
 /** Whether the draft holds this figure, as a count or as money in kobo. */
@@ -5467,6 +5511,11 @@ const PAYEE_QUALIFIED_END = String.raw`[^\S\n]*(?:[.;!?]|$|,[^\S\n]*(?:thanks|th
  * read each run of space, so a long run is read in linear time. */
 const PAYEE_CORRECTED = String.raw`(?:(?:[^\S\n]+(?:,[^\S\n]*)?|,[^\S\n]*)(?:not|instead[^\S\n]+of|rather[^\S\n]+than)[^\S\n]+(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?(?![\p{L}\p{N}]))?`;
 
+/* A total qualifier straight after the stored supplier's payment figure ("I paid Musa 50k in total not
+ * 40k"; Codex on #449 at 6d034af), as `HEAD_TOTAL_TAIL` reads one after the payment with no payee. It
+ * is left in the text, so "I paid 50k in total not 40k" is read as before. */
+const PAYEE_TOTAL = String.raw`(?:[^\S\n]+(?:in[^\S\n]+total|total|altogether|in[^\S\n]+all)(?![\p{L}\p{N}]))?`;
+
 /** The message with the waiting purchase's own supplier, named after "from", read as one plain word,
  * and the draft with that word as its supplier. The name is the supplier's own however it is spelt:
  * an ampersand ("Musa & Sons") is no joiner and a number word ("Two Brothers") no quantity (Codex on
@@ -5524,7 +5573,7 @@ function heldSupplierSetAside(
    * The method is left in the text, so "I paid 40k cash" is read as the main reader reads it. Another payee ("paid Ade 40k", "paid Musa Bello 40k") or more after the figure or its
    * method ("… 40k for rice", "… 40k cash for rice") is read as before. */
   const payeeFirst = new RegExp(
-    String.raw`(?<![\p{L}\p{N}])(paid|pay|sent|transferred)[^\S\n]+${words.join(joiner)}[^\S\n]+((?:(?:exactly|only|just|the[^\S\n]+full)[^\S\n]+)?(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?)(?=${PAYEE_CORRECTED}(?:[^\S\n]*(?:[.,;!?]|$)|${PAYEE_QUALIFIERS}${PAYEE_QUALIFIED_END}))`,
+    String.raw`(?<![\p{L}\p{N}])(paid|pay|sent|transferred)[^\S\n]+${words.join(joiner)}[^\S\n]+((?:(?:exactly|only|just|the[^\S\n]+full)[^\S\n]+)?(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?)(?=${PAYEE_TOTAL}${PAYEE_CORRECTED}(?:[^\S\n]*(?:[.,;!?]|$)|${PAYEE_QUALIFIERS}${PAYEE_QUALIFIED_END}))`,
     'giu',
   );
   const head = text.slice(0, MAX_OTHER_RECORD_TEXT);
@@ -6621,7 +6670,7 @@ function namesWords(text: string, name: string): boolean {
 function sameItem(word: string, line: string): boolean {
   const w = word.toLowerCase();
   const last = line.split(/\s+/u).at(-1) ?? '';
-  return [line, last].some((x) => x !== '' && (w === x || w === `${x}s` || w === `${x}es`));
+  return [line, last].some((x) => x !== '' && (w === x || pluralOf(w, x)));
 }
 const BARE_NEGATION = new RegExp(String.raw`^\s*${NEGATION}$`, 'u');
 
