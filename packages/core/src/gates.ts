@@ -1588,8 +1588,12 @@ function paysForStatedRecord(
     /* Read as `heldRecord` reads the draft's customer, so "Ada-Marie" and "O’Neil" compare as
      * the held names do (Codex on #449 at 2269231). */
     const words = source ? (source[1]!.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? []) : [];
-    if (source && isParty(words, party) && !restatedElsewhere(message, words))
-      paymentText = paymentText.slice(0, source.index) + source[2]!;
+    /* A pronoun for the held customer ("I received 40k from her") points back at the record's
+     * own customer, as the name does (Codex on #449 at 663efbf). */
+    const ownSource =
+      (isParty(words, party) && !restatedElsewhere(message, words)) ||
+      (words.length === 1 && /^(?:her|him|them)$/u.test(words[0]!) && (party ?? []).length > 0);
+    if (source && ownSource) paymentText = paymentText.slice(0, source.index) + source[2]!;
   }
   /* The merchant's own destination ("paid 40k to me", "into my account") belongs to the record's
    * payment only when that payment comes in to the merchant (a sale's, an order's; Codex on #449 at
@@ -2151,10 +2155,13 @@ function recordSegments(
         nounClauseEndsAtPair(text, m, tail, context)
       ) &&
       /* So is "the order" before what it was ("No, the order was 4 caps not 3"; Codex on #449 at
-       * 2702c24). */
+       * 2702c24), and "order" opening its clause with no determiner ("No, order was for 4 caps not
+       * 3"; Codex on #449 at 86de42f): the copula after it makes it the noun. */
       !(
         /^orders?$/iu.test(m[0]) &&
-        /(?<![\p{L}\p{N}])(?:the|this|that|my|our)\s+$/iu.test(text.slice(0, m.index)) &&
+        /(?:(?<![\p{L}\p{N}])(?:the|this|that|my|our)\s+|(?:^|[,.;:!?])\s*)$/iu.test(
+          text.slice(0, m.index),
+        ) &&
         /^\s+(?:was|is|were|are|should|has|had)(?![\p{L}\p{N}])/iu.test(
           text.slice(m.index + m[0].length),
         )
@@ -5351,10 +5358,12 @@ function heldSupplierSetAside(
    * paid ("I paid Musa 40k cash", "by transfer"; Codex on #449 at bcf6754) or when ("yesterday";
    * Codex on #449 at 923c7fa), then nothing but the clause's end; after a method or a time that is
    * `PAYEE_QUALIFIED_END`, so "… cash, bought rice" is still asked about (Codex on #449 at 923c7fa).
+   * An amount qualifier before the figure ("I paid Musa exactly 50k", "the full 50k"; Codex on #449
+   * at 86de42f) stays with the figure, as "I paid exactly 50k" is read.
    * The method is left in the text, so "I paid 40k cash" is read as the main reader reads it. Another payee ("paid Ade 40k", "paid Musa Bello 40k") or more after the figure or its
    * method ("… 40k for rice", "… 40k cash for rice") is read as before. */
   const payeeFirst = new RegExp(
-    String.raw`(?<![\p{L}\p{N}])(paid|pay|sent|transferred)[^\S\n]+${words.join(joiner)}[^\S\n]+((?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?)(?=${PAYEE_CORRECTED}(?:[^\S\n]*(?:[.,;!?]|$)|${PAYEE_QUALIFIERS}${PAYEE_QUALIFIED_END}))`,
+    String.raw`(?<![\p{L}\p{N}])(paid|pay|sent|transferred)[^\S\n]+${words.join(joiner)}[^\S\n]+((?:(?:exactly|only|just|the[^\S\n]+full)[^\S\n]+)?(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?)(?=${PAYEE_CORRECTED}(?:[^\S\n]*(?:[.,;!?]|$)|${PAYEE_QUALIFIERS}${PAYEE_QUALIFIED_END}))`,
     'giu',
   );
   const head = text.slice(0, MAX_OTHER_RECORD_TEXT);
@@ -5385,11 +5394,52 @@ const PASSIVE_CHARGE =
 const PAYMENT_NOUN_OF =
   /(?<![\p{L}\p{N}])(received|receive|receives|got|collected|paid|pay|pays|(?:made|make|makes))[^\S\n]+(?:(?:a|the)[^\S\n]+)?(?:payment|deposit)[^\S\n]+of(?=[^\S\n]*(?:(?:₦|NGN|N)[^\S\n]*)?\d)/giu;
 /* A labelled paid amount ("Total paid is 40k", "Amount paid was ₦40,000", "Total amount paid: 40k";
- * Codex on #449 at 923c7fa) is read as the bare "paid 40k" it states, which is read as the record's
+ * Codex on #449 at 923c7fa; the bare "Paid: 40k", Codex on #449 at 663efbf) is read as the bare "paid 40k" it states, which is read as the record's
  * own payment as before. Only a label, never a payer, stands before "paid"; a purpose, a party or a
  * record after the figure is still read as before. */
 const LABELLED_PAID =
-  /(?<![\p{L}\p{N}])(?:the[^\S\n]+)?(?:total(?:[^\S\n]+amount)?|amount)[^\S\n]+paid(?:[^\S\n]+(?:is|was)|[^\S\n]*[:=])(?=[^\S\n]*(?:(?:₦|NGN|N)[^\S\n]*)?\d)/giu;
+  /(?<![\p{L}\p{N}])(?:(?:the[^\S\n]+)?(?:total(?:[^\S\n]+amount)?|amount)[^\S\n]+paid(?:[^\S\n]+(?:is|was)|[^\S\n]*[:=])|paid[^\S\n]*[:=])(?=[^\S\n]*(?:(?:₦|NGN|N)[^\S\n]*)?\d)/giu;
+/* Money handed to the merchant ("Bola gave me 60k", "she has given us 60k"; Codex on #449 at
+ * 86de42f), read as "paid me" beside a record whose own payment comes in (a sale's, a payment's).
+ * Who gave it is then read as "paid" is; beside an expense or a purchase it is read as before. */
+const GAVE_MERCHANT =
+  /(?<![\p{L}\p{N}])(?:gave|gives|(?:has|have|had)[^\S\n]+given)[^\S\n]+(me|us)(?![\p{L}\p{N}])/giu;
+/* A comma between a figure and a one-word method straight before the expense's own stored purpose
+ * ("I paid 6k, cash for fuel not 5k"; Codex on #449 at 663efbf) is read as no comma, as "I paid 6k
+ * cash for fuel not 5k" is. Only the whole stored purpose: "…, cash for rent" keeps its comma. */
+const COMMA_METHOD_BEFORE_PURPOSE =
+  /(\d(?:[^\S\n]*[km](?![\p{L}\p{N}]))?)[^\S\n]*,[^\S\n]*(cash|transfer|pos)([^\S\n]+(?:for|on)[^\S\n]+(?:the[^\S\n]+)?)/giu;
+function withoutCommaBeforeOwnPurpose(text: string, stored?: Record<string, unknown>): string {
+  const purpose = storedExpensePurpose(stored);
+  if (!purpose) return text;
+  return text.replace(
+    COMMA_METHOD_BEFORE_PURPOSE,
+    (whole, figure: string, method: string, lead: string, at: number) =>
+      purpose.test(text.slice(at + whole.length)) ? `${figure} ${method}${lead}` : whole,
+  );
+}
+/* A held line the merchant leaves as it is, joined by "and" ("No, 4 caps not 3 and 2 bags
+ * unchanged" beside 3 caps and 2 bags; Codex on #449 at 86de42f), states no goods of its own, as the
+ * same clause after a semicolon does not. Only a line the draft holds with that very count: "3 bags
+ * unchanged" or "2 shoes unchanged" beside 2 bags is still more. */
+const UNCHANGED_HELD_LINE =
+  /[^\S\n]+(?:and|&)[^\S\n]+(\d+)[^\S\n]+(\p{L}+(?:[^\S\n]\p{L}+){0,3}?)[^\S\n]+(?:unchanged|(?:remains?|stays?|is|are)[^\S\n]+(?:unchanged|the[^\S\n]+same))(?=[^\S\n]*(?:[.;!?,]|$))/giu;
+function withoutUnchangedHeldLine(text: string, stored?: Record<string, unknown>): string {
+  const items = stored?.['items'];
+  if (!Array.isArray(items) || items.length < 2) return text;
+  return text.replace(UNCHANGED_HELD_LINE, (whole, count: string, name: string) =>
+    items.some(
+      (item: unknown) =>
+        typeof item === 'object' &&
+        item !== null &&
+        (item as Record<string, unknown>)['quantity'] === Number(count) &&
+        String((item as Record<string, unknown>)['name'] ?? '').toLowerCase() ===
+          name.toLowerCase().replace(/\s+/gu, ' '),
+    )
+      ? ''
+      : whole,
+  );
+}
 const PAYMENT_NOUN_VERB: Readonly<Record<string, string>> = {
   made: 'paid',
   make: 'pay',
@@ -5413,6 +5463,10 @@ export function correctionCarriesAnotherRecord(
    * "charged" is a sale's own verb and is read as before. */
   if (stored && draftKind(stored) === 'RecordExpense')
     text = text.replace(PASSIVE_CHARGE, 'I spent');
+  text = withoutCommaBeforeOwnPurpose(text, stored);
+  text = withoutUnchangedHeldLine(text, stored);
+  if (stored && (draftKind(stored) === 'RecordSale' || draftKind(stored) === 'RecordPayment'))
+    text = text.replace(GAVE_MERCHANT, 'paid $1');
   if (carriesAnotherRecord(text, stored, customerNames)) return true;
   /* "Another 20k", "an extra 20k" after the correction is a second movement of money, whoever it is
    * from ("… not 30k and another 20k from Bola"; independent review of #449 at aae8dad). */
