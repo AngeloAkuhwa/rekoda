@@ -5270,6 +5270,7 @@ function withoutUseFieldDirective(text: string): string {
 
 /* One way the stored supplier was paid, straight after the payee's name or the figure ("cash", "by
  * transfer"), optional (read by `heldSupplierSetAside`). */
+const PAYEE_METHOD_ONE = String.raw`(?:[^\S\n]+(?:cash|transfer|pos|(?:in|by|via|through|with|using)[^\S\n]+${PAYMENT_CHANNEL})(?![\p{L}\p{N}]))`;
 const PAYEE_METHOD = String.raw`(?:[^\S\n]+(?:cash|transfer|pos|(?:in|by|via|through|with|using)[^\S\n]+${PAYMENT_CHANNEL})(?![\p{L}\p{N}]))?`;
 
 /** The message with the waiting purchase's own supplier, named after "from", read as one plain word,
@@ -5311,9 +5312,11 @@ function heldSupplierSetAside(
    * 0c3d668): the whole stored name, then nothing but the clause's end. That payment is read
    * as the same payment with no payee; another payee ("to Tunde", "to Musa Bello") or more after the
    * name ("to Musa and bought rice") is read as before. How it was paid may follow the name ("I paid
-   * 40k to Musa by transfer"; Codex on #449 at 15f479f), as in `payeeFirst`, and is left in the text. */
+   * 40k to Musa by transfer"; Codex on #449 at 15f479f), as in `payeeFirst`, and is left in the text.
+   * After the method only a stop ends the clause: a comma there may lead a record with no figure ("…
+   * by transfer, bought rice"; independent review of #449 at 3b00748), so that is still asked about. */
   const payee = new RegExp(
-    String.raw`(?<![\p{L}\p{N}])((?:paid|pay|sent|transferred)[^\S\n]+(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?)[^\S\n]+to[^\S\n]+${words.join(joiner)}(?=${PAYEE_METHOD}[^\S\n]*(?:[.,;!?]|$))`,
+    String.raw`(?<![\p{L}\p{N}])((?:paid|pay|sent|transferred)[^\S\n]+(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?)[^\S\n]+to[^\S\n]+${words.join(joiner)}(?=[^\S\n]*(?:[.,;!?]|$)|${PAYEE_METHOD_ONE}[^\S\n]*(?:[.;!?]|$))`,
     'giu',
   );
   /* The same payment with the stored supplier named before its figure ("I paid Musa 40k"; Codex on
