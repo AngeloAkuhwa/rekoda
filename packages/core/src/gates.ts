@@ -4723,7 +4723,7 @@ function replacedCustomerPays(text: string, record: HeldRecord): boolean {
   const heldNames = new Set(party.map((name) => name.join(' ')));
   const replaced: { name: string; from: number }[] = [];
   for (const m of text.matchAll(
-    /(?<![\p{L}\p{N}])not[^\S\n]+(?=(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,9})(?![\p{L}\p{N}]))/giu,
+    /(?<![\p{L}\p{N}])(?:not|instead[^\S\n]+of|rather[^\S\n]+than)[^\S\n]+(?=(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,9})(?![\p{L}\p{N}]))/giu,
   )) {
     /* A hyphen or an apostrophe is part of the replaced name, as in `withCorrectedCustomer` ("not
      * O'Neil"; Codex on #449 at a68bd8b). The name is looked ahead at, never consumed, so every
@@ -4809,9 +4809,13 @@ function replacedCustomerPays(text: string, record: HeldRecord): boolean {
     return false;
   };
   if (replaced.some(discountToReplaced)) return true;
+  /* The replaced customer paying in the progressive ("not Bola. Bola was paying 40k"), and a
+   * customer replaced with "instead of" or "rather than", read as with "not" and "paid", since
+   * `paysForStatedRecord` now sets a progressive auxiliary aside (independent review of #449 at
+   * 49713ef). */
   return replaced.some(({ name, from }) =>
     new RegExp(
-      String.raw`(?<![\p{L}\p{N}])${heldNameSource(name)}[^\S\n]*[,:]?(?:[^\S\n]+(?:has|have|had|just|only|already|also|fully|completely|finally))*[^\S\n]+(?:paid|pays|pay|paying|sent|send|sends|transferred|transfers|settled|settles|cleared|clears|deposited)(?![\p{L}\p{N}])${DENIED_PAYMENT}`,
+      String.raw`(?<![\p{L}\p{N}])${heldNameSource(name)}[^\S\n]*[,:]?(?:[^\S\n]+(?:has|have|had|just|only|already|also|fully|completely|finally|is|are|was|were|am|be|been))*[^\S\n]+(?:paid|pays|pay|paying|sent|send|sends|transferred|transfers|settled|settles|cleared|clears|deposited)(?![\p{L}\p{N}])${DENIED_PAYMENT}`,
       'iu',
     ).test(text.slice(from)),
   );
