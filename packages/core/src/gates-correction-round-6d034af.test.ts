@@ -1,0 +1,97 @@
+/**
+ * The open Codex threads on #449 at 6d034af (OD-79, OWN-102(2); owner instruction of 4 Dec 2026,
+ * "fix all open comments on 449"). All three failed closed: a single correction was asked about as
+ * though it carried another record. Each is now one correction, and the neighbouring shapes that do
+ * carry another record are pinned beside them so the fix cannot fail open.
+ */
+import { describe, expect, it } from 'vitest';
+import { correctionCarriesAnotherRecord } from './gates.js';
+
+const capsToBolaPaid40k = {
+  intent: 'RecordSale',
+  customer: { kind: 'mention', mention: 'Bola' },
+  items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
+  reportedPayment: 40_000,
+};
+const ankaraFromMusa = {
+  intent: 'RecordPurchase',
+  supplierMention: 'Musa',
+  description: 'ankara',
+  amount: 50_000,
+  reportedPayment: 40_000,
+  productMention: 'ankara',
+  quantity: 10,
+};
+const loafToBola = {
+  intent: 'RecordSale',
+  customer: { kind: 'mention', mention: 'Bola' },
+  items: [{ name: 'loaf', quantity: 3, unitPrice: 1_000 }],
+  reportedPayment: null,
+};
+const knifeToBola = {
+  intent: 'RecordSale',
+  customer: { kind: 'mention', mention: 'Bola' },
+  items: [{ name: 'knife', quantity: 3, unitPrice: 2_000 }],
+  reportedPayment: null,
+};
+
+describe("the held customer's own account as the source of the sale's payment (Codex on #449 at 6d034af)", () => {
+  it.each([
+    'No, Bola bought 4 caps not 3. She paid 40k from her account',
+    'No, Bola bought 4 caps not 3. Bola paid 40k from her account',
+    'No, Bola bought 4 caps not 3. She paid 40k from her bank account',
+    'No, Bola bought 4 caps not 3. She paid 40k from her account by transfer',
+  ])('%s is one correction', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBolaPaid40k, ['Bola'])).toBe(false);
+  });
+  it.each([
+    /* Someone else's account, or another payer, is still asked about. */
+    'No, Bola bought 4 caps not 3. She paid 40k from Ada account',
+    "No, Bola bought 4 caps not 3. She paid 40k from Ada's account",
+    'No, Bola bought 4 caps not 3. She paid 40k from his account',
+    'No, Bola bought 4 caps not 3. Ada paid 40k from her account',
+    'No, Bola bought 4 caps not 3. She paid 40k from her account. Rent 5k',
+    'No, Bola bought 4 caps not 3. She paid 40k from her account and sold 2 hats to Ada',
+  ])('another party or record is still asked about: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBolaPaid40k, ['Bola', 'Ada'])).toBe(true);
+  });
+});
+
+describe("a total qualifier after the stored supplier's payment figure (Codex on #449 at 6d034af)", () => {
+  it.each([
+    'No, I paid Musa 50k in total not 40k',
+    'No, I paid Musa 50k total not 40k',
+    'No, I paid Musa 50k altogether not 40k',
+    'No, I paid Musa 50k in all not 40k',
+  ])('%s is one correction', (text) => {
+    expect(correctionCarriesAnotherRecord(text, ankaraFromMusa)).toBe(false);
+  });
+  it.each([
+    'No, I paid Tunde 50k in total not 40k',
+    'No, I paid Musa 50k in total not 40k. Rent 5k',
+    'No, I paid Musa 50k in total not 40k and bought rice for 3k',
+    'No, I paid Musa 50k in total not 40k for rice',
+    'No, I paid Musa 50k in total for rice not 40k',
+  ])('another payee or record is still asked about: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, ankaraFromMusa)).toBe(true);
+  });
+});
+
+describe('an irregular plural of the held goods (Codex on #449 at 6d034af)', () => {
+  it.each([
+    ['No, Bola bought 4 loaves not 3', loafToBola],
+    ['No, Bola bought 4 loaf not 3', loafToBola],
+    ['No, Bola bought 4 knives not 3', knifeToBola],
+    ['No, I sold Bola 4 knives not 3', knifeToBola],
+  ] as const)('%s is one correction', (text, draft) => {
+    expect(correctionCarriesAnotherRecord(text, draft, ['Bola'])).toBe(false);
+  });
+  it.each([
+    ['No, Bola bought 4 loaves not 3. Sold 2 knives to Ada', loafToBola],
+    ['No, Bola bought 4 loaves not 3 and 2 cakes', loafToBola],
+    ['No, Bola bought 4 knives not 3. Ada bought 2 forks for 3k', knifeToBola],
+    ['No, Bola bought 4 wolves not 3', loafToBola],
+  ] as const)('other goods or a record are still asked about: %s', (text, draft) => {
+    expect(correctionCarriesAnotherRecord(text, draft, ['Bola', 'Ada'])).toBe(true);
+  });
+});
