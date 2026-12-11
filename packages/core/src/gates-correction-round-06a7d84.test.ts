@@ -122,3 +122,38 @@ describe("a labelled receipt of the sale's own payment (Codex on #449 at 06a7d84
     expect(correctionCarriesAnotherRecord(text, capsToBolaPaid50k, ['Bola'])).toBe(true);
   });
 });
+
+const capsToBola40k = { ...capsToBolaPaid50k, reportedPayment: 40_000 };
+
+describe('a partitive count of the held goods (Codex on #449 at 4db60df)', () => {
+  it.each([
+    'No, I sold Bola 4 of the caps not 3',
+    'No, I sold 4 of the caps not 3',
+    'No, sold 4 of the caps to Bola not 3',
+  ])('%s is one correction', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBolaPaid50k, ['Bola'])).toBe(false);
+  });
+  it.each([
+    'No, I sold Bola 4 of the hats not 3',
+    "No, I sold Bola 4 of Ada's caps not 3",
+    'No, I sold Bola 4 of the caps not 3. Sold 2 hats to Ada at 10k',
+  ])('more is still asked about: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBolaPaid50k, ['Bola'])).toBe(true);
+  });
+});
+
+describe('a credit card is a payment channel, not a loan (Codex on #449 at 4db60df)', () => {
+  it.each([
+    'No, Bola gave me 50k not 40k by credit card',
+    'No, Bola gave me 50k not 40k by debit card',
+  ])('%s is one correction', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBola40k, ['Bola'])).toBe(false);
+  });
+  it.each([
+    'No, Bola gave me 50k not 40k on credit',
+    'No, Bola gave me 50k not 40k as a loan',
+    'No, Bola gave me 50k not 40k by credit card. Ada gave me 20k on credit',
+  ])('a loan or more is still asked about: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBola40k, ['Bola'])).toBe(true);
+  });
+});
