@@ -141,6 +141,9 @@ describe('a partitive count of the held goods (Codex on #449 at 4db60df)', () =>
      * of #449 at b5d740c). */
     'No, I sold Bola 4 of the caps not 3\nAda: 2 of the caps',
     'No, I sold Bola 4 of the caps not 3. Ada: 2 of the caps',
+    /* The plain forms were missed before the partitive was read (pre-existing at 06a7d84). */
+    'No, I sold Bola 4 caps not 3. Ada: 2 hats',
+    'No, I sold Bola 4 caps not 3\nAda: 2 caps',
   ])('more is still asked about: %s', (text) => {
     expect(correctionCarriesAnotherRecord(text, capsToBolaPaid50k, ['Bola'])).toBe(true);
   });
