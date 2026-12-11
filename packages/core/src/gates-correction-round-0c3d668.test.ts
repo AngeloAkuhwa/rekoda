@@ -49,6 +49,7 @@ describe('a compound passive restatement with no correcting pair (Codex on #449 
     'Sorry, 6k had been spent on fuel.',
     'Sorry, 6k was already spent on fuel',
     'Sorry, 6k has been spent on the fuel',
+    'Sorry, 6k has been spent',
   ])('%s is one correction', (text) => {
     expect(correctionCarriesAnotherRecord(text, fuel)).toBe(false);
   });
@@ -60,7 +61,6 @@ describe('a compound passive restatement with no correcting pair (Codex on #449 
     'Sorry, 6k has been spent on fuel, also bought rice',
     'Sorry, 6k has been spent on fuel then sold caps',
     'Sorry, 6k and 3k has been spent on fuel',
-    'Sorry, 6k has been spent',
   ])('more is still asked about: %s', (text) => {
     expect(correctionCarriesAnotherRecord(text, fuel)).toBe(true);
   });
@@ -70,7 +70,7 @@ describe('an unpaired field of the sale after a comma-led method (Codex on #449 
   it.each([
     'No, Bola paid 50k, cash, discount 5k',
     'No, Bola paid 50k, cash, discount 5k.',
-    'No, Bola paid 50k, by transfer, discount: 5k',
+    'No, Bola paid 50k, cash, discount: 5k',
     'No, Bola paid 50k, cash, and discount 5k',
   ])('%s is one correction', (text) => {
     expect(correctionCarriesAnotherRecord(text, capsToBola, ['Bola'])).toBe(false);

@@ -5222,11 +5222,12 @@ function heldSupplierSetAside(
     'giu',
   );
   /* The purchase's own payment may name its supplier as the payee ("I paid 50k to Musa"; Codex on
-   * #449 at 581d12b): the whole stored name, then nothing but the clause's end. That payment is read
+   * #449 at 581d12b; "sent" and "transferred" too, as `PAID_TO_NAME` reads them; Codex on #449 at
+   * 0c3d668): the whole stored name, then nothing but the clause's end. That payment is read
    * as the same payment with no payee; another payee ("to Tunde", "to Musa Bello") or more after the
    * name ("to Musa and bought rice") is read as before. */
   const payee = new RegExp(
-    String.raw`(?<![\p{L}\p{N}])((?:paid|pay)[^\S\n]+(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?)[^\S\n]+to[^\S\n]+${words.join(joiner)}(?=[^\S\n]*(?:[.,;!?]|$))`,
+    String.raw`(?<![\p{L}\p{N}])((?:paid|pay|sent|transferred)[^\S\n]+(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?)[^\S\n]+to[^\S\n]+${words.join(joiner)}(?=[^\S\n]*(?:[.,;!?]|$))`,
     'giu',
   );
   const head = text.slice(0, MAX_OTHER_RECORD_TEXT);
@@ -5294,14 +5295,15 @@ const PROMISED_PAYMENT =
  * at 0afef4c). */
 /* Further corrections of the draft's own named fields after a comma method's correction, each a
  * field label, its figure and its correcting pair ("…, cash, not 40k, price 60k not 50k"; Codex on
- * #449 at cc2a06d), at most four. Only a named field: a payer, an item, a purpose or a bare figure
+ * #449 at cc2a06d), at most four. The correcting pair is optional: the merchant need not repeat the
+ * old value ("…, cash, discount 5k"; Codex on #449 at 0c3d668). Only a named field: a payer, an item, a purpose or a bare figure
  * after it is still more. The figures themselves are the earlier figure gates'. Built when first
  * read, after `FIELD`. */
 let fieldCorrectionsRun: RegExp | null = null;
 const FIGURE_RUN = String.raw`(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?`;
 const namedFieldCorrections = (): RegExp =>
   (fieldCorrectionsRun ??= new RegExp(
-    String.raw`^(?:[^\S\n]*[,.;]?[^\S\n]*(?:(?:and|&)[^\S\n]+)?(?:the[^\S\n]+)?${FIELD}[^\S\n]*:?[^\S\n]*${FIGURE_RUN}[^\S\n]+(?:not|instead[^\S\n]+of|rather[^\S\n]+than)[^\S\n]+${FIGURE_RUN}(?![\d,.]*\d)){1,4}`,
+    String.raw`^(?:[^\S\n]*[,.;]?[^\S\n]*(?:(?:and|&)[^\S\n]+)?(?:the[^\S\n]+)?${FIELD}[^\S\n]*:?[^\S\n]*${FIGURE_RUN}(?:[^\S\n]+(?:not|instead[^\S\n]+of|rather[^\S\n]+than)[^\S\n]+${FIGURE_RUN})?(?![\d,.]*\d)){1,4}`,
     'iu',
   ));
 
@@ -5356,8 +5358,41 @@ const COMPOUND_PASSIVE =
 function compoundPassiveWithMore(text: string): boolean {
   if (!COMPOUND_PASSIVE.test(text)) return false;
   const last = lastCorrectingPair(text);
-  if (!last || last === 'ambiguous') return true;
+  if (last === 'ambiguous') return true;
+  if (!last) return !compoundPassiveSole(text);
   return !onlyClosingLeft(text.slice(last.index + last[0].length).replace(NEW_HEAD_METHOD, ''));
+}
+
+/* With no correcting pair, a compound passive head is one correction only as a plain restatement:
+ * one figure, the participle, at most one purpose of up to three words after "on" or "for", how or
+ * when it was paid, and a closing ("Sorry, 6k has been spent on fuel"; Codex on #449 at 0c3d668).
+ * A joiner, a payee, a record verb or a second figure is still more. The purpose itself is the
+ * ordinary restatement checks', as for "6k was spent on fuel". */
+const COMPOUND_PASSIVE_SOLE_JOINER =
+  /^(?:and|also|then|plus|but|to|from|with|by|via|through|using|in)$/iu;
+const COMPOUND_PASSIVE_SOLE = new RegExp(
+  String.raw`^\p{L}+(?:[^\S\n]+(?:on|for)[^\S\n]+(\p{L}+(?:[^\S\n]+\p{L}+){0,3}))?`,
+  'iu',
+);
+function compoundPassiveSole(text: string): boolean {
+  const m = COMPOUND_PASSIVE.exec(text);
+  if (!m) return false;
+  /* One figure in the message: the head's own. */
+  if ((text.match(/\d[\d,.]*/gu) ?? []).length !== 1) return false;
+  const rest = text.slice(m.index + m[0].length - 1);
+  const sole = COMPOUND_PASSIVE_SOLE.exec(rest);
+  if (!sole) return false;
+  const words = (sole[1] ?? '')
+    .trim()
+    .split(/[^\S\n]+/u)
+    .filter(Boolean);
+  const purpose = words[0]?.toLowerCase() === 'the' ? words.slice(1) : words;
+  if (purpose.length > 3) return false;
+  if (purpose.some((word) => COMPOUND_PASSIVE_SOLE_JOINER.test(word))) return false;
+  /* The participle itself ("spent", "paid") is the head's own verb; any record verb after it is more. */
+  const participle = /^\p{L}+/u.exec(rest)?.[0].length ?? 0;
+  if (new RegExp(RECORD_VERB_AT.source, 'iu').test(rest.slice(participle))) return false;
+  return onlyClosingLeft(rest.slice(sole[0].trimEnd().length).replace(NEW_HEAD_METHOD, ''));
 }
 
 /* The corrected heads added in the f6131e7 round: a part-payment qualifier anywhere in the message
