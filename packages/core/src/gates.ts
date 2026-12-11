@@ -1898,8 +1898,9 @@ function heldPayerRestatedElsewhere(
 /* Words that may open a message or a clause without naming anybody. */
 const UNNAMED_CAPITAL = /^(?:no|sorry|oh|ok|okay|i|it|the|she|he|they|we|paid|amount|total)$/u;
 /** Whether "her", "him" or "them" can only be the held customer (Codex on #449 at 663efbf): the
- * message names nobody else in capitals, and the clause straight before the receipt opens with the
- * held customer's name ("Bola bought 4 caps not 3. I received 40k from her"). Anyone else before it
+ * message names nobody else in capitals, and the clause straight before the receipt is the
+ * correction, opening with the held customer's name and holding its "not <figure>" ("Bola bought
+ * 4 caps not 3. I received 40k from her"). Anyone else before it
  * ("Ada came, I received 40k from her", "My landlord came, …") keeps it another record
  * (independent review of #449 at d1e098e). */
 function pronounIsHeldCustomer(
@@ -1923,7 +1924,12 @@ function pronounIsHeldCustomer(
     .split(/[.,;:!?\n]|(?<![\p{L}\p{N}])(?:and|then|so)(?![\p{L}\p{N}])/iu)
     .map((clause) => clause.trim())
     .filter((clause) => clause !== '');
-  const last = (clauses.at(-1) ?? '').toLowerCase().split(/\s+/u);
+  const lastClause = clauses.at(-1) ?? '';
+  /* The clause before the receipt is the correction itself, with its correcting pair: a clause that
+   * brings in someone else ("Bola came with ada", "Bola brought her mum") leaves the pronoun open
+   * (re-review of #449 at a9e902f). */
+  if (!/(?<![\p{L}\p{N}])not\s+(?:₦|NGN|N)?\s*\d/iu.test(lastClause)) return false;
+  const last = lastClause.toLowerCase().split(/\s+/u);
   return parties.some(
     (party) =>
       party.length > 0 && party.every((w, i) => last[i] === w) && last.length > party.length,
@@ -2199,8 +2205,11 @@ function recordSegments(
         (/(?<![\p{L}\p{N}])(?:the|this|that|my|our)\s+$/iu.test(text.slice(0, m.index)) ||
           /* Bare, only straight after the correction's opener and before what it was for: "Order
            * was placed for 2 bags" after the correction is a new order (independent review of #449
-           * at d1e098e). */
-          (/^\s*(?:(?:no|sorry|oh|ok|okay)\s*[,.!]?\s*)*$/iu.test(text.slice(0, m.index)) &&
+           * at d1e098e). One place takes each run of space, so a long run of "no" is read in
+           * linear time (re-review of #449 at a9e902f). */
+          (/^\s*(?:(?:no|sorry|oh|ok|okay)(?![\p{L}\p{N}])(?:\s*[,.!])?\s*)*$/iu.test(
+            text.slice(0, m.index),
+          ) &&
             /^\s+(?:was|is)\s+(?:for\s+)?\d/iu.test(text.slice(m.index + m[0].length)))) &&
         /^\s+(?:was|is|were|are|should|has|had)(?![\p{L}\p{N}])/iu.test(
           text.slice(m.index + m[0].length),
