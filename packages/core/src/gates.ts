@@ -3126,7 +3126,9 @@ const OWN_VERBS: Readonly<Record<string, RegExp>> = {
     /^(?:bought|buy|buys|buying|purchased|purchase|purchases|purchasing|collected|collect|collects|collecting)$/iu,
   /* Money used for the expense's own purpose ("I used 6k for fuel not 5k"; Codex on #449 at 7eb47dc);
    * the purpose is still checked against the draft's (`ownQualifiedItem`). */
-  RecordExpense: /^(?:spent|spend|spends|spending|bought|buy|buys|buying|used|use|uses|using)$/iu,
+  /* "Purchased" is "bought" (Codex on #449 at ce2ce1b), with the same purpose and figure checks. */
+  RecordExpense:
+    /^(?:spent|spend|spends|spending|bought|buy|buys|buying|purchased|purchase|purchases|purchasing|used|use|uses|using)$/iu,
   /* Stock used or taken out (Codex on #449 at b01e9ee). */
   AdjustInventory:
     /^(?:used|use|uses|took|take|takes|added|add|adds|adding|restocked|restock|restocks|restocking|removed|remove|removes|removing)$/iu,
