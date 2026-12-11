@@ -112,3 +112,20 @@ describe('the payer named through a relative clause (Codex on #449 at 6705f89)',
     expect(correctionCarriesAnotherRecord(text, capsToBola, ['Bola'])).toBe(true);
   });
 });
+
+describe('a subjectless passive charge keeps the compound passive checks (independent review of #449 at 3d8d79c)', () => {
+  it.each([
+    'Sorry, 6k has been charged, also bought rice',
+    'Sorry, 6k has been charged, Ada paid me',
+    'Sorry, 6k has been charged, Ada paid',
+    'Sorry, 6k has been charged on sms and rent',
+    'Sorry, 6k has been charged to Ada',
+    'Sorry, 6k have been charged to Ada',
+    'Sorry, 6k has been charged, Ada owes me',
+    'Sorry 6k had been charged and diesel',
+    'Sorry 6k have been charged diesel',
+  ])('more is still asked about: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, charge)).toBe(true);
+    expect(correctionCarriesAnotherRecord(text, fuel)).toBe(true);
+  });
+});
