@@ -6,7 +6,35 @@
 > where it names a document, that document may since have been archived
 > (see `REKODA_REFERENCE_MANIFEST.md`).
 
-## OD-79 PR, 11 Dec 2026 three Codex threads at 15f479f (read first)
+## OD-79 PR, 11 Dec 2026 four Codex threads at 923c7fa and the CI timing failure (read first)
+
+- **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. No stopping-rule ruling had arrived by 15:40 UTC on 11 Dec, so this scheduled run again followed the owner's standing instruction ("fix all open comments on 449", 4 Dec). RED `79700b0` (core `gates-correction-round-923c7fa.test.ts`, 12 failing on the old code), fix `12ec2f4`.
+- **CI at `923c7fa` failed** on one assertion: "a long run of space inside a named field is read in linear time" took 224 ms against 200 ms. Measured locally, the first (cold) call takes 150 to 180 ms at `09035ce`, `15f479f` and `923c7fa` alike. That time is regex compilation and warm-up; warm runs take about 23 ms on all three. Not a regression. Fixed in `089adbd`: the two cold-timed tests in `gates-correction-round-09035ce` and `581d12b` now use the `warmTime` idiom of `gates-correction-direction.test.ts`, which still catches super-linear backtracking.
+- **Fixed, two were fail-open:**
+  - (1) **Fail-open.** A figureless record after a comma following the supplier-first payment with a method ("No, 12 not 10. I paid Musa 40k cash, bought rice") was dropped. After a method or time, `payeeFirst` now ends the clause only at `PAYEE_QUALIFIED_END`: a stop, the end, or a comma before only a closing ("…, thanks").
+  - (2) **Fail-open.** "Sold one more cap to Ada" next to a corrected sale was dropped. `ONE_AFTER_VERB` no longer excludes "more".
+  - (3) Over-ask. A payment time after the stored supplier ("I paid 40k to Musa yesterday", "I paid Musa 40k yesterday") was asked about. `PAYEE_QUALIFIERS` now takes one or two of: a method, `PAYMENT_WHEN`, a weekday.
+  - (4) Over-ask. A labelled paid amount ("Total paid is 40k", "Amount paid was 40k", "Total amount paid: 40k") was asked about. `LABELLED_PAID` reads it as "paid 40k".
+- **Independent review of `12ec2f4`** (fresh read-only context; 163,680-message old-vs-new grid over purchase, sale, expense and payment drafts; timing to about 1,990 characters, worst warm run 20.9 ms):
+  - 0 BLOCKING, 0 IMPORTANT.
+  - No true-to-false flip drops a trailing record that has a figure. Every flip that drops a figureless one matches a bare form the old code already read as false.
+  - MINOR, held, all parity with forms that were already false:
+    - (a) a label or a payee time now reaches the figureless-trailing-record family ("Total paid is 40k, bought rice", "I paid 40k to Musa yesterday. bought rice");
+    - (b) `PAYMENT_WHEN` includes future times, so "I will pay Musa 40k tomorrow" reads as "I will pay 40k tomorrow" already did.
+  - MINOR, fixed: tests added for the colon and "=" label forms.
+- **Verification (local):** core 7,044+ unit tests (all `src/gates` suites: 3,065 pass), typecheck, lint, Prettier and the test-layout guard pass. Integration suites are left to CI (the handler is unchanged).
+- **Still held for the owner:**
+  - the thousands separator in a denial (thread at `4449a0e`);
+  - the PRE-EXISTING verbless/figureless-second-record fail-open family;
+  - a second known payer joined by "and" before a corrected deposit;
+  - the "sold … to Ada not Bola. Tunde paid 30k cash" item;
+  - the future-time promise reading in (b).
+
+  A stopping rule from the owner would end the Codex loop and unblock the rest of the closeout queue (G-59 onwards).
+
+- **Status:** CODE COMPLETE, PR OPEN, not merged, not deployed. The owner merges (OWN-99).
+
+## OD-79 PR, 11 Dec 2026 three Codex threads at 15f479f (history)
 
 - **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. No stopping-rule ruling had arrived by 14:30 UTC on 11 Dec, so this scheduled run again followed the owner's standing instruction ("fix all open comments on 449", 4 Dec). RED `d05c0eb` (core `gates-correction-round-15f479f.test.ts`, 9 failing on the old code), fix `3b00748`.
 - **Fixed (all fail-closed over-asks):** (1) a payment method after the stored supplier named as payee ("No, 12 not 10. I paid 40k to Musa by transfer"; `payee` in `heldSupplierSetAside` now allows one method, `PAYEE_METHOD`, left in the text); (2) a comma or point between digits in the record's own payment after a labelled head ("… quantity bought was 12 not 10. I paid 40,000 cash", "40000.00"; `OWN_PAYMENT_CLAUSE_LEAD` in `newHeadWithMore`); (3) the customer's pronoun paying beside a money-in draft ("… quantity sold was 4 not 3. She paid 40k cash"; she/he/they accepted only when `OWN_PAYMENT_VERBS[kind]` is `PAYMENT_VERB`, a sale or a customer payment; beside a purchase, expense or order it is still more).

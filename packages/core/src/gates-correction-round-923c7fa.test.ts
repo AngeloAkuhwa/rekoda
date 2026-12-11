@@ -63,6 +63,8 @@ describe("a labelled paid amount as the record's own payment (Codex on #449 at 9
     'No, 12 not 10. Total paid is 40k',
     'No, 12 not 10. Amount paid was 40k',
     'No, 12 not 10. Amount paid is ₦40,000',
+    'No, 12 not 10. Total amount paid: 40k',
+    'No, 12 not 10. The total paid = 40k',
   ])('%s is one correction', (text) => {
     expect(correctionCarriesAnotherRecord(text, ankaraFromMusa)).toBe(false);
   });
