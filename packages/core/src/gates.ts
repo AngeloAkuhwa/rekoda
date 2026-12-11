@@ -5339,11 +5339,26 @@ function heldSupplierSetAside(
 const PASSIVE_CHARGE =
   /(?<![\p{L}\p{N}])(?:i|we)[^\S\n]+(?:was|were|got|get|gets|(?:has|have|had)[^\S\n]+been)[^\S\n]+charged(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])(?:(?:they|he|she|it)[^\S\n]+)?charged[^\S\n]+(?:me|us)(?![\p{L}\p{N}])/giu;
 
+/* A payment noun between a payment verb and its figure ("I received payment of 50k", "received a
+ * payment of ₦50,000"; Codex on #449 at 685b20d), and "made a payment of", read as the verb alone, as
+ * `opensNextCorrection` already reads one in a correction's own head. Only "a" or "the" may stand
+ * before the noun: "another payment of 50k" is still a payment of its own. */
+const PAYMENT_NOUN_OF =
+  /(?<![\p{L}\p{N}])(received|receive|receives|got|collected|paid|pay|pays|(?:made|make|makes))[^\S\n]+(?:(?:a|the)[^\S\n]+)?payment[^\S\n]+of(?=[^\S\n]*(?:₦|NGN|N)?[^\S\n]*\d)/giu;
+const PAYMENT_NOUN_VERB: Readonly<Record<string, string>> = {
+  made: 'paid',
+  make: 'pay',
+  makes: 'pays',
+};
+
 export function correctionCarriesAnotherRecord(
   text: string,
   stored?: Record<string, unknown>,
   customerNames: readonly string[] = [],
 ): boolean {
+  text = text.replace(PAYMENT_NOUN_OF, (_, verb: string) => {
+    return PAYMENT_NOUN_VERB[verb.toLowerCase()] ?? verb;
+  });
   ({ text, stored } = heldSupplierSetAside(text, stored));
   text = withoutUseFieldDirective(text);
   text = text.replace(LABEL_MARK_BEFORE_COLON, '$1').replace(LABEL_BEFORE_DEBT, '$1 ');
@@ -5657,8 +5672,19 @@ function newHeadWithMore(text: string, stored?: Record<string, unknown>): boolea
   const fields = namedFieldCorrections().exec(rest);
   if (fields && !/(?<![\p{L}\p{N}])(?:delivery|shipping)(?![\p{L}\p{N}])/iu.test(fields[0]))
     rest = rest.slice(fields[0].length);
+  /* A clause that only says one of the draft's fields stays as it was ("… not 10. Price unchanged",
+   * "Same price"; Codex on #449 at 685b20d), as the main reader reads it (`UNCHANGED_FIELD_CLAUSE`),
+   * at most twice. A figure, party, item or record in or after it is still more. */
+  for (let i = 0; i < 2; i++) {
+    const clause = UNCHANGED_CLAUSE_LEAD.exec(rest);
+    if (!clause || !UNCHANGED_FIELD_CLAUSE.test(clause[1]!)) break;
+    rest = rest.slice(clause[0].length);
+  }
   return !onlyClosingLeft(rest);
 }
+
+/* The next clause after punctuation, up to the next stop or comma (read by `newHeadWithMore`). */
+const UNCHANGED_CLAUSE_LEAD = /^[\s.,;:]+([^.,;:!?\n]+)/u;
 
 /* A delivery fee clause straight after the replaced figure ("… not 30k. Delivery fee 5k"), its figure
  * captured. Each run of space stands where no other run can take it, so a long run is read in linear
