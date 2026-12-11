@@ -60,7 +60,7 @@ describe("the held customer's full name as a payer label (Codex on #449 at 163ae
     ["O'Neil", 'No, 4 not 3. Neil: paid 30k cash'],
     ['Ada-Marie', 'No, 4 not 3. Ada-Kemi: paid 30k cash'],
     ['Ada-Marie', 'No, 4 not 3. Ada: paid 30k cash'],
-    ["O'Neil", "No, 4 not 3. O'Neil: paid 30k cash and bought rice"],
+    ["O'Neil", "No, 4 not 3. O'Neil: paid 30k cash and bought rice for 5k"],
   ])('%s: another payer or more is still asked about: %s', (name, text) => {
     expect(correctionCarriesAnotherRecord(text, capsTo(name), [name])).toBe(true);
   });
@@ -76,7 +76,9 @@ describe('a "use <field>" directive on a held purchase (Codex on #449 at 163ae42
   });
   it.each([
     'No, use 12 ankara not 10',
-    'No, use quantity 12 not 10 and bought rice',
+    'No, use quantity 12 not 10 and bought rice for 5k',
+    'No, 12 not 10. Use quantity 5 for the fence',
+    'No, use quantity 12 not 10. Use quantity 5 for the fence',
     'No, use amount 60k not 50k. I used 5 lace',
   ])('anything else is still asked about: %s', (text) => {
     expect(correctionCarriesAnotherRecord(text, ankara)).toBe(true);

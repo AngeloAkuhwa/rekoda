@@ -1763,8 +1763,10 @@ function payerSpan(before: string): { words: string[]; index: number; comma?: tr
   const head = trimmed.slice(0, end);
   /* A payer given as a label ("Ada: paid 40k"; Codex on #449 at 3444bd9). */
   /* Or with a dash ("Ada — paid 40k", "Ada - paid 40k"; Codex on #449 at d8295da). */
+  /* A name's own hyphen or apostrophe is part of a label ("O'Neil: paid 30k", "Ada-Marie: paid
+   * 30k"), split into words as `heldRecord` splits the draft's customer (Codex on #449 at 163ae42). */
   const label =
-    /(?<![\p{L}\p{N}_])([\p{L}\p{N}_]+(?:[^\S\n]+[\p{L}\p{N}_]+){0,2})[^\S\n]*(?::|[^\S\n][-\u2013\u2014]+)$/u.exec(
+    /(?<![\p{L}\p{N}_'’-])([\p{L}\p{N}_]+(?:['’-][\p{L}\p{N}_]+)*(?:[^\S\n]+[\p{L}\p{N}_]+(?:['’-][\p{L}\p{N}_]+)*){0,2})[^\S\n]*(?::|[^\S\n][-\u2013\u2014]+)$/u.exec(
       head,
     );
   if (label)
@@ -3442,7 +3444,7 @@ function plainCorrectionClause(clause: string, heldFigures: DraftFigures | null 
       /(?<![\p{L}\p{N}])(?:not|instead\s+of|rather\s+than|should\s+be)(?![\p{L}\p{N}])/giu,
     ),
   ];
-  if (phrases.length !== 1 || !endsAtCorrection(body)) return false;
+  if (phrases.length !== 1 || !endsAtCorrection(withoutFigureMethodOrTime(body))) return false;
   const figures = body.slice(0, phrases[0]!.index).match(/\d[\d,.]*/gu) ?? [];
   /* Earlier figures the draft already holds restate it ("No, sold 3 caps at 50k to Bola not 40k"
    * beside Bola's 3 caps; Codex on #449 at acc5f96): only the last, the corrected one, may be new.
@@ -3454,6 +3456,20 @@ function plainCorrectionClause(clause: string, heldFigures: DraftFigures | null 
         .slice(0, -1)
         .every((figure) => figureHeld(figure.replace(/[.,]+$/u, ''), heldFigures)))
   );
+}
+
+/* How or when the replaced figure was paid, after it ("not 5k cash", "not 5k by transfer", "not 5k
+ * yesterday"; Codex on #449 at 163ae42): the figure's own, naming no purpose, party or figure. */
+const FIGURE_METHOD_OR_TIME = new RegExp(
+  String.raw`(?:\s+(?:cash|transfer|pos|${PAYMENT_WHEN}|(?:in|by|via|through|with|using)\s+${PAYMENT_CHANNEL}))+\s*$`,
+  'iu',
+);
+/** The clause without how or when its last figure was paid, read only in its last characters so a
+ * long clause is never rescanned. */
+function withoutFigureMethodOrTime(clause: string): string {
+  const tail = clause.slice(-96);
+  const match = FIGURE_METHOD_OR_TIME.exec(tail);
+  return match ? clause.slice(0, clause.length - tail.length + match.index) : clause;
 }
 
 /** Whether a clause ends at a correcting phrase's figure ("No, price 50k not 40k"), with the
@@ -5065,6 +5081,13 @@ function punctuatedSupplierMentions(text: string, plain: readonly string[]): str
  * `heldSupplierSetAside`): letters only, no number word, verb, joiner or unit. */
 const HELD_SUPPLIER_WORD = 'Heldsupplier';
 
+/* "Use" before a named field and its figure is an instruction to edit that field ("No, use quantity
+ * 12 not 10", "use the amount 60k not 50k"; Codex on #449 at 163ae42), never goods used up: the
+ * field and its figure are read as if "use" were not there, only when its correcting phrase follows
+ * the figure. "Use 12 ankara" or "Use quantity 5 for the fence" is still read as a record verb. */
+const USE_FIELD_DIRECTIVE =
+  /(?<![\p{L}\p{N}])use[^\S\n]+(?=(?:the[^\S\n]+)?(?:quantity|qty|amount|price|cost|total)[^\S\n]+(?:(?:₦|NGN|N)[^\S\n]*)?\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?[^\S\n]*,?[^\S\n]*(?:not|instead[^\S\n]+of|rather[^\S\n]+than)(?![\p{L}\p{N}]))/giu;
+
 /** The message with the waiting purchase's own supplier, named after "from", read as one plain word,
  * and the draft with that word as its supplier. The name is the supplier's own however it is spelt:
  * an ampersand ("Musa & Sons") is no joiner and a number word ("Two Brothers") no quantity (Codex on
@@ -5109,6 +5132,7 @@ export function correctionCarriesAnotherRecord(
   customerNames: readonly string[] = [],
 ): boolean {
   ({ text, stored } = heldSupplierSetAside(text, stored));
+  text = text.replace(USE_FIELD_DIRECTIVE, '');
   if (carriesAnotherRecord(text, stored, customerNames)) return true;
   /* "Another 20k", "an extra 20k" after the correction is a second movement of money, whoever it is
    * from ("… not 30k and another 20k from Bola"; independent review of #449 at aae8dad). */
