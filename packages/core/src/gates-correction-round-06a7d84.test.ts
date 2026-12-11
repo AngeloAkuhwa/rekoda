@@ -137,6 +137,10 @@ describe('a partitive count of the held goods (Codex on #449 at 4db60df)', () =>
     'No, I sold Bola 4 of the hats not 3',
     "No, I sold Bola 4 of Ada's caps not 3",
     'No, I sold Bola 4 of the caps not 3. Sold 2 hats to Ada at 10k',
+    /* A partitive after the correcting pair is never read as the held goods (independent review
+     * of #449 at b5d740c). */
+    'No, I sold Bola 4 of the caps not 3\nAda: 2 of the caps',
+    'No, I sold Bola 4 of the caps not 3. Ada: 2 of the caps',
   ])('more is still asked about: %s', (text) => {
     expect(correctionCarriesAnotherRecord(text, capsToBolaPaid50k, ['Bola'])).toBe(true);
   });
