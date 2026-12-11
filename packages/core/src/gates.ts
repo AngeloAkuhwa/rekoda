@@ -3114,6 +3114,9 @@ interface HeldRecord {
    * lowercased with its spaces collapsed, so the whole name as typed is the draft's own item (Codex
    * on #449 at cc2a06d). */
   readonly punctuatedNames?: readonly string[];
+  /* An expense's stored description as a pattern matched whole, its punctuation kept (see
+   * `storedExpensePurpose`). */
+  readonly expensePurpose?: RegExp | null;
 }
 
 interface HeldLine {
@@ -3177,6 +3180,7 @@ function heldRecord(
       .map((name) => name.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])
       .filter((ws) => ws.some((w) => /\d/u.test(w)) && ws.some((w) => /\p{L}/u.test(w))),
     figures: draftFigures(command),
+    expensePurpose: storedExpensePurpose(command),
     punctuatedNames: names
       .map(punctuatedNameKey)
       .filter((name) => /[^\p{L}\s'’-]/u.test(name) && /\p{L}/u.test(name)),
@@ -3778,6 +3782,13 @@ function opensNextCorrection(
   return ownQualifiedItem(item, verb, held);
 }
 
+/* "And not" (after an optional comma) straight before a figure: the correcting pair. */
+const AND_NOT_BEFORE_FIGURE = /,?[^\S\n]+and[^\S\n]+not(?=[^\S\n]+(?:₦|NGN[^\S\n]?|N)?\d)/giu;
+/* "I got" or "we got" straight before a money figure: an amount with "k", "m", "naira", a currency
+ * mark or a thousands separator. */
+const MERCHANT_GOT_MONEY =
+  /(?<![\p{L}\p{N}])(i|we)([^\S\n]+)got(?=[^\S\n]+(?:(?:₦|NGN[^\S\n]?)\d|\d[\d,.]*(?:k|m|[^\S\n]*naira)(?![\p{L}\p{N}])|\d{1,3}(?:,\d{3})+(?![\d,])))/giu;
+
 /* An item name compared whole: lowercased, its spaces collapsed. */
 const punctuatedNameKey = (name: string): string => name.toLowerCase().trim().replace(/\s+/gu, ' ');
 
@@ -3804,6 +3815,15 @@ function ownQualifiedItem(item: string, verb: string, held: HeldRecord): boolean
   /* How it was paid before the purpose is the payment's own ("No, I paid 6k cash for fuel not 5k";
    * Codex on #449 at 2dba92a), only straight before it. */
   qualified = withoutMethodBeforePurpose(qualified);
+  /* The expense's own stored purpose, whole and with its own punctuation ("on fuel for the shop's
+   * generator", "on fuel (generator)"; Codex on #449 at 0d98b57), as `compoundPassiveSole` reads it
+   * after a passive spend. Only after spending, and only when nothing else follows it. */
+  if (held.expensePurpose && /^(?:spent|spend|paid|pay)$/iu.test(verb)) {
+    const lead = /^(?:for|on)\s+(?:(?:the|my|our)\s+)?/iu.exec(qualified);
+    const rest = lead ? qualified.slice(lead[0].length) : null;
+    const own = rest === null ? null : held.expensePurpose.exec(rest);
+    if (own && rest!.slice(own[0].length).trim() === '') return true;
+  }
   const leading = LEADING_PURPOSE.exec(qualified);
   if (leading && itemWordsHeld(leading[1]!, held.words)) return true;
   const m = HEAD_QUALIFIER.exec(qualified);
@@ -5631,6 +5651,15 @@ function carriesAnotherRecord(
   /* A contracted subject reads as spelt out everywhere below ("I've paid in full" as "I have paid in
    * full"; Codex on #449 at 8d94cb5), as the payment readers already read it. */
   text = expandContractedAuxiliary(text);
+  /* "And not" straight before a figure is the correcting pair itself ("No, I spent 6k on fuel and not
+   * 5k" reads as "… on fuel not 5k"; Codex on #449 at 0d98b57), never a joiner of another record.
+   * Any other "and" in the message is still read as one. */
+  text = text.replace(AND_NOT_BEFORE_FIGURE, ' not');
+  /* The merchant who "got" money with a money figure received it ("No, I got 50k from Bola not 40k"
+   * reads as "I received 50k from Bola not 40k"; Codex on #449 at 0d98b57), so its source and
+   * direction are checked as any receipt's. Only after "I" or "we" and before a money figure: goods
+   * ("got 5 bags") and anyone else's "got" are read as before. */
+  text = text.replace(MERCHANT_GOT_MONEY, '$1$2received');
   /* A stance adverb before a payment verb states nothing ("Bola actually paid 30k" reads as "Bola
    * paid 30k", "she has really settled it" as "she has settled it"; Codex on #449 at e27d18b), so every
    * reader below sees the payer as it sees one without it (independent review of #449 at e88a8a4). */
