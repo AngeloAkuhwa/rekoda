@@ -5447,7 +5447,9 @@ function compoundPassiveSole(text: string, stored?: Record<string, unknown>): bo
    * on fuel for the office generator"; Codex on #449 at c8ebca7): only how it was paid and a closing
    * may follow it. Any other purpose keeps the three-word limit below. */
   const purpose = storedExpensePurpose(stored);
-  if (purpose) {
+  /* Only spending reaches that purpose: money received, refunded or lent beside an expense may be a
+   * record of its own (independent review of #449 at 29fb425). */
+  if (purpose && /^(?:spent|paid)$/iu.test(rest.slice(0, participle))) {
     const own = purpose.exec(rest.slice(at));
     if (own && onlyClosingLeft(rest.slice(at + own[0].length).replace(NEW_HEAD_METHOD, '')))
       return true;
