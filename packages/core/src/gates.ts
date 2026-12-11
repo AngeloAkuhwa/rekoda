@@ -5611,6 +5611,38 @@ function withoutUnchangedHeldLine(text: string, stored?: Record<string, unknown>
       : whole,
   );
 }
+/* A partitive count of goods ("4 of the caps"; Codex on #449 at 4db60df): the count, "of" and a
+ * determiner, then a name. */
+const PARTITIVE_COUNT =
+  /(\d+)[^\S\n]+of[^\S\n]+(?:(?:the|those|these)[^\S\n]+)?(\p{L}+(?:[^\S\n]+\p{L}+){0,3})(?![\p{L}\p{N}])/giu;
+/** "4 of the caps" beside a draft that holds caps is read as "4 caps". Only an item name the draft
+ * holds whole, read longest first: "4 of the hats" or "4 of Ada's caps" stays as written. */
+function withoutPartitiveOfHeld(text: string, stored?: Record<string, unknown>): string {
+  const items = stored?.['items'];
+  if (!Array.isArray(items)) return text;
+  const names = new Set(
+    items
+      .map((item: unknown) =>
+        typeof item === 'object' && item !== null
+          ? String((item as Record<string, unknown>)['name'] ?? '')
+              .toLowerCase()
+              .trim()
+              .replace(/\s+/gu, ' ')
+          : '',
+      )
+      .filter((name) => name !== ''),
+  );
+  if (names.size === 0) return text;
+  return text.replace(PARTITIVE_COUNT, (whole, count: string, run: string) => {
+    const words = run.split(/[^\S\n]+/u);
+    for (let n = words.length; n >= 1; n -= 1) {
+      const name = words.slice(0, n).join(' ');
+      if (names.has(name.toLowerCase()))
+        return `${count} ${name}${whole.slice(whole.length - run.length + name.length)}`;
+    }
+    return whole;
+  });
+}
 const PAYMENT_NOUN_VERB: Readonly<Record<string, string>> = {
   made: 'paid',
   make: 'pay',
@@ -5645,9 +5677,11 @@ export function correctionCarriesAnotherRecord(
     text = text.replace(PASSIVE_CHARGE, 'I spent');
   text = withoutCommaBeforeOwnPurpose(text, stored);
   text = withoutUnchangedHeldLine(text, stored);
+  text = withoutPartitiveOfHeld(text, stored);
   if (stored && (draftKind(stored) === 'RecordSale' || draftKind(stored) === 'RecordPayment'))
     if (
-      !/(?<![\p{L}\p{N}])(?:loan|gift|lent|lend|borrow\p{L}*|dash|credit)(?![\p{L}\p{N}])/iu.test(
+      /* A credit card is how it was paid, never a loan (Codex on #449 at 4db60df). */
+      !/(?<![\p{L}\p{N}])(?:loan|gift|lent|lend|borrow\p{L}*|dash|credit(?![^\S\n]+card))(?![\p{L}\p{N}])/iu.test(
         text,
       ) &&
       (text.match(GAVE_MERCHANT) ?? []).length === 1
