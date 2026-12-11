@@ -5342,9 +5342,10 @@ const PASSIVE_CHARGE =
 /* A payment noun between a payment verb and its figure ("I received payment of 50k", "received a
  * payment of ₦50,000"; Codex on #449 at 685b20d), and "made a payment of", read as the verb alone, as
  * `opensNextCorrection` already reads one in a correction's own head. Only "a" or "the" may stand
- * before the noun: "another payment of 50k" is still a payment of its own. */
+ * before the noun: "another payment of 50k" is still a payment of its own. The space before the figure
+ * is one run, so a long run is read in linear time (independent review of #449 at 4a20beb). */
 const PAYMENT_NOUN_OF =
-  /(?<![\p{L}\p{N}])(received|receive|receives|got|collected|paid|pay|pays|(?:made|make|makes))[^\S\n]+(?:(?:a|the)[^\S\n]+)?payment[^\S\n]+of(?=[^\S\n]*(?:₦|NGN|N)?[^\S\n]*\d)/giu;
+  /(?<![\p{L}\p{N}])(received|receive|receives|got|collected|paid|pay|pays|(?:made|make|makes))[^\S\n]+(?:(?:a|the)[^\S\n]+)?payment[^\S\n]+of(?=[^\S\n]*(?:(?:₦|NGN|N)[^\S\n]*)?\d)/giu;
 const PAYMENT_NOUN_VERB: Readonly<Record<string, string>> = {
   made: 'paid',
   make: 'pay',
