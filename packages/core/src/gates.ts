@@ -5702,6 +5702,25 @@ function withoutPartitiveOfHeld(text: string, stored?: Record<string, unknown>):
  * linear time. */
 const PAYMENT_FOR_GOODS =
   /((?<![\p{L}\p{N}])(?:paid|pay|pays|paying|settled|sent|transferred)[^\S\n]+(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?(?:[^\S\n]+(?:cash|transfer|pos))?[^\S\n]+for[^\S\n]+)(?:(?:the|those|these)[^\S\n]+)?(\p{L}+(?:[^\S\n]+\p{L}+){0,3})(?![\p{L}\p{N}])/giu;
+/* What may follow the held name after "for": nothing more, a stop or comma, or how or when it was
+ * paid, as `PAYMENT_ONLY` reads them after "for them". Any other word ("restock", "order", "and
+ * hats") keeps the text as written. */
+const PAYMENT_FOR_GOODS_END = new RegExp(
+  String.raw`^(?:[^\S\n]*(?:[.,;!?]|$)|[^\S\n]+(?:cash|transfer|pos|already|in[^\S\n]+full|${PAYMENT_WHEN}|(?:on|last|this)[^\S\n]+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|(?:in|by|via|through|with|using)[^\S\n]+${PAYMENT_CHANNEL})(?![\p{L}\p{N}]))`,
+  'iu',
+);
+/* The payer words that name a payer for `withoutPaymentForHeldGoods`. */
+const NAMED_PAYER_SKIP = /^(?:has|have|had|already|just|only|did|fully|now|was|is|were|been)$/iu;
+/** Whether the text before a payment verb ends with a payer of its own: a pronoun for the customer
+ * ("she", "he", "they") or a word that may be a name, never the merchant ("I", "we"), a joiner or
+ * nothing. Whose payment it is is then checked as for any payment. */
+function namedPayerBefore(before: string): boolean {
+  const words = before.trim().split(/[^\S\n]+/u);
+  while (words.length > 1 && NAMED_PAYER_SKIP.test(words.at(-1) ?? '')) words.pop();
+  const last = words.at(-1) ?? '';
+  if (!/^\p{L}+$/u.test(last)) return false;
+  return !/^(?:i|we|me|us|you|and|then|so|ok|okay|also|no|yes|sorry|not|or|but|plus)$/iu.test(last);
+}
 /** "Bola paid 40k for the caps" beside a sale or order that holds caps is read as "Bola paid 40k for
  * them", as `PAYMENT_ONLY` already reads the back-reference: the payment for the record's own goods.
  * Only an item name the draft holds whole, its last word perhaps plural ("caps" for "cap"), read
@@ -5728,15 +5747,26 @@ function withoutPaymentForHeldGoods(text: string, stored?: Record<string, unknow
           i === name.length - 1 ? w === words[i] || pluralOf(words[i]!, w) : w === words[i],
         ),
     );
-  return text.replace(PAYMENT_FOR_GOODS, (whole, lead: string, run: string) => {
-    const words = run.toLowerCase().split(/[^\S\n]+/u);
-    for (let n = words.length; n >= 1; n -= 1) {
-      if (!held(words.slice(0, n))) continue;
-      const kept = new RegExp(String.raw`^\p{L}+(?:[^\S\n]+\p{L}+){${n - 1}}`, 'u').exec(run)![0];
-      return `${lead}them${whole.slice(whole.length - run.length + kept.length)}`;
-    }
-    return whole;
-  });
+  return text.replace(
+    PAYMENT_FOR_GOODS,
+    (whole: string, lead: string, run: string, at: number, all: string) => {
+      /* Only with a payer named before the verb ("Bola", "she"): a bare "Paid 2k for transport" may
+       * be the merchant's own spending (independent review of #449 at 62153b3). */
+      if (!namedPayerBefore(all.slice(0, at))) return whole;
+      const words = run.toLowerCase().split(/[^\S\n]+/u);
+      for (let n = words.length; n >= 1; n -= 1) {
+        if (!held(words.slice(0, n))) continue;
+        const kept = new RegExp(String.raw`^\p{L}+(?:[^\S\n]+\p{L}+){${n - 1}}`, 'u').exec(run)![0];
+        const after = all.slice(at + whole.length - run.length + kept.length);
+        /* Only where the held name ends the phrase: "the caps restock" or "the caps order" is
+         * another noun, perhaps the merchant's own purchase (independent review of #449 at
+         * 62153b3). */
+        if (!PAYMENT_FOR_GOODS_END.test(after)) return whole;
+        return `${lead}them${whole.slice(whole.length - run.length + kept.length)}`;
+      }
+      return whole;
+    },
+  );
 }
 const PAYMENT_NOUN_VERB: Readonly<Record<string, string>> = {
   made: 'paid',
