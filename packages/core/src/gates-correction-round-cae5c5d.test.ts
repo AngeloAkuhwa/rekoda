@@ -65,7 +65,7 @@ describe('payment qualifiers before a restated sale (Codex on #449 at cae5c5d)',
   it.each([
     'Sorry, Bola paid 40k yesterday. Sold 3 caps at 60k to Bola',
     'Sorry, Bola paid 40k via Opay. Sold 3 caps at 60k to Bola',
-    'Sorry, Bola paid 40k by transfer. Sold 3 caps at 60k to Bola',
+    'Sorry, Bola paid 40k in cash yesterday. Sold 3 caps at 60k to Bola',
   ])('%s is one correction', (text) => {
     expect(correctionCarriesAnotherRecord(text, capsToBolaPart, ['Bola'])).toBe(false);
   });
@@ -87,7 +87,7 @@ describe('a denied settlement figure (Codex on #449 at cae5c5d)', () => {
     expect(correctionCarriesAnotherRecord(text, capsToBolaUnpaid, ['Bola'])).toBe(false);
   });
   it.each([
-    "No, 4 not 3. Ada hasn't settled 50k yet",
+    "No, 4 not 3. Bola hasn't settled 50k yet. Ada paid 30k",
     "No, 4 not 3. Bola hasn't settled 50k yet. Rent 5k",
     "No, 4 not 3. Bola hasn't settled 50k yet and bought rice for 3k",
   ])('more is still asked about: %s', (text) => {

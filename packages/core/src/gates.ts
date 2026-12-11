@@ -2763,9 +2763,7 @@ function openingOwnPayment(
     !MERCHANT_RECEIVES.test(segment.verb) &&
     isParty(payerSpan(before).words, held.party) &&
     !payeeElsewhere(segment.text, ownPayment) &&
-    /^\p{L}+\s+(?:₦|NGN|N)?\s*\d[\d,.]*\s*[km]?(?:\s+(?:cash|transfer|pos|(?:by|via|in|through|with)\s+(?:cash|transfer|bank\s+transfer|pos|card)))?[\s.,;:!?]*$/iu.test(
-      segment.text,
-    )
+    OPENING_PAYMENT_ONLY.test(segment.text)
   );
 }
 
@@ -2845,7 +2843,9 @@ function deniesPaymentFigure(
     own !== null && replacesDeniedPayment(text, segment, own, party) ? own : segment.text;
   return (
     /\d/u.test(clause) &&
-    PAYMENT_VERB.test(segment.verb) &&
+    /* Settlement wording denies a payment too ("Bola hasn't settled 50k yet"; Codex on #449 at
+     * cae5c5d), as the positive readers take it. */
+    (PAYMENT_VERB.test(segment.verb) || SETTLES.test(segment.verb)) &&
     PAYMENT_ONLY.test(
       clause
         .trim()
@@ -3580,6 +3580,13 @@ const PAYMENT_QUALIFIER_TAIL = new RegExp(
   String.raw`(?:\s+(?:${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|cash|transfer|pos|already|(?:in|by|via|through|with|using)\s+${PAYMENT_CHANNEL}))+\s*$`,
   'iu',
 );
+/* An opening payment's own clause: the verb, its figure, then only when or how it was paid ("Bola
+ * paid 40k yesterday", "via Opay"; Codex on #449 at cae5c5d), the grammar `PAYMENT_QUALIFIER_TAIL`
+ * reads after a payment elsewhere. A purpose, a party or another figure is still something else. */
+const OPENING_PAYMENT_ONLY = new RegExp(
+  String.raw`^\p{L}+\s+(?:₦|NGN|N)?\s*\d[\d,.]*\s*[km]?(?![\p{L}\p{N}])(?:\s+(?:${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|cash|transfer|pos|already|(?:in|by|via|through|with|using)\s+${PAYMENT_CHANNEL}))*[\s.,;:!?]*$`,
+  'iu',
+);
 /** Whether a purpose follows a corrected payment's correcting phrase, perhaps after its method, that
  * is not the waiting record's own ("I paid 6k not 5k for diesel" beside a transport expense; Codex
  * on #449 at 64db4bd): then the payment is for a record of its own. A time ("on Monday") or the
@@ -3666,7 +3673,10 @@ function opensNextCorrection(
     /* So does a part payment's noun ("paid a deposit of 30k not 20k", "a part payment of 30k"),
      * which `PAYMENT_PART` already reads after the figure ("paid 30k as deposit"; Codex on #449 at
      * 2fc95ee). */
-    .replace(/^(?:(?:a|the|my)\s+)?(?:deposit|down\s*payment|part\s*payment)\s+of$/iu, '');
+    .replace(/^(?:(?:a|the|my)\s+)?(?:deposit|down\s*payment|part\s*payment)\s+of$/iu, '')
+    /* The definite article pointing straight at the amount names nothing ("No, I paid the 6k not
+     * 5k"; Codex on #449 at cae5c5d), as `PAYMENT_ONLY` reads it after a correction. */
+    .replace(/^the$/iu, '');
   /* "Paid me", "paid us" is money coming in: a sale's or an order's own payment, another record
    * beside a purchase or an expense. */
   const pronoun =
@@ -5416,9 +5426,38 @@ function storedExpensePurpose(stored?: Record<string, unknown>): RegExp | null {
   if (!stored || draftKind(stored) !== 'RecordExpense') return null;
   const description = stored['description'];
   if (typeof description !== 'string') return null;
-  const words = description.toLowerCase().match(/\p{L}+/gu) ?? [];
-  if (words.length === 0) return null;
-  return new RegExp(String.raw`^${words.join(String.raw`[^\S\n]+`)}(?![\p{L}\p{N}])`, 'iu');
+  const parts = description.toLowerCase().split(/(\p{L}+)/u);
+  if (parts.length < 3) return null;
+  /* Its punctuation kept between its words ("fuel for the shop's generator", "fuel (generator)";
+   * Codex on #449 at cae5c5d): a straight or curly apostrophe reads alike, a run of space as any
+   * run, and a mark closing the description may close it in the message too. */
+  const gap = (g: string): string =>
+    g
+      .trim()
+      .split(/(\s+)/u)
+      .map((piece) =>
+        /^\s+$/u.test(piece)
+          ? String.raw`[^\S\n]+`
+          : [...piece]
+              .map((c) =>
+                /['\u2019]/u.test(c) ? "['\u2019]" : c.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'),
+              )
+              .join(''),
+      )
+      .join('');
+  let source = '';
+  for (let i = 1; i < parts.length; i += 2) {
+    if (i > 1) {
+      const between = parts[i - 1]!;
+      source += /^\s+$/u.test(between)
+        ? String.raw`[^\S\n]+`
+        : String.raw`[^\S\n]*${gap(between)}[^\S\n]*`;
+    }
+    source += parts[i]!.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+  }
+  const closing = parts.at(-1)!.trim();
+  if (closing !== '') source += String.raw`(?:[^\S\n]*${gap(closing)})?`;
+  return new RegExp(String.raw`^${source}(?![\p{L}\p{N}])`, 'iu');
 }
 const COMPOUND_PASSIVE_SOLE_JOINER =
   /^(?:and|also|then|plus|but|to|from|with|by|via|through|using|in)$/iu;
