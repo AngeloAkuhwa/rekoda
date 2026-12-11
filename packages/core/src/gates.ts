@@ -5167,9 +5167,12 @@ function heldSupplierSetAside(
   const trailing = /[.)]$/u.test(mention)
     ? `(?:[^\\S\\n]*\\${mention.at(-1)}(?=[^\\S\\n]*(?:(?:not|instead[^\\S\\n]+of|rather[^\\S\\n]+than)(?![\\p{L}\\p{N}])|,|$)))?`
     : '';
-  const joiner = mention.includes(',') ? `[-'’.(),]{0,2}` : `[-'’.()]{0,2}`;
+  /* Spaces, or marks with spaces either side, or nothing: one way to read each run, so a long run of
+   * space between the name's words is read in linear time (independent review of #449 at fb6d3e2). */
+  const marks = mention.includes(',') ? `[-'’.(),]{1,2}` : `[-'’.()]{1,2}`;
+  const joiner = String.raw`(?:[^\S\n]*${marks}[^\S\n]*|[^\S\n]+|)`;
   const name = new RegExp(
-    String.raw`(?<![\p{L}\p{N}])(from[^\S\n]+)${words.join(String.raw`[^\S\n]*${joiner}[^\S\n]*`)}${trailing}(?![\p{L}\p{N}])`,
+    String.raw`(?<![\p{L}\p{N}])(from[^\S\n]+)${words.join(joiner)}${trailing}(?![\p{L}\p{N}])`,
     'giu',
   );
   /* The purchase's own payment may name its supplier as the payee ("I paid 50k to Musa"; Codex on
@@ -5177,7 +5180,7 @@ function heldSupplierSetAside(
    * as the same payment with no payee; another payee ("to Tunde", "to Musa Bello") or more after the
    * name ("to Musa and bought rice") is read as before. */
   const payee = new RegExp(
-    String.raw`(?<![\p{L}\p{N}])((?:paid|pay)[^\S\n]+(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?)[^\S\n]+to[^\S\n]+${words.join(String.raw`[^\S\n]*${joiner}[^\S\n]*`)}(?=[^\S\n]*(?:[.,;!?]|$))`,
+    String.raw`(?<![\p{L}\p{N}])((?:paid|pay)[^\S\n]+(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?)[^\S\n]+to[^\S\n]+${words.join(joiner)}(?=[^\S\n]*(?:[.,;!?]|$))`,
     'giu',
   );
   const head = text.slice(0, MAX_OTHER_RECORD_TEXT);
@@ -5355,17 +5358,23 @@ function newHeadWithMore(text: string, stored?: Record<string, unknown>): boolea
     .slice(last.index + last[0].length)
     .replace(NEW_HEAD_METHOD, '')
     .replace(COMMA_METHOD_BALANCE, '');
-  /* The sale's own delivery fee named again, once, after it ("No, Bola paid 40k deposit not 30k.
-   * Delivery fee 5k"; Codex on #449 at 581d12b), as the main reader reads it beside a sale that holds
-   * one (`holdsDeliveryFee`); its figure is checked against the draft as every figure is. A fee the
-   * draft does not hold, a second one or anything after it is read as before. */
-  if (Number(stored?.['deliveryFee'] ?? 0) > 0) rest = rest.replace(HELD_DELIVERY_CLAUSE, '');
+  /* The sale's own delivery fee named again, once, after it, at the figure the draft holds ("No, Bola
+   * paid 40k deposit not 30k. Delivery fee 5k"; Codex on #449 at 581d12b), as the main reader reads
+   * it beside a sale that holds one (`holdsDeliveryFee`). A fee the draft does not hold, another
+   * figure for it ("Delivery fee 8k"; independent review of #449 at fb6d3e2), a second one or
+   * anything after it is read as before. */
+  const heldFee = Number(stored?.['deliveryFee'] ?? 0);
+  const fee = heldFee > 0 ? HELD_DELIVERY_CLAUSE.exec(rest) : null;
+  if (fee && figureKobo(fee[1]!.replace(/\s+/gu, '')) === Math.round(heldFee * 100))
+    rest = rest.slice(fee[0].length);
   return !onlyClosingLeft(rest);
 }
 
-/* A delivery fee clause straight after the replaced figure ("… not 30k. Delivery fee 5k"). */
+/* A delivery fee clause straight after the replaced figure ("… not 30k. Delivery fee 5k"), its figure
+ * captured. Each run of space stands where no other run can take it, so a long run is read in linear
+ * time (independent review of #449 at fb6d3e2). */
 const HELD_DELIVERY_CLAUSE =
-  /^[\s.,;]+(?:and[^\S\n]+)?(?:the[^\S\n]+)?(?:delivery|shipping)(?:[^\S\n]+(?:fee|fees|charge|charges|cost))?(?:[^\S\n]+(?:is|was))?[^\S\n]*:?[^\S\n]*(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?(?![\p{L}\p{N}])/iu;
+  /^[\s.,;]+(?:and[^\S\n]+)?(?:the[^\S\n]+)?(?:delivery|shipping)(?:[^\S\n]+(?:fee|fees|charge|charges|cost)(?![\p{L}\p{N}]))?(?:[^\S\n]+(?:is|was)(?![\p{L}\p{N}]))?[^\S\n]*(?::[^\S\n]*)?((?:(?:₦|NGN|N)[^\S\n]*)?\d[\d,]*(?:\.\d+)?(?:[^\S\n]*[km](?![\p{L}\p{N}]))?)(?:[^\S\n]+naira)?(?![\p{L}\p{N}])/iu;
 
 /* A payment method straight after the replaced figure ("cash", "by transfer", "with her card"), or
  * when it was paid ("… upfront not 30k on Monday"; Codex on #449 at c49d976), as a corrected head
