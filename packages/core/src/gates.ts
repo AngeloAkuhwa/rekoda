@@ -5612,6 +5612,13 @@ function lastCorrectingPair(text: string): RegExpExecArray | 'ambiguous' | undef
  * "rather than" too) and anything but punctuation or a closing follows it. A part payment after the
  * correction ("No, 60k not 50k. I paid 40k deposit") is read as before. */
 let figureUnitLead: RegExp | null = null;
+let fieldBeforePair: RegExp | null = null;
+/* A named field and its figure, then the start of its correcting pair, at the end of the text. */
+const namedFieldBeforePair = (): RegExp =>
+  new RegExp(
+    String.raw`(?<![\p{L}\p{N}])${FIELD}(?:[^\S\n]+(?:is|was)(?![\p{L}\p{N}]))?(?:[^\S\n]+still(?![\p{L}\p{N}]))?[^\S\n]*(?::[^\S\n]*)?${FIGURE_RUN}${FIGURE_UNIT}[^\S\n]*$`,
+    'iu',
+  );
 function newHeadWithMore(text: string, stored?: Record<string, unknown>): boolean {
   if (!NEW_HEAD.test(text)) return false;
   const last = lastCorrectingPair(text);
@@ -5621,13 +5628,18 @@ function newHeadWithMore(text: string, stored?: Record<string, unknown>): boolea
    * cash"; Codex on #449 at 4449a0e); a party, a purpose or another instruction after it is not. */
   /* So is the balance it leaves ("No, Bola paid 40k deposit not 30k, balance 110k"; Codex on #449
    * at 2dba92a), once, after its method, as the same payment without "deposit" reads it. */
-  /* A unit word after the replaced figure is that figure's own ("… price 60k not 50k each"; Codex on
-   * #449 at fc4f060). */
-  let rest = text
-    .slice(last.index + last[0].length)
-    .replace((figureUnitLead ??= new RegExp(`^${FIGURE_UNIT}`, 'iu')), '')
-    .replace(NEW_HEAD_METHOD, '')
-    .replace(COMMA_METHOD_BALANCE, '');
+  /* A unit word after the replaced figure is that figure's own when the pair corrects a named field
+   * ("… price 60k not 50k each"; Codex on #449 at fc4f060). After a payment's pair it may spread the
+   * payment over several payers ("Bola and Ada paid 40k deposit not 30k each"), so there it is still
+   * more (independent review of #449 at e9e877d). Only the text just before the pair is read. */
+  let rest = text.slice(last.index + last[0].length);
+  if (
+    (fieldBeforePair ??= namedFieldBeforePair()).test(
+      text.slice(Math.max(0, last.index - 120), last.index),
+    )
+  )
+    rest = rest.replace((figureUnitLead ??= new RegExp(`^${FIGURE_UNIT}`, 'iu')), '');
+  rest = rest.replace(NEW_HEAD_METHOD, '').replace(COMMA_METHOD_BALANCE, '');
   /* The sale's own delivery fee named again, once, after it, at the figure the draft holds ("No, Bola
    * paid 40k deposit not 30k. Delivery fee 5k"; Codex on #449 at 581d12b), as the main reader reads
    * it beside a sale that holds one (`holdsDeliveryFee`). A fee the draft does not hold, another
