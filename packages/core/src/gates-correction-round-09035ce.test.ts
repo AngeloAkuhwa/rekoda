@@ -6,6 +6,17 @@
 import { describe, expect, it } from 'vitest';
 import { correctionCarriesAnotherRecord, supplierMentionsIn } from './gates.js';
 
+/** Milliseconds a second run of `check` takes: the first run warms every pattern the inputs reach,
+ * so the clock measures how the gate scales with the input, not its first call (CI on #449 at
+ * 923c7fa: a cold first run took 224 ms). A pattern that backtracks super-linearly is as slow on the
+ * second run. */
+function warmTime(check: () => void): number {
+  check();
+  const start = performance.now();
+  check();
+  return performance.now() - start;
+}
+
 const ankaraFromMusa = {
   intent: 'RecordPurchase',
   supplierMention: 'Musa',
@@ -104,14 +115,15 @@ describe('the named fields after a corrected deposit, bounded (Codex on #449 at 
       expect(correctionCarriesAnotherRecord(text, bolaWithFee, ['Bola'])).toBe(true);
   });
   it('a long run of space inside a named field is read in linear time', () => {
-    const started = performance.now();
-    for (const gap of [' ', '\t'])
-      for (const field of ['price is', 'price is still', 'price:', ', price 60k not'])
-        correctionCarriesAnotherRecord(
-          `No, Bola paid 40k deposit not 30k, ${field}${gap.repeat(1_900)}x`,
-          capsPaid,
-          ['Bola'],
-        );
-    expect(performance.now() - started).toBeLessThan(200);
+    const elapsed = warmTime(() => {
+      for (const gap of [' ', '\t'])
+        for (const field of ['price is', 'price is still', 'price:', ', price 60k not'])
+          correctionCarriesAnotherRecord(
+            `No, Bola paid 40k deposit not 30k, ${field}${gap.repeat(1_900)}x`,
+            capsPaid,
+            ['Bola'],
+          );
+    });
+    expect(elapsed).toBeLessThan(200);
   });
 });

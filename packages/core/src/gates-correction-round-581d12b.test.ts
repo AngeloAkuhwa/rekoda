@@ -6,6 +6,17 @@
 import { describe, expect, it } from 'vitest';
 import { correctionCarriesAnotherRecord } from './gates.js';
 
+/** Milliseconds a second run of `check` takes: the first run warms every pattern the inputs reach,
+ * so the clock measures how the gate scales with the input, not its first call (CI on #449 at
+ * 923c7fa: a cold first run took 224 ms). A pattern that backtracks super-linearly is as slow on the
+ * second run. */
+function warmTime(check: () => void): number {
+  check();
+  const start = performance.now();
+  check();
+  return performance.now() - start;
+}
+
 const ankara = {
   intent: 'RecordPurchase',
   supplierMention: null,
@@ -133,25 +144,27 @@ describe('independent review of #449 at fb6d3e2', () => {
       expect(correctionCarriesAnotherRecord(text, bolaWithFee, ['Bola'])).toBe(false);
   });
   it('a long run of space after a held delivery word is read in linear time', () => {
-    const started = performance.now();
-    for (const gap of [' ', '\t'])
-      correctionCarriesAnotherRecord(
-        `No, Bola paid 40k deposit not 30k. delivery fee is${gap.repeat(1_900)}x`,
-        bolaWithFee,
-        ['Bola'],
-      );
-    expect(performance.now() - started).toBeLessThan(200);
+    const elapsed = warmTime(() => {
+      for (const gap of [' ', '\t'])
+        correctionCarriesAnotherRecord(
+          `No, Bola paid 40k deposit not 30k. delivery fee is${gap.repeat(1_900)}x`,
+          bolaWithFee,
+          ['Bola'],
+        );
+    });
+    expect(elapsed).toBeLessThan(200);
   });
   it("long runs of space between a held supplier's words are read in linear time", () => {
     const held = { ...ankaraFromMusa, supplierMention: 'Musa Bello Ade Ola' };
     const k = ' '.repeat(600);
-    const started = performance.now();
-    correctionCarriesAnotherRecord(`No, 12 not 10. paid 5 to Musa${k}Bello${k}Ade${k}x`, held);
-    correctionCarriesAnotherRecord(
-      `No, 12 not 10. bought 12 ankara from Musa${k}Bello${k}Ade${k}x not 10`,
-      held,
-    );
-    expect(performance.now() - started).toBeLessThan(200);
+    const elapsed = warmTime(() => {
+      correctionCarriesAnotherRecord(`No, 12 not 10. paid 5 to Musa${k}Bello${k}Ade${k}x`, held);
+      correctionCarriesAnotherRecord(
+        `No, 12 not 10. bought 12 ankara from Musa${k}Bello${k}Ade${k}x not 10`,
+        held,
+      );
+    });
+    expect(elapsed).toBeLessThan(200);
   });
   it("a held supplier's punctuated name is still its own", () => {
     const held = { ...ankaraFromMusa, supplierMention: 'Musa (Nig) Ltd' };
