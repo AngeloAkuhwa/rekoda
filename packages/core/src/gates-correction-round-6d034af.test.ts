@@ -171,3 +171,27 @@ describe('a purchasing verb in an expense correction (Codex on #449 at ce2ce1b)'
     expect(correctionCarriesAnotherRecord(text, fuel5k)).toBe(true);
   });
 });
+
+describe('"still" before the held customer\'s payment verb (Codex on #449 at 86a3443)', () => {
+  const capsToBolaPaid30k = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Bola' },
+    items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
+    reportedPayment: 30_000,
+  };
+  it.each([
+    'No, price 50k not 40k. Bola still paid 30k',
+    'No, price 50k not 40k. Bola has still paid 30k',
+    'No, price 50k not 40k. She still paid 30k',
+  ])('%s is one correction', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBolaPaid30k, ['Bola'])).toBe(false);
+  });
+  it.each([
+    'No, price 50k not 40k. Ada still paid 30k',
+    'No, price 50k not 40k. Bola still paid 30k. Sold 2 hats to Ada',
+    'No, price 50k not 40k. Ada and Bola still paid 30k',
+    'No, price 50k not 40k. Still sold 2 hats to Ada',
+  ])('another party or record is still asked about: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBolaPaid30k, ['Bola', 'Ada'])).toBe(true);
+  });
+});
