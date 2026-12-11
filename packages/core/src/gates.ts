@@ -5567,6 +5567,9 @@ const LABELLED_PAID =
  * still read as before. */
 const LABELLED_RECEIVED =
   /(?<![\p{L}\p{N}])(?:(?:the[^\S\n]+)?(?:payment|total(?:[^\S\n]+amount)?|amount)[^\S\n]+received(?:[^\S\n]+(?:is|was)|[^\S\n]*[:=])|received[^\S\n]*[:=])(?=[^\S\n]*(?:(?:₦|NGN|N)[^\S\n]*)?\d)/giu;
+/* A figure, perhaps with its "k" or "m", then only a stop or a comma and space: what a labelled
+ * receipt must follow to be read as the correction's own. */
+const LABEL_AFTER_FIGURE = /\d[\d,.]*(?:[^\S\n]*[km])?[^\S\n]*[.,;]?\s*$/iu;
 /* Money handed to the merchant ("Bola gave me 60k", "she has given us 60k"; Codex on #449 at
  * 86de42f), read as "paid me" beside a record whose own payment comes in (a sale's, a payment's).
  * Who gave it is then read as "paid" is; beside an expense or a purchase it is read as before. */
@@ -5625,7 +5628,12 @@ export function correctionCarriesAnotherRecord(
   /* With a space after it, so "paid=40k" is read as "paid 40k" and what follows is still read
    * (independent review of #449 at d1e098e). */
   text = text.replace(LABELLED_PAID, 'paid ');
-  text = text.replace(LABELLED_RECEIVED, 'received ');
+  /* Only straight after a figure (the correcting pair's own, "… not 3. Payment received is 50k"):
+   * a figureless record before the label ("… Sold hats to Ada. Payment received is 20k") is never
+   * folded into the correction (independent review of #449 at 4db60df). */
+  text = text.replace(LABELLED_RECEIVED, (label: string, at: number, whole: string) =>
+    LABEL_AFTER_FIGURE.test(whole.slice(Math.max(0, at - 40), at)) ? 'received ' : label,
+  );
   text = text.replace(PLACED_ORDER_FOR, 'ordered');
   ({ text, stored } = heldSupplierSetAside(text, stored));
   text = withoutUseFieldDirective(text);
