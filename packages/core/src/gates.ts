@@ -1808,8 +1808,9 @@ function payeeElsewhere(segment: string, ownPayment: RegExp | null): boolean {
 /* A completed receipt's auxiliary is no subject either ("I finished receiving 40k"; Codex on #449 at
  * 85c85ca). */
 /* "Now" too ("Bola has now paid"; Codex on #449 at 835e017). */
+/* "Still" too ("Bola still paid 30k"; Codex on #449 at 86a3443). */
 const SUBJECT_FILLER =
-  /^(?:has|have|had|already|just|only|did|then|so|fully|completely|finished|completed|now)$/iu;
+  /^(?:has|have|had|already|just|only|did|then|so|fully|completely|finished|completed|now|still)$/iu;
 
 /** A third person labelled with a comma as the whole clause before the verb, after any auxiliary
  * ("She, received the balance", "They, already received 40k"; Codex on #449 at 85c85ca and
