@@ -214,3 +214,21 @@ describe('independent review of #449 at d1e098e', () => {
     expect(correctionCarriesAnotherRecord(text, draft, ['Bola'])).toBe(true);
   });
 });
+
+/* Re-review of a9e902f: the bare-order opener must be read in linear time, and a pronoun after a
+ * clause that brings in someone else ("Bola came with ada, …") stays asked about. */
+describe('re-review of #449 at a9e902f', () => {
+  it('a long run of "no" before a bare order noun is read in linear time', () => {
+    const text = `${'no '.repeat(30)}x order was for 4 caps not 3`;
+    const started = performance.now();
+    correctionCarriesAnotherRecord(text, capsOrder, []);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+  it.each([
+    'No, Bola bought 4 caps not 3. Bola came with ada, I received 40k from her',
+    'No, Bola bought 4 caps not 3. Bola brought her mum, I received 10k from her',
+    'No, Bola bought 4 caps not 3. Bola came with her husband. I got 40k from him',
+  ])('%s is asked about', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBolaPaid40k, ['Bola'])).toBe(true);
+  });
+});
