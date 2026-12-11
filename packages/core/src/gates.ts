@@ -5782,8 +5782,9 @@ const PAYMENT_NOUN_VERB: Readonly<Record<string, string>> = {
   makes: 'pays',
 };
 
-/** The message with the waiting record's own customer, named with full stops ("Bola Ltd.", "B.O.
- * Stores"), read without them, so a stop inside the name ends no sentence (Codex on #449 at 5edd5cc).
+/** The message with the waiting record's own customer (its stored mention and the names the caller
+ * resolved for the draft's own customer token), named with full stops in at most two words ("Bola
+ * Ltd.", "Mama T."), read without them, so a stop inside the name ends no sentence (Codex on #449 at 5edd5cc).
  * Only the whole held name, its words in order, is read so. A stop after its last word is the name's
  * own only when the held name ends with one and the name ends the message, stands before a comma or a
  * correcting phrase, or is the subject of a clause straight before a word in lower case ("No, Bola
@@ -5801,7 +5802,10 @@ function heldCustomerStopsRead(
   for (const raw of [...(typeof mention === 'string' ? [mention] : []), ...customerNames]) {
     if (!raw.includes('.') || raw.length > MAX_SUPPLIER_NAME) continue;
     const words = raw.match(/[\p{L}\p{N}]+/gu) ?? [];
-    if (!words.some((w) => /\p{L}/u.test(w))) continue;
+    /* Two words at most ("Bola Ltd.", "Mama T."): a longer name read without its stops reaches the
+     * older run-on recipient read ("… to B O Stores rent 5k" as one correction), which the stops kept
+     * asked about (independent review of #449 at 16064c7), so it is left as it is. */
+    if (words.length > 2 || !words.some((w) => /\p{L}/u.test(w))) continue;
     const trailing = /\.\s*$/u.test(raw) ? String.raw`([^\S\n]*\.)?` : '()';
     const name = new RegExp(
       String.raw`(?<![\p{L}\p{N}])${words.join(String.raw`(?:[^\S\n]*\.[^\S\n]*|[^\S\n]+)`)}${trailing}(?![\p{L}\p{N}])`,
