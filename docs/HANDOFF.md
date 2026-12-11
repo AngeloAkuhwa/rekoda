@@ -6,7 +6,20 @@
 > where it names a document, that document may since have been archived
 > (see `REKODA_REFERENCE_MANIFEST.md`).
 
-## OD-79 PR, 11 Dec 2026 three Codex threads at 9fa85dc (read first)
+## OD-79 PR, 11 Dec 2026 seven Codex threads at 663efbf and 86de42f (read first)
+
+- **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. No stopping-rule ruling had arrived by 17:40 UTC on 11 Dec, so this scheduled run again followed the owner's standing instruction ("fix all open comments on 449", 4 Dec). RED `92850c6` (core `gates-correction-round-86de42f.test.ts`, 9 failing on the old code), fix `d1e098e`.
+- **Fixed, all seven were over-asks (fail-closed):** a comma-led method before the expense's own stored purpose ("I paid 6k, cash for fuel not 5k"); "her/him/them" as the source of the sale's own receipt; a bare "Paid: 40k" label; an amount qualifier after the stored supplier ("I paid Musa exactly 50k", "the full 50k"); "Bola gave me 60k not 50k" beside a sale or payment; a held line stated unchanged ("and 2 bags unchanged" beside 2 bags); "order" with no determiner straight after the opener ("No, order was for 4 caps not 3").
+- **Independent review, three rounds (fresh read-only contexts, old-vs-new differentials of 28,413, 63,840 and 15,408 probes):**
+  - Review of `d1e098e`: 3 IMPORTANT fail-opens introduced by the fixes, all fixed in `a9e902f` (RED `66a57ef`): "paid=40k" with no space lost what followed (the replacement now keeps a space, which also closes the pre-existing "Total paid:6k also rent 5k" hole); a pronoun after someone else ("Ada came, I received 40k from her", "My landlord came, …"); a bare "Order was placed for 2 bags" after the correction. MINOR also fixed: "gave me" as a loan or gift, or given twice, is not read as a payment.
+  - Review of `a9e902f`: 1 BLOCKING, exponential backtracking in the bare-order opener regex (a run of "no" took 149 s at about 120 characters); fixed in `3fb113d` (RED `813f36a`; now about 78 ms cold at 1,800 characters). MINOR fixed: the pronoun is read as the held customer only straight after the correction clause itself.
+  - Review of `3fb113d`: 0 BLOCKING; no super-linear regex (worst single regex 12 ms, worst full call 66 ms cold at 2,000 characters); 1 IMPORTANT fixed in `d3b47a6` (RED `e76976f`): someone brought in after the correcting pair in the same clause ("… not 3 with tunde. I got 40k from him"); the clause must now end at the pair. That change only narrows the pronoun path (it can only ask more), so it was not re-reviewed. MINOR, held: "No, I paid 6k, transfer for fuel and rent" is now one correction, parity with the comma-free form already false at `86de42f`.
+  - PRE-EXISTING, held (false at `86de42f` too): "… and she paid me 10k" after an order or multi-item correction; "Ada paid 10k" beside a Bola sale when Ada is a known customer; "I paid Musa 50k not 40k, the rest 10k to Ade".
+- **Verification (local):** core 7,136 unit tests, typecheck, Prettier and the test-layout guard pass. Integration suites left to CI (handler unchanged).
+- **Still held for the owner:** as in the previous entry, plus the pre-existing items above. A stopping rule from the owner would end the Codex loop and unblock the rest of the closeout queue (G-59 is merged; the subscription lifecycle build is next).
+- **Status:** CODE COMPLETE, PR OPEN, not merged, not deployed. The owner merges (OWN-99).
+
+## OD-79 PR, 11 Dec 2026 three Codex threads at 9fa85dc (history)
 
 - **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. No stopping-rule ruling had arrived by 16:30 UTC on 11 Dec, so this scheduled run again followed the owner's standing instruction ("fix all open comments on 449", 4 Dec). RED `7ee6642` (core `gates-correction-round-9fa85dc.test.ts`, 8 failing on the old code), fix `663efbf`.
 - **Fixed, one was fail-open:**
