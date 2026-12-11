@@ -93,3 +93,25 @@ describe("a held customer's full name of four or more words as a receipt's sourc
     );
   });
 });
+
+describe('the named fields after a corrected deposit, bounded (Codex on #449 at 09035ce)', () => {
+  const bolaWithFee = { ...capsPaid, deliveryFee: 5_000 };
+  it('a delivery fee at another figure is still asked about after a named field', () => {
+    for (const text of [
+      'No, Bola paid 40k deposit not 30k, price 60k, delivery fee 8k',
+      'No, Bola paid 40k deposit not 30k, delivery fee 8k',
+    ])
+      expect(correctionCarriesAnotherRecord(text, bolaWithFee, ['Bola'])).toBe(true);
+  });
+  it('a long run of space inside a named field is read in linear time', () => {
+    const started = performance.now();
+    for (const gap of [' ', '\t'])
+      for (const field of ['price is', 'price is still', 'price:', ', price 60k not'])
+        correctionCarriesAnotherRecord(
+          `No, Bola paid 40k deposit not 30k, ${field}${gap.repeat(1_900)}x`,
+          capsPaid,
+          ['Bola'],
+        );
+    expect(performance.now() - started).toBeLessThan(200);
+  });
+});

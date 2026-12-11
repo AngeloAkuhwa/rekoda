@@ -1525,9 +1525,11 @@ const BALANCE_BEFORE =
   /(?<![\p{L}\p{N}])(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?[\s,.;:&-]*(?:(?:and|then)[\s,]*)?$/iu;
 /* The held customer as a receipt's source, the name stopping at when or how it was paid, a weekday
  * included ("from Bola on Tuesday"; Codex on #449 at 5650fa7). A name's own hyphen or apostrophe is
- * part of it ("from Ada-Marie", "from O'Neil"; Codex on #449 at 2269231 and 82c71f9). */
+ * part of it ("from Ada-Marie", "from O'Neil"; Codex on #449 at 2269231 and 82c71f9). The name may
+ * have up to ten words, as `heldNamePrefix` reads the held customer ("from Bola Ade Ige Okafor";
+ * Codex on #449 at 09035ce); only a whole match of the held name is ever set aside. */
 const PAYMENT_SOURCE = new RegExp(
-  String.raw`\sfrom\s(\p{L}+(?:[-'’]\p{L}+)*(?:\s(?!(?:today|yesterday|tonight|this|last|on|cash|transfer|pos|in|by|via|through|with|using|already)(?![\p{L}\p{N}]))[\p{L}\p{N}]+(?:[-'’][\p{L}\p{N}]+)*){0,2})((?:\s(?:${PAYMENT_WHEN}|(?:on|last|this)\s(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|cash|transfer|pos|already|(?:in|by|via|through|with|using)\s${PAYMENT_CHANNEL}))*[\s,.;!:&-]*)$`,
+  String.raw`\sfrom\s(\p{L}+(?:[-'’]\p{L}+)*(?:\s(?!(?:today|yesterday|tonight|this|last|on|cash|transfer|pos|in|by|via|through|with|using|already)(?![\p{L}\p{N}]))[\p{L}\p{N}]+(?:[-'’][\p{L}\p{N}]+)*){0,9})((?:\s(?:${PAYMENT_WHEN}|(?:on|last|this)\s(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|cash|transfer|pos|already|(?:in|by|via|through|with|using)\s${PAYMENT_CHANNEL}))*[\s,.;!:&-]*)$`,
   'iu',
 );
 /* With the gerund ("I finished receiving the balance from Ada"; Codex on #449 at dbbe2ad). */
@@ -1927,13 +1929,14 @@ const CORRECTING_PHRASE = new RegExp(
 /* A sentence end, never a decimal point (a digit follows it). */
 const RECORD_SENTENCE_BREAK = /[.!?](?!\d)|\n/u;
 
-/* A figure, perhaps a receipt's source or the merchant's own destination, perhaps the part of the
+/* A figure, perhaps a receipt's source (up to ten words, as `PAYMENT_SOURCE` reads it; Codex on #449
+ * at 09035ce) or the merchant's own destination, perhaps the part of the
  * payment it is ("paid 40k deposit by transfer"; Codex on #449 at 5ac1f9e), perhaps when it was paid
  * ("paid 6k today by transfer"; Codex on #449 at 8d94cb5), then the word that introduces how ("using"
  * too; Codex on #449 at 514854e), perhaps after a comma ("paid 6k, by transfer"; Codex on #449 at
  * 2601444). */
 const METHOD_AFTER_FIGURE = new RegExp(
-  String.raw`\d(?:\s*[km])?(?:\s+from\s+\p{L}+(?:\s+\p{L}+){0,2}|\s+(?:to|into)\s+(?:me|us|(?:my|our)\s+(?:own\s+)?(?:account|bank|acct|shop|business|store|pos|wallet)(?:\s+(?:account|bank|acct|wallet))?))?(?:\s+${PAYMENT_PART})?(?:\s+(?:${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)))?(?:\s*,)?\s+(?:in|by|via|through|with|using)(?:\s+(?:a|an|the|my|our|her|his|their))?(?:\s+bank)?\s*$`,
+  String.raw`\d(?:\s*[km])?(?:\s+from\s+\p{L}+(?:\s+\p{L}+){0,9}|\s+(?:to|into)\s+(?:me|us|(?:my|our)\s+(?:own\s+)?(?:account|bank|acct|shop|business|store|pos|wallet)(?:\s+(?:account|bank|acct|wallet))?))?(?:\s+${PAYMENT_PART})?(?:\s+(?:${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)))?(?:\s*,)?\s+(?:in|by|via|through|with|using)(?:\s+(?:a|an|the|my|our|her|his|their))?(?:\s+bank)?\s*$`,
   'iu',
 );
 /** Whether "transfer" after this text is how a payment was made, not a record of its own: right after
@@ -5171,14 +5174,15 @@ export function supplierMentionsIn(text: string): string[] {
 }
 
 /* A payee after a past payment verb and its figure ("paid 50k to Musa", "sent 50,000 to Musa Bello").
- * A promise ("will pay 20k to Musa") offers none (independent review of #449 at a5e2049). */
+ * A decimal point between digits is part of the figure ("paid 40,000.00 to Musa"; Codex on #449 at
+ * 09035ce); any other stop still ends the clause. A promise ("will pay 20k to Musa") offers none (independent review of #449 at a5e2049). */
 const PAID_TO_NAME =
-  /(?<![\p{L}\p{N}])(?:paid|sent|transferred)\s+[^\s.]{1,24}(?:\s+[^\s.]{1,24}){0,3}?\s+to\s+(\p{L}+(?:[-'’]\p{L}+)*(?:\s+(?!from(?![\p{L}\p{N}]))(?:\p{L}+(?:[-'’]\p{L}+)*|&(?=\s+\p{L}))){0,11})/giu;
+  /(?<![\p{L}\p{N}])(?:paid|sent|transferred)\s+(?:[^\s.]|\.(?=\d)){1,24}(?:\s+(?:[^\s.]|\.(?=\d)){1,24}){0,3}?\s+to\s+(\p{L}+(?:[-'’]\p{L}+)*(?:\s+(?!from(?![\p{L}\p{N}]))(?:\p{L}+(?:[-'’]\p{L}+)*|&(?=\s+\p{L}))){0,11})/giu;
 
 /* Where a supplier's name starts: after "from", or after a past payment's "to" (as `PAID_TO_NAME`). */
 const FROM_OPENER = /(?<![\p{L}\p{N}])from\s+/giu;
 const PAID_TO_OPENER =
-  /(?<![\p{L}\p{N}])(?:paid|sent|transferred)\s+[^\s.]{1,24}(?:\s+[^\s.]{1,24}){0,3}?\s+to\s+/giu;
+  /(?<![\p{L}\p{N}])(?:paid|sent|transferred)\s+(?:[^\s.]|\.(?=\d)){1,24}(?:\s+(?:[^\s.]|\.(?=\d)){1,24}){0,3}?\s+to\s+/giu;
 /* A word of a supplier's name with its own punctuation ("(Nig)", "Ltd.", "Musa,"). */
 const PUNCTUATED_NAME_WORD = /^[\p{L}\p{N}&().,'’-]+$/u;
 /* A stop or a comma a name's own last word may carry that a sentence also ends with. */
@@ -5379,14 +5383,17 @@ const PROMISED_PAYMENT =
 /* Further corrections of the draft's own named fields after a comma method's correction, each a
  * field label, its figure and its correcting pair ("…, cash, not 40k, price 60k not 50k"; Codex on
  * #449 at cc2a06d), at most four. The correcting pair is optional: the merchant need not repeat the
- * old value ("…, cash, discount 5k"; Codex on #449 at 0c3d668). Only a named field: a payer, an item, a purpose or a bare figure
+ * old value ("…, cash, discount 5k"; Codex on #449 at 0c3d668), and an unchanged field may be named
+ * as such ("price is still 50k"; Codex on #449 at 09035ce). Only a named field: a payer, an item, a purpose or a bare figure
  * after it is still more. The figures themselves are the earlier figure gates'. Built when first
  * read, after `FIELD`. */
 let fieldCorrectionsRun: RegExp | null = null;
-const FIGURE_RUN = String.raw`(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?`;
+/* No run of space may stand next to another that can take the same spaces, so a long run is read in
+ * linear time (independent review of #449 at fb6d3e2; Codex on #449 at 09035ce). */
+const FIGURE_RUN = String.raw`(?:(?:₦|NGN|N)[^\S\n]*)?\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?`;
 const namedFieldCorrections = (): RegExp =>
   (fieldCorrectionsRun ??= new RegExp(
-    String.raw`^(?:[^\S\n]*[,.;]?[^\S\n]*(?:(?:and|&)[^\S\n]+)?(?:the[^\S\n]+)?${FIELD}[^\S\n]*:?[^\S\n]*${FIGURE_RUN}(?:[^\S\n]+(?:not|instead[^\S\n]+of|rather[^\S\n]+than)[^\S\n]+${FIGURE_RUN})?(?![\d,.]*\d)){1,4}`,
+    String.raw`^(?:[^\S\n]*(?:[,.;][^\S\n]*)?(?:(?:and|&)[^\S\n]+)?(?:the[^\S\n]+)?${FIELD}(?:[^\S\n]+(?:is|was)(?![\p{L}\p{N}]))?(?:[^\S\n]+still(?![\p{L}\p{N}]))?[^\S\n]*(?::[^\S\n]*)?${FIGURE_RUN}(?:[^\S\n]+(?:not|instead[^\S\n]+of|rather[^\S\n]+than)[^\S\n]+${FIGURE_RUN})?(?![\d,.]*\d)){1,4}`,
     'iu',
   ));
 
@@ -5606,6 +5613,14 @@ function newHeadWithMore(text: string, stored?: Record<string, unknown>): boolea
   const fee = heldFee > 0 ? HELD_DELIVERY_CLAUSE.exec(rest) : null;
   if (fee && figureKobo(fee[1]!.replace(/\s+/gu, '')) === Math.round(heldFee * 100))
     rest = rest.slice(fee[0].length);
+  /* The draft's own named fields after it, as after a comma-led method ("… deposit not 30k, price
+   * 60k", "price is still 50k"; Codex on #449 at 09035ce), at most four. Their figures are the
+   * earlier figure gates'; a payer, an item, a purpose or anything else after them is still more. */
+  /* A delivery fee is read only as above, at the figure the draft holds: another figure for it is
+   * still asked about (independent review of #449 at fb6d3e2). */
+  const fields = namedFieldCorrections().exec(rest);
+  if (fields && !/(?<![\p{L}\p{N}])(?:delivery|shipping)(?![\p{L}\p{N}])/iu.test(fields[0]))
+    rest = rest.slice(fields[0].length);
   return !onlyClosingLeft(rest);
 }
 
