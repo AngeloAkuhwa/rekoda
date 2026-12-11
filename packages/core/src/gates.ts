@@ -4471,8 +4471,10 @@ function inHeldName(
     return false;
   });
 }
+/* "One" after a record verb counts that record's goods ("Sold one cap"), "one more" included ("Sold
+ * one more cap to Ada" is a sale of its own, as "Sold a cap to Ada" is; Codex on #449 at 923c7fa). */
 const ONE_AFTER_VERB = new RegExp(
-  String.raw`(?<![\p{L}\p{N}])(${RECORD_VERBS})((?:[^\S\n]+(?:just|only))?[^\S\n]+)one(?=[^\S\n]+\p{L})(?![^\S\n]+(?:of|more|another|other|each|days?|weeks?|months?|years?|hours?|minutes?|mins?|times?)(?![\p{L}\p{N}]))`,
+  String.raw`(?<![\p{L}\p{N}])(${RECORD_VERBS})((?:[^\S\n]+(?:just|only))?[^\S\n]+)one(?=[^\S\n]+\p{L})(?![^\S\n]+(?:of|another|other|each|days?|weeks?|months?|years?|hours?|minutes?|mins?|times?)(?![\p{L}\p{N}]))`,
   'giu',
 );
 const HALF_AFTER_GOODS_VERB =
@@ -5268,10 +5270,16 @@ function withoutUseFieldDirective(text: string): string {
   return use ? text.slice(0, at) + text.slice(at + use[0].length) : text;
 }
 
-/* One way the stored supplier was paid, straight after the payee's name or the figure ("cash", "by
- * transfer"), optional (read by `heldSupplierSetAside`). */
-const PAYEE_METHOD_ONE = String.raw`(?:[^\S\n]+(?:cash|transfer|pos|(?:in|by|via|through|with|using)[^\S\n]+${PAYMENT_CHANNEL})(?![\p{L}\p{N}]))`;
-const PAYEE_METHOD = String.raw`(?:[^\S\n]+(?:cash|transfer|pos|(?:in|by|via|through|with|using)[^\S\n]+${PAYMENT_CHANNEL})(?![\p{L}\p{N}]))?`;
+/* How or when the stored supplier was paid, straight after the payee's name or the figure ("cash",
+ * "by transfer", "yesterday", "on Monday"; Codex on #449 at 923c7fa), one or two of them (read by
+ * `heldSupplierSetAside`): the grammar `PAYMENT_QUALIFIER_TAIL` reads after a payment elsewhere. */
+const PAYEE_QUALIFIERS = String.raw`(?:[^\S\n]+(?:cash|transfer|pos|(?:in|by|via|through|with|using)[^\S\n]+${PAYMENT_CHANNEL}|${PAYMENT_WHEN}|(?:on|last|this)[^\S\n]+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY})(?![\p{L}\p{N}])){1,2}`;
+
+/* Where the payee's clause ends after how or when it was paid: a stop, the end, or a comma before only
+ * a closing ("I sent Musa 40k in cash, thanks"). A comma before anything else may lead a record with
+ * no figure ("… cash, bought rice"; independent review of #449 at 3b00748, Codex on #449 at
+ * 923c7fa), so that is still asked about. */
+const PAYEE_QUALIFIED_END = String.raw`[^\S\n]*(?:[.;!?]|$|,[^\S\n]*(?:thanks|thank[^\S\n]+(?:you|u)|thx|please|pls|abeg|o|oh|sir|ma)(?![\p{L}\p{N}])[^\S\n]*(?:[.;!?]|$))`;
 
 /** The message with the waiting purchase's own supplier, named after "from", read as one plain word,
  * and the draft with that word as its supplier. The name is the supplier's own however it is spelt:
@@ -5312,21 +5320,23 @@ function heldSupplierSetAside(
    * 0c3d668): the whole stored name, then nothing but the clause's end. That payment is read
    * as the same payment with no payee; another payee ("to Tunde", "to Musa Bello") or more after the
    * name ("to Musa and bought rice") is read as before. How it was paid may follow the name ("I paid
-   * 40k to Musa by transfer"; Codex on #449 at 15f479f), as in `payeeFirst`, and is left in the text.
-   * After the method only a stop ends the clause: a comma there may lead a record with no figure ("…
-   * by transfer, bought rice"; independent review of #449 at 3b00748), so that is still asked about. */
+   * 40k to Musa by transfer"; Codex on #449 at 15f479f), and when ("yesterday"; Codex on #449 at
+   * 923c7fa), as in `payeeFirst`, and is left in the text. After them only `PAYEE_QUALIFIED_END` ends
+   * the clause: a comma there may lead a record with no figure ("… by transfer, bought rice";
+   * independent review of #449 at 3b00748), so that is still asked about. */
   const payee = new RegExp(
-    String.raw`(?<![\p{L}\p{N}])((?:paid|pay|sent|transferred)[^\S\n]+(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?)[^\S\n]+to[^\S\n]+${words.join(joiner)}(?=[^\S\n]*(?:[.,;!?]|$)|${PAYEE_METHOD_ONE}[^\S\n]*(?:[.;!?]|$))`,
+    String.raw`(?<![\p{L}\p{N}])((?:paid|pay|sent|transferred)[^\S\n]+(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?)[^\S\n]+to[^\S\n]+${words.join(joiner)}(?=[^\S\n]*(?:[.,;!?]|$)|${PAYEE_QUALIFIERS}${PAYEE_QUALIFIED_END})`,
     'giu',
   );
   /* The same payment with the stored supplier named before its figure ("I paid Musa 40k"; Codex on
    * #449 at fc4f060) is read as "I paid 40k": the whole stored name, the figure, perhaps how it was
-   * paid ("I paid Musa 40k cash", "by transfer"; Codex on #449 at bcf6754), then nothing but the
-   * clause's end. The method is left in the text, so "I paid 40k cash" is read as the main reader
-   * reads it. Another payee ("paid Ade 40k", "paid Musa Bello 40k") or more after the figure or its
+   * paid ("I paid Musa 40k cash", "by transfer"; Codex on #449 at bcf6754) or when ("yesterday";
+   * Codex on #449 at 923c7fa), then nothing but the clause's end; after a method or a time that is
+   * `PAYEE_QUALIFIED_END`, so "… cash, bought rice" is still asked about (Codex on #449 at 923c7fa).
+   * The method is left in the text, so "I paid 40k cash" is read as the main reader reads it. Another payee ("paid Ade 40k", "paid Musa Bello 40k") or more after the figure or its
    * method ("… 40k for rice", "… 40k cash for rice") is read as before. */
   const payeeFirst = new RegExp(
-    String.raw`(?<![\p{L}\p{N}])(paid|pay|sent|transferred)[^\S\n]+${words.join(joiner)}[^\S\n]+((?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?)(?=${PAYEE_METHOD}[^\S\n]*(?:[.,;!?]|$))`,
+    String.raw`(?<![\p{L}\p{N}])(paid|pay|sent|transferred)[^\S\n]+${words.join(joiner)}[^\S\n]+((?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?)(?=[^\S\n]*(?:[.,;!?]|$)|${PAYEE_QUALIFIERS}${PAYEE_QUALIFIED_END})`,
     'giu',
   );
   const head = text.slice(0, MAX_OTHER_RECORD_TEXT);
@@ -5356,6 +5366,12 @@ const PASSIVE_CHARGE =
  * is one run, so a long run is read in linear time (independent review of #449 at 4a20beb). */
 const PAYMENT_NOUN_OF =
   /(?<![\p{L}\p{N}])(received|receive|receives|got|collected|paid|pay|pays|(?:made|make|makes))[^\S\n]+(?:(?:a|the)[^\S\n]+)?payment[^\S\n]+of(?=[^\S\n]*(?:(?:₦|NGN|N)[^\S\n]*)?\d)/giu;
+/* A labelled paid amount ("Total paid is 40k", "Amount paid was ₦40,000", "Total amount paid: 40k";
+ * Codex on #449 at 923c7fa) is read as the bare "paid 40k" it states, which is read as the record's
+ * own payment as before. Only a label, never a payer, stands before "paid"; a purpose, a party or a
+ * record after the figure is still read as before. */
+const LABELLED_PAID =
+  /(?<![\p{L}\p{N}])(?:the[^\S\n]+)?(?:total(?:[^\S\n]+amount)?|amount)[^\S\n]+paid(?:[^\S\n]+(?:is|was)|[^\S\n]*[:=])(?=[^\S\n]*(?:(?:₦|NGN|N)[^\S\n]*)?\d)/giu;
 const PAYMENT_NOUN_VERB: Readonly<Record<string, string>> = {
   made: 'paid',
   make: 'pay',
@@ -5370,6 +5386,7 @@ export function correctionCarriesAnotherRecord(
   text = text.replace(PAYMENT_NOUN_OF, (_, verb: string) => {
     return PAYMENT_NOUN_VERB[verb.toLowerCase()] ?? verb;
   });
+  text = text.replace(LABELLED_PAID, 'paid');
   ({ text, stored } = heldSupplierSetAside(text, stored));
   text = withoutUseFieldDirective(text);
   text = text.replace(LABEL_MARK_BEFORE_COLON, '$1').replace(LABEL_BEFORE_DEBT, '$1 ');

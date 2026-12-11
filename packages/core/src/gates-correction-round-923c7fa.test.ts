@@ -43,6 +43,8 @@ describe("a payment time after the purchase's own supplier (Codex on #449 at 923
     'No, 12 not 10. I paid 40k to Musa yesterday',
     'No, 12 not 10. I paid 40k to Musa today',
     'No, 12 not 10. I paid Musa 40k yesterday',
+    'No, 12 not 10. I paid 40k to Musa yesterday, thanks',
+    'No, 12 not 10. I sent Musa 40k on Monday by transfer.',
   ])('%s is one correction', (text) => {
     expect(correctionCarriesAnotherRecord(text, ankaraFromMusa)).toBe(false);
   });
@@ -87,4 +89,31 @@ describe('"one more" as another sale\'s quantity (Codex on #449 at 923c7fa)', ()
       expect(correctionCarriesAnotherRecord(text, capsToBola, ['Bola'])).toBe(false);
     },
   );
+});
+
+describe('the new readings stay linear (Codex on #449 at 923c7fa)', () => {
+  function warmTime(check: () => void): number {
+    check();
+    const start = performance.now();
+    check();
+    return performance.now() - start;
+  }
+  it('long runs of space around a payee time and a paid label are read in linear time', () => {
+    const elapsed = warmTime(() => {
+      for (const gap of [' ', '\t']) {
+        const g = gap.repeat(1_900);
+        correctionCarriesAnotherRecord(
+          `No, 12 not 10. I paid 40k to Musa yesterday${g}x`,
+          ankaraFromMusa,
+        );
+        correctionCarriesAnotherRecord(
+          `No, 12 not 10. I paid Musa 40k cash${g},${g}x`,
+          ankaraFromMusa,
+        );
+        correctionCarriesAnotherRecord(`No, 12 not 10. Total${g}paid${g}is${g}x`, ankaraFromMusa);
+        correctionCarriesAnotherRecord(`No, 4 not 3. Sold one${g}more${g}x`, capsToBola, ['Bola']);
+      }
+    });
+    expect(elapsed).toBeLessThan(200);
+  });
 });
