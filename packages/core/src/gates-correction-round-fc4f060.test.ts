@@ -68,3 +68,16 @@ describe('the stored supplier named before the payment amount (Codex on #449 at 
     expect(correctionCarriesAnotherRecord(text, ankaraFromMusa)).toBe(true);
   });
 });
+
+describe('a unit word after a payment correction is not set aside (independent review of #449 at e9e877d)', () => {
+  it.each([
+    ['No, Bola and Ada paid 40k deposit not 30k each', ['Bola', 'Ada']],
+    ['No, Bola, Ada and Tunde paid 40k deposit not 30k each', ['Bola', 'Ada', 'Tunde']],
+    ['No, Bola and Ada paid 40k upfront not 30k each', ['Bola', 'Ada']],
+    ['No, Bola and Ada paid 40k deposit not 30k per one', ['Bola', 'Ada']],
+    ['No, Bola and Ada paid 40k deposit not 30k each, thanks', ['Bola', 'Ada']],
+    ['No, they paid 40k deposit not 30k each', ['Bola']],
+  ])('%s is still asked about', (text, names) => {
+    expect(correctionCarriesAnotherRecord(text, capsPaid, names)).toBe(true);
+  });
+});
