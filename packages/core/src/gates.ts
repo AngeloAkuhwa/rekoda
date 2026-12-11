@@ -5199,8 +5199,10 @@ function heldNamesWithVerbsFused(
       continue;
     const whole = new RegExp(
       /* The name's words as the message may join them: space, or the punctuation the stored name
-       * may carry ("order-books", "pre-order books"; Codex on #449 at 296ba1c). */
-      String.raw`(?<![\p{L}\p{N}])${name.join(String.raw`(?:[^\S\n]*[-\u2010-\u2014/'’.][^\S\n]*|[^\S\n]+)`)}(?:e?s)?(?![\p{L}\p{N}])`,
+       * may carry ("order-books", "pre-order books"; Codex on #449 at 296ba1c): a hyphen or an
+       * apostrophe inside a word only, never a full stop, a slash or a spaced dash, which may end a
+       * sentence that states another record (independent review of #449 at 856c572). */
+      String.raw`(?<![\p{L}\p{N}])${name.join(String.raw`(?:[-\u2010\u2011'’]|[^\S\n]+)`)}(?:e?s)?(?![\p{L}\p{N}])`,
       'giu',
     );
     const joined = name.join('');
