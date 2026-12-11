@@ -211,6 +211,6 @@ describe('independent review of #449 at d1e098e', () => {
     ['a gift', 'No, Bola gave me 60k not 50k as a gift', bolaPaid50k],
     ['goods given too', 'No, Bola gave me 60k not 50k, gave me a phone', bolaPaid50k],
   ])('%s is asked about', (_label, text, draft) => {
-    expect(correctionCarriesAnotherRecord(text, draft, ['Bola', 'Ada'])).toBe(true);
+    expect(correctionCarriesAnotherRecord(text, draft, ['Bola'])).toBe(true);
   });
 });

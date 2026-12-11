@@ -1592,7 +1592,9 @@ function paysForStatedRecord(
      * own customer, as the name does (Codex on #449 at 663efbf). */
     const ownSource =
       (isParty(words, party) && !restatedElsewhere(message, words)) ||
-      (words.length === 1 && /^(?:her|him|them)$/u.test(words[0]!) && (party ?? []).length > 0);
+      (words.length === 1 &&
+        /^(?:her|him|them)$/u.test(words[0]!) &&
+        pronounIsHeldCustomer(message, party));
     if (source && ownSource) paymentText = paymentText.slice(0, source.index) + source[2]!;
   }
   /* The merchant's own destination ("paid 40k to me", "into my account") belongs to the record's
@@ -1893,6 +1895,41 @@ function heldPayerRestatedElsewhere(
   return isParty(payer, record?.party) && restatedElsewhere(message, payer);
 }
 
+/* Words that may open a message or a clause without naming anybody. */
+const UNNAMED_CAPITAL = /^(?:no|sorry|oh|ok|okay|i|it|the|she|he|they|we|paid|amount|total)$/u;
+/** Whether "her", "him" or "them" can only be the held customer (Codex on #449 at 663efbf): the
+ * message names nobody else in capitals, and the clause straight before the receipt opens with the
+ * held customer's name ("Bola bought 4 caps not 3. I received 40k from her"). Anyone else before it
+ * ("Ada came, I received 40k from her", "My landlord came, …") keeps it another record
+ * (independent review of #449 at d1e098e). */
+function pronounIsHeldCustomer(
+  message: string,
+  parties: readonly (readonly string[])[] | null | undefined,
+): boolean {
+  if (!parties || parties.length === 0) return false;
+  const partyWords = new Set(parties.flat());
+  for (const m of message.matchAll(/(?<![\p{L}\p{N}])\p{Lu}\p{L}*/gu)) {
+    const word = m[0].toLowerCase();
+    if (!partyWords.has(word) && !UNNAMED_CAPITAL.test(word)) return false;
+  }
+  const receipt = [
+    ...message.matchAll(
+      /(?<![\p{L}\p{N}])(?:i|we)[^\S\n]+(?:have[^\S\n]+)?(?:received|receive|got|collected)(?![\p{L}\p{N}])/giu,
+    ),
+  ].at(-1);
+  if (!receipt) return false;
+  const clauses = message
+    .slice(0, receipt.index)
+    .split(/[.,;:!?\n]|(?<![\p{L}\p{N}])(?:and|then|so)(?![\p{L}\p{N}])/iu)
+    .map((clause) => clause.trim())
+    .filter((clause) => clause !== '');
+  const last = (clauses.at(-1) ?? '').toLowerCase().split(/\s+/u);
+  return parties.some(
+    (party) =>
+      party.length > 0 && party.every((w, i) => last[i] === w) && last.length > party.length,
+  );
+}
+
 /** Whether the words are the held customer's whole name ("Bola Ige", never "Ada Ige"; Codex on #449
  * at feaae82). */
 function isParty(
@@ -2159,9 +2196,12 @@ function recordSegments(
        * 3"; Codex on #449 at 86de42f): the copula after it makes it the noun. */
       !(
         /^orders?$/iu.test(m[0]) &&
-        /(?:(?<![\p{L}\p{N}])(?:the|this|that|my|our)\s+|(?:^|[,.;:!?])\s*)$/iu.test(
-          text.slice(0, m.index),
-        ) &&
+        (/(?<![\p{L}\p{N}])(?:the|this|that|my|our)\s+$/iu.test(text.slice(0, m.index)) ||
+          /* Bare, only straight after the correction's opener and before what it was for: "Order
+           * was placed for 2 bags" after the correction is a new order (independent review of #449
+           * at d1e098e). */
+          (/^\s*(?:(?:no|sorry|oh|ok|okay)\s*[,.!]?\s*)*$/iu.test(text.slice(0, m.index)) &&
+            /^\s+(?:was|is)\s+(?:for\s+)?\d/iu.test(text.slice(m.index + m[0].length)))) &&
         /^\s+(?:was|is|were|are|should|has|had)(?![\p{L}\p{N}])/iu.test(
           text.slice(m.index + m[0].length),
         )
@@ -5454,7 +5494,9 @@ export function correctionCarriesAnotherRecord(
   text = text.replace(PAYMENT_NOUN_OF, (_, verb: string) => {
     return PAYMENT_NOUN_VERB[verb.toLowerCase()] ?? verb;
   });
-  text = text.replace(LABELLED_PAID, 'paid');
+  /* With a space after it, so "paid=40k" is read as "paid 40k" and what follows is still read
+   * (independent review of #449 at d1e098e). */
+  text = text.replace(LABELLED_PAID, 'paid ');
   ({ text, stored } = heldSupplierSetAside(text, stored));
   text = withoutUseFieldDirective(text);
   text = text.replace(LABEL_MARK_BEFORE_COLON, '$1').replace(LABEL_BEFORE_DEBT, '$1 ');
@@ -5466,7 +5508,15 @@ export function correctionCarriesAnotherRecord(
   text = withoutCommaBeforeOwnPurpose(text, stored);
   text = withoutUnchangedHeldLine(text, stored);
   if (stored && (draftKind(stored) === 'RecordSale' || draftKind(stored) === 'RecordPayment'))
-    text = text.replace(GAVE_MERCHANT, 'paid $1');
+    /* Not a loan or a gift, and not when something else was given too (independent review of
+     * #449 at d1e098e). */
+    if (
+      !/(?<![\p{L}\p{N}])(?:loan|gift|lent|lend|borrow\p{L}*|dash|credit)(?![\p{L}\p{N}])/iu.test(
+        text,
+      ) &&
+      (text.match(GAVE_MERCHANT) ?? []).length === 1
+    )
+      text = text.replace(GAVE_MERCHANT, 'paid $1');
   if (carriesAnotherRecord(text, stored, customerNames)) return true;
   /* "Another 20k", "an extra 20k" after the correction is a second movement of money, whoever it is
    * from ("… not 30k and another 20k from Bola"; independent review of #449 at aae8dad). */
