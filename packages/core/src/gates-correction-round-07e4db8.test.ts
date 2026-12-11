@@ -101,6 +101,12 @@ describe('a held product name with punctuation in it (Codex on #449 at 296ba1c)'
   it.each([
     'No, Bola bought 4 order-books not 3. Ada ordered 2 caps',
     'No, Bola bought 4 order-books not 3 and bought rice for 3k',
+    /* The joiner never crosses a sentence break or a spaced dash (independent review of #449 at
+     * 856c572): a record before it is still read. */
+    'No, Bola bought 4 order books not 3. Ada placed an order. Books 2 for 10k',
+    'No, Bola bought 4 order books not 3. Musa delivered my order. Books 20k',
+    'No, Bola bought 4 order books not 3. Ada placed an order - books 2 for 10k',
+    'No, Bola bought 4 order books not 3. Ada placed an order / books 2 for 10k',
   ])('more is still asked about: %s', (text) => {
     expect(correctionCarriesAnotherRecord(text, orderBooksToBola, ['Bola'])).toBe(true);
   });
@@ -118,5 +124,26 @@ describe('a comma-led method after a corrected expense (Codex on #449 at 07e4db8
     'No, I spent 6k on fuel not 5k, cash, and bought rice for 3k',
   ])('more is still asked about: %s', (text) => {
     expect(correctionCarriesAnotherRecord(text, fuel5k)).toBe(true);
+  });
+});
+
+describe('a held name never joined across a sentence (independent review of #449 at 856c572)', () => {
+  const returnLabels = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Bola' },
+    items: [{ name: 'return labels', quantity: 3, unitPrice: 5_000 }],
+  };
+  it.each([
+    'No, 4 not 3. Ada made a return. Labels 2 for 5k',
+    'No, 4 not 3. Ada made a return / labels 2 for 5k',
+  ])('more is still asked about: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, returnLabels, ['Bola'])).toBe(true);
+  });
+  it('a hyphenated held name is still one correction', () => {
+    expect(
+      correctionCarriesAnotherRecord('No, Bola bought 4 return-labels not 3', returnLabels, [
+        'Bola',
+      ]),
+    ).toBe(false);
   });
 });
