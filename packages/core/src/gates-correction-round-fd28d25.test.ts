@@ -86,3 +86,17 @@ describe('a decimal figure in an additive field correction (Codex on #449 at fd2
     expect(correctionCarriesAnotherRecord(text, capsToBolaDiscount, ['Bola'])).toBe(true);
   });
 });
+
+describe('the replaced customer paying, progressive or after "instead of" (independent review of #449 at 49713ef)', () => {
+  it.each([
+    'No it was Ada not Bola. Bola was paying 40k cash',
+    'No it was Ada not Bola. Bola is paying 40k',
+    'No, Ada not Bola. Bola has been paying 10k',
+    'No, it was Ada instead of Bola. Bola was paying 40k cash',
+    'No, it was Ada instead of Bola. Bola paid 40k cash',
+    'No, it was Ada rather than Bola. Bola paid 40k cash',
+    'No it was Ada not Bola. Bola paid 40k cash',
+  ])('%s is still asked about', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBolaPaid40k, ['Bola'])).toBe(true);
+  });
+});
