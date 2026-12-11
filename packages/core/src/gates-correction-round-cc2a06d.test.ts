@@ -109,3 +109,15 @@ describe('a time qualifier after counted goods (Codex on #449 at cc2a06d)', () =
     expect(correctionCarriesAnotherRecord(text, anonymousCaps)).toBe(true);
   });
 });
+
+describe('independent review of #449 at a5e2049', () => {
+  it.each(['No, I sold 4 caps Sunday not 3', 'No, I sold 4 caps Monday not 3'])(
+    'a bare weekday, which may be a name, is still asked about: %s',
+    (text) => {
+      expect(correctionCarriesAnotherRecord(text, anonymousCaps)).toBe(true);
+    },
+  );
+  it('a promise to pay is no payee offered for the lookup', () => {
+    expect(supplierMentionsIn('No, I bought 12 ankara not 10. I will pay 20k to Musa')).toEqual([]);
+  });
+});
