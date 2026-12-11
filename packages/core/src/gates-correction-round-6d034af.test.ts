@@ -2,7 +2,8 @@
  * The open Codex threads on #449 at 6d034af (OD-79, OWN-102(2); owner instruction of 4 Dec 2026,
  * "fix all open comments on 449"). All three failed closed: a single correction was asked about as
  * though it carried another record. Each is now one correction, and the neighbouring shapes that do
- * carry another record are pinned beside them so the fix cannot fail open.
+ * carry another record are pinned beside them so the fix cannot fail open. The fourth (Codex on #449
+ * at b5980b6) is the same kind: the sale's own payment for its own goods named.
  */
 import { describe, expect, it } from 'vitest';
 import { correctionCarriesAnotherRecord } from './gates.js';
@@ -95,5 +96,34 @@ describe('an irregular plural of the held goods (Codex on #449 at 6d034af)', () 
     ['No, Bola bought 4 wolves not 3', loafToBola],
   ] as const)('other goods or a record are still asked about: %s', (text, draft) => {
     expect(correctionCarriesAnotherRecord(text, draft, ['Bola', 'Ada'])).toBe(true);
+  });
+});
+
+describe("the sale's own payment for its own goods named (Codex on #449 at b5980b6)", () => {
+  const capToBolaPaid40k = {
+    ...capsToBolaPaid40k,
+    items: [{ name: 'cap', quantity: 3, unitPrice: 40_000 }],
+  };
+  it.each([
+    ['No, 4 not 3. Bola paid 40k for the caps', capsToBolaPaid40k],
+    ['No, 4 not 3. She paid 40k for the caps', capsToBolaPaid40k],
+    ['No, 4 not 3. Bola paid 40k cash for the caps', capsToBolaPaid40k],
+    ['No, 4 not 3. Bola paid 40k for those caps', capsToBolaPaid40k],
+    ['No, 4 not 3. Bola paid 40k for the caps by transfer', capsToBolaPaid40k],
+    ['No, 4 not 3. Bola paid 40k for the caps', capToBolaPaid40k],
+    ['No, Bola bought 4 caps not 3. She paid 40k for the caps', capsToBolaPaid40k],
+  ] as const)('%s is one correction', (text, draft) => {
+    expect(correctionCarriesAnotherRecord(text, draft, ['Bola'])).toBe(false);
+  });
+  it.each([
+    'No, 4 not 3. Bola paid 40k for the hats',
+    'No, 4 not 3. Bola paid 40k for the caps and hats',
+    'No, 4 not 3. Bola paid 40k for the caps. Rent 5k',
+    'No, 4 not 3. I paid 40k for the caps',
+    'No, 4 not 3. Ada paid 40k for the caps',
+    "No, 4 not 3. Bola paid 40k for Ada's caps",
+    'No, 4 not 3. Bola paid 40k for the caps and sold 2 hats to Ada',
+  ])('another party, goods or record is still asked about: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBolaPaid40k, ['Bola'])).toBe(true);
   });
 });
