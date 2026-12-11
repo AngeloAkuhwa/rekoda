@@ -6,7 +6,16 @@
 > where it names a document, that document may since have been archived
 > (see `REKODA_REFERENCE_MANIFEST.md`).
 
-## OD-79 PR, 11 Dec 2026 seven Codex threads at 6d034af, b5980b6 and ce2ce1b (read first)
+## OD-79 PR, 11 Dec 2026 Codex thread at 86a3443 ("still") (read first)
+
+- **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. No stopping-rule ruling had arrived by about 22:30 UTC on 11 Dec, so this scheduled run again followed the owner's standing instruction ("fix all open comments on 449", 4 Dec). CI was green on `96c2ac7` before this run.
+- **Fixed, one Codex over-ask at `86a3443` (fail-closed), RED `414dad0`, fix `b60d951`:** "still" before the held customer's payment verb ("No, price 50k not 40k. Bola still paid 30k"). `SUBJECT_FILLER` now includes "still" (core `gates-correction-round-6d034af.test.ts`, last block). After the RED commit, two guard cases ("Ada still paid 30k" and "Ada and Bola still paid 30k" with Ada a known customer) were changed into a parity assertion. Both read as the plain "Ada paid 30k", which is the PRE-EXISTING held case and was already one correction at `96c2ac7`.
+- **Independent review of `b60d951`** (fresh read-only context; 1,130,112 old-vs-new probes; worst 0.8 ms at 2,000 characters): 0 BLOCKING, 0 IMPORTANT. Every true-to-false flip already gave the same answer at `96c2ac7` with "still" removed or replaced by "has". MINOR, held: (1) a subject-less "No, 4 not 3, still already paid 30k" now reads like "has already paid" (one correction), not like "already paid" (asked). (2) PRE-EXISTING, worth a separate look, not caused by this change: "No, 4 not 3. Ada paid 20k" with Ada a known customer is one correction beside an expense draft and beside an anonymous-sale draft, while "Tunde paid 20k" is asked about.
+- **Verification (local):** core 7,316 unit tests, typecheck, Prettier and the test-layout guard. Integration suites are left to CI (the handler is unchanged).
+- **Threads:** 4894561217 replied to and resolved. The `50,000` thread (4872276364) stays held for the owner.
+- **Status:** CODE COMPLETE, PR OPEN, not merged, not deployed. The owner merges (OWN-99). A stopping rule from the owner would end the Codex loop and unblock the closeout queue (the subscription lifecycle build is next).
+
+## OD-79 PR, 11 Dec 2026 seven Codex threads at 6d034af, b5980b6 and ce2ce1b (history)
 
 - **main:** `d9e87dc` (unchanged). **Active PR:** #449, branch `angelo/magical-bell-lo667y`. No stopping-rule ruling had arrived by 21:30 UTC on 11 Dec, so this scheduled run again followed the owner's standing instruction ("fix all open comments on 449", 4 Dec). CI was green on `e2ca8c6` before this run.
 - **Fixed, three Codex over-asks at `6d034af` (fail-closed; five threads), RED `b048d7b`, fix `b5980b6`** (core `gates-correction-round-6d034af.test.ts`). (1) The payer's own account as the source of a payment coming in ("She paid 40k from her account"). `PAYER_SOURCE` and `payerOwnsSource` handle it, and the possessive must agree with the payer. (2) A total qualifier after the stored supplier's payment figure ("I paid Musa 50k in total not 40k"; `PAYEE_TOTAL` in `payeeFirst`). (3) Irregular plurals of the held goods: loaf/loaves, knife/knives, battery/batteries (`pluralOf` in `itemWordHeld` and `sameItem`).
