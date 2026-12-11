@@ -15,6 +15,8 @@
 - **Fixed, one Codex over-ask at `ce2ce1b`, RED `722ca93`, fix `2440935`:** "purchased" as the expense's own verb, as "bought" already is. A targeted old-vs-new parity probe over 1,792 messages found no flip where the "bought" wording was not already one correction.
 - **Verification (local):** core 7,309 unit tests, typecheck, Prettier and the test-layout guard. Integration suites left to CI (the handler is unchanged).
 - **Threads:** the seven threads for these six findings have been replied to and resolved. The `50,000` thread (4872276364) stays held for the owner.
+- **CI:** exact-head CI green on `86a3443` (all required jobs; earlier heads this run were cancelled by newer pushes, never counted as passed).
+- **Open for the next run:** Codex reviewed `86a3443` at 22:08 UTC and raised one more over-ask (fail-closed), not fixed this run: "still" before the held customer's payment verb ("No, price 50k not 40k. Bola still paid 30k"); `SUBJECT_FILLER` lacks "still" (thread 4894561217).
 - **Status:** CODE COMPLETE, PR OPEN, not merged, not deployed. The owner merges (OWN-99). A stopping rule from the owner would end the Codex loop (now about 520 threads on this PR) and unblock the closeout queue (the subscription lifecycle build is next).
 
 ## OD-79 PR, 11 Dec 2026 six Codex threads at fa7b6d4, 856c572, 06a7d84 and 4db60df (history)
