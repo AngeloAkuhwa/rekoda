@@ -3685,11 +3685,13 @@ function opensNextCorrection(
    * beside a purchase or an expense. */
   const pronoun =
     held?.paymentVerb === PAYMENT_VERB ? /^(?:her|him|them|me|us)$/iu : /^(?:her|him|them)$/iu;
-  /* Or the draft's own item words, then "for", "at" or "@": "bought fuel for 6k" beside "fuel for
-   * generator" (Codex on #449 at 69d4cec). A word the draft does not hold ("diesel", "Musa") is
-   * something else. */
+  /* Or the draft's own item words, then "for", "at", "worth" or "@": "bought fuel for 6k" beside
+   * "fuel for generator" (Codex on #449 at 69d4cec), "bought fuel worth 6k" (Codex on #449 at
+   * d386adb). A word the draft does not hold ("diesel", "Musa") is something else. */
   const ownWords =
-    /^(\p{L}+(?:[-'’]\p{L}+)*(?:\s+\p{L}+(?:[-'’]\p{L}+)*)*?)(?:\s+(?:for|at)|\s*@)?$/iu.exec(lead);
+    /^(\p{L}+(?:[-'’]\p{L}+)*(?:\s+\p{L}+(?:[-'’]\p{L}+)*)*?)(?:\s+(?:for|at|worth)|\s*@)?$/iu.exec(
+      lead,
+    );
   /* An article before the item names nothing ("bought the fuel for 6k" beside "fuel for generator";
    * Codex on #449 at a68bd8b); an article alone stays as it was read. */
   const ownItem = ownWords?.[1]?.replace(/^(?:the|a|an)\s+(?=\p{L})/iu, '');
@@ -3782,12 +3784,15 @@ function opensNextCorrection(
   return ownQualifiedItem(item, verb, held);
 }
 
-/* "And not" (after an optional comma) straight before a figure: the correcting pair. */
-const AND_NOT_BEFORE_FIGURE = /,?[^\S\n]+and[^\S\n]+not(?=[^\S\n]+(?:₦|NGN[^\S\n]?|N)?\d)/giu;
+/* "And not" (after an optional comma) straight before a figure: the correcting pair. A currency
+ * mark may stand apart from its digits ("and not ₦ 5,000"; Codex on #449 at d386adb), as `FIG`
+ * reads it. */
+const AND_NOT_BEFORE_FIGURE = /,?[^\S\n]+and[^\S\n]+not(?=[^\S\n]+(?:(?:₦|NGN|N)[^\S\n]*)?\d)/giu;
 /* "I got" or "we got" straight before a money figure: an amount with "k", "m", "naira", a currency
- * mark or a thousands separator. */
+ * mark (₦, NGN or N, perhaps spaced from its digits: "got N50000", "got ₦ 50000"; Codex on #449 at
+ * d386adb) or a thousands separator. */
 const MERCHANT_GOT_MONEY =
-  /(?<![\p{L}\p{N}])(i|we)([^\S\n]+)got(?=[^\S\n]+(?:(?:₦|NGN[^\S\n]?)\d|\d[\d,.]*(?:k|m|[^\S\n]*naira)(?![\p{L}\p{N}])|\d{1,3}(?:,\d{3})+(?![\d,])))/giu;
+  /(?<![\p{L}\p{N}])(i|we)([^\S\n]+)got(?=[^\S\n]+(?:(?:₦|NGN|N)[^\S\n]*\d|\d[\d,.]*(?:k|m|[^\S\n]*naira)(?![\p{L}\p{N}])|\d{1,3}(?:,\d{3})+(?![\d,])))/giu;
 
 /* An item name compared whole: lowercased, its spaces collapsed. */
 const punctuatedNameKey = (name: string): string => name.toLowerCase().trim().replace(/\s+/gu, ' ');
@@ -4519,10 +4524,10 @@ function withCorrectedCustomer(text: string, record: HeldRecord): HeldRecord {
    * Bola"; Codex on #449 at 92811e4; "it was Ada Ngozi Ige Okafor not Bola"; Codex on #449 at
    * 2dba92a), without the words that introduce it. */
   for (const m of text.matchAll(
-    /(?<![\p{L}\p{N}'’-])(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,9})[^\S\n]*,?[^\S\n]+not[^\S\n]+(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,2})(?![\p{L}\p{N}])/giu,
+    /(?<![\p{L}\p{N}'’-])(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,9})[^\S\n]*,?[^\S\n]+not[^\S\n]+(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,9})(?![\p{L}\p{N}])/giu,
   )) {
-    /* The held name whole, of up to three words ("Ada not Bola Ade Ige"; Codex on #449 at 89347bd),
-     * a hyphen or an apostrophe part of it ("Ada not O'Neil"; Codex on #449 at a68bd8b). */
+    /* The held name whole, of up to ten words ("Ada not Bola Ade Ige"; Codex on #449 at 89347bd;
+     * "Ada not Bola Ade Ige Okafor"; Codex on #449 at d386adb), a hyphen or an apostrophe part of it ("Ada not O'Neil"; Codex on #449 at a68bd8b). */
     if (heldNamePrefix(m[2]!, heldNames) === null) continue;
     /* Read as held and payer names are, a hyphen or an apostrophe parting words ("Ada-Marie",
      * "O’Neil"; Codex on #449 at c5f075f). */
@@ -4564,13 +4569,15 @@ function withCorrectedCustomer(text: string, record: HeldRecord): HeldRecord {
   return { ...record, party: [...record.party, ...fresh], heldParty: record.party };
 }
 
-/** The longest run of the first one to three words of `spoken` that is a held customer name, with
+/** The longest run of the first one to ten words of `spoken` that is a held customer name, with
  * where it ends in `spoken`, or null. */
 function heldNamePrefix(
   spoken: string,
   heldNames: ReadonlySet<string>,
 ): { name: string; end: number } | null {
-  const words = [...spoken.matchAll(/\p{L}+/gu)].slice(0, 3);
+  /* Up to ten words, longest first: a held name of four or more words is matched whole, never cut
+   * short (Codex on #449 at d386adb). */
+  const words = [...spoken.matchAll(/\p{L}+/gu)].slice(0, 10);
   for (let k = words.length; k > 0; k -= 1) {
     const name = words
       .slice(0, k)
@@ -4608,7 +4615,7 @@ function replacedCustomerPays(text: string, record: HeldRecord): boolean {
   const heldNames = new Set(party.map((name) => name.join(' ')));
   const replaced: { name: string; from: number }[] = [];
   for (const m of text.matchAll(
-    /(?<![\p{L}\p{N}])not[^\S\n]+(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,2})(?![\p{L}\p{N}])/giu,
+    /(?<![\p{L}\p{N}])not[^\S\n]+(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,9})(?![\p{L}\p{N}])/giu,
   )) {
     /* A hyphen or an apostrophe is part of the replaced name, as in `withCorrectedCustomer` ("not
      * O'Neil"; Codex on #449 at a68bd8b). */
