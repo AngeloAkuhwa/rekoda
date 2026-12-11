@@ -20,6 +20,8 @@ import {
   replacedFiguresFit,
   unnamedFiguresChanged,
   correctionHoldsOtherFigures,
+  correctionCarriesAnotherRecord,
+  supplierMentionsIn,
   correctionWordsExplained,
   orderPreview,
   orderQuestion,
@@ -6054,6 +6056,14 @@ async function correctionInheritance(
     jobId: string | null;
     /** Whether the gateway issued this message any customer token, recorded or provisional. */
     namesSomeone: boolean;
+    /** The tokens this message was issued, whose display values name the draft's own customer. */
+    tokens: LiveTokens;
+    /** Which of these words, if any, name the stored supplier, compared by match key only (OD-79). */
+    supplierNamed: (
+      tx: TenantDb,
+      supplierId: string,
+      mentions: readonly string[],
+    ) => Promise<string | null>;
   },
 ): Promise<Inherited> {
   const none = { kind: 'none' } as const;
@@ -6143,6 +6153,30 @@ async function correctionInheritance(
       command as unknown as Record<string, unknown>,
     )
   ) {
+    return { kind: 'unclear', ask: draftNamesSomeone(stored, target) ? 'customer' : 'correction' };
+  }
+  /* Nor may it state another record in its own clause (OD-79, OWN-102(2)), whose figures may be the
+   * draft's: "No, 6k not 5k. Paid 6k for diesel as well" beside a waiting expense, or "No, 4 not 3.
+   * Sold 4 caps at 50k to Bola" beside an anonymous sale. The replacement would show only the
+   * corrected record, so it is asked about and nothing is replaced. Checked before a named customer
+   * is taken as the correction's own, whatever kind the draft is. */
+  /* The names this message gives the draft's own customer token ("no, Ada paid 150k not 180k"), so
+   * that customer named as the payer is the draft's own (CI on #449 at 77c1e6d). Compared here and
+   * never logged; the gate sees only this message's own words. */
+  const storedToken = customerTokenOf(stored);
+  const storedNames = storedToken ? facetValuesOf(input.tokens, storedToken) : [];
+  /* A stored purchase keeps its supplier's vault id, never the name (ADR 0005), so the supplier this
+   * message names is compared with it by match key, and the one that matches is given to the gate
+   * as the draft's own, in memory only: "No, I bought 12 ankara from Musa not 10" beside the purchase
+   * from Musa is one correction (Codex on #449 at c49d976). Nothing here is persisted or logged. */
+  let gated = stored;
+  if (stored['intent'] === 'RecordPurchase' && typeof stored['supplierId'] === 'string') {
+    const mentions = supplierMentionsIn(input.rawText);
+    const named =
+      mentions.length > 0 ? await input.supplierNamed(tx, stored['supplierId'], mentions) : null;
+    if (named) gated = { ...stored, supplierMention: named };
+  }
+  if (correctionCarriesAnotherRecord(input.rawText, gated, storedNames)) {
     return { kind: 'unclear', ask: draftNamesSomeone(stored, target) ? 'customer' : 'correction' };
   }
 
@@ -6529,6 +6563,9 @@ async function interpretedReply(
       messageId: conversationMessageId,
       jobId,
       namesSomeone: tokens.displays.size > 0 || (tokens.provisional?.size ?? 0) > 0,
+      tokens,
+      supplierNamed: (inner, supplierId, mentions) =>
+        deps.gateway.supplierNamedIn(inner, businessId, supplierId, mentions),
     });
     if (carried.kind === 'unclear') {
       await refundMessage(tx, businessId, eventId, period);

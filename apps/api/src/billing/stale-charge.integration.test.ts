@@ -82,7 +82,7 @@ const standardCycle = (businessId: string, plan: string) =>
       plan,
       cycleStartedAt: new Date(renewsAt.getTime() - 30 * 86_400_000),
       renewsAt,
-      anchorDay: renewsAt.getUTCDate(),
+      anchorDay: new Date(renewsAt.getTime() + 3_600_000).getUTCDate(),
     }),
   );
 
