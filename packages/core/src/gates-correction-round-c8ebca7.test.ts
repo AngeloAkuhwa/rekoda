@@ -44,6 +44,7 @@ describe('the stored expense purpose of more than three words (Codex on #449 at 
     'Sorry, 6k has been spent on fuel for the office generator.',
     'Sorry, 6k has been spent on fuel for the office generator by transfer',
     'Sorry, 6k has been spent on Fuel for the Office Generator in cash',
+    'Sorry, 6k has been paid for fuel for the office generator',
   ])('%s is one correction', (text) => {
     expect(correctionCarriesAnotherRecord(text, generatorFuel)).toBe(false);
   });
@@ -55,6 +56,9 @@ describe('the stored expense purpose of more than three words (Codex on #449 at 
     'Sorry, 6k has been spent on fuel for the office generator Ada owes',
     'Sorry, 6k has been spent on fuel for the office generator rice',
     'Sorry, 6k has been spent on fuel for the office',
+    'Sorry, 6k has been refunded for fuel for the office generator',
+    'Sorry, 6k has been lent for fuel for the office generator',
+    'Sorry, 6k has been received for fuel for the office generator',
   ])('more, or another purpose, is still asked about: %s', (text) => {
     expect(correctionCarriesAnotherRecord(text, generatorFuel)).toBe(true);
   });
