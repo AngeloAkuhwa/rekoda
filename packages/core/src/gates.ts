@@ -5164,6 +5164,7 @@ export function supplierMentionsIn(text: string): string[] {
    * twelve more. Only the one whose match key is the stored supplier's is ever handed on. */
   const payees: string[] = [];
   runs(PAID_TO_NAME, payees);
+  runs(PAID_NAME_FIRST, payees);
   return [
     ...out,
     ...punctuatedSupplierMentions(scanned, out, FROM_OPENER),
@@ -5178,6 +5179,10 @@ export function supplierMentionsIn(text: string): string[] {
  * 09035ce); any other stop still ends the clause. A promise ("will pay 20k to Musa") offers none (independent review of #449 at a5e2049). */
 const PAID_TO_NAME =
   /(?<![\p{L}\p{N}])(?:paid|sent|transferred)\s+(?:[^\s.]|\.(?=\d)){1,24}(?:\s+(?:[^\s.]|\.(?=\d)){1,24}){0,3}?\s+to\s+(\p{L}+(?:[-'’]\p{L}+)*(?:\s+(?!from(?![\p{L}\p{N}]))(?:\p{L}+(?:[-'’]\p{L}+)*|&(?=\s+\p{L}))){0,11})/giu;
+/* A payee named before the figure ("paid Musa 40k", "sent Musa Bello ₦40,000"; Codex on #449 at
+ * fc4f060): the words between the payment verb and a figure that follows them. */
+const PAID_NAME_FIRST =
+  /(?<![\p{L}\p{N}])(?:paid|sent|transferred)\s+(\p{L}+(?:[-'’]\p{L}+)*(?:\s+(?:\p{L}+(?:[-'’]\p{L}+)*|&(?=\s+\p{L}))){0,11}?)(?=\s+(?:₦|NGN|N)?\s*\d)/giu;
 
 /* Where a supplier's name starts: after "from", or after a past payment's "to" (as `PAID_TO_NAME`). */
 const FROM_OPENER = /(?<![\p{L}\p{N}])from\s+/giu;
@@ -5306,12 +5311,24 @@ function heldSupplierSetAside(
     String.raw`(?<![\p{L}\p{N}])((?:paid|pay|sent|transferred)[^\S\n]+(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?)[^\S\n]+to[^\S\n]+${words.join(joiner)}(?=[^\S\n]*(?:[.,;!?]|$))`,
     'giu',
   );
+  /* The same payment with the stored supplier named before its figure ("I paid Musa 40k"; Codex on
+   * #449 at fc4f060) is read as "I paid 40k": the whole stored name, the figure, then nothing but
+   * the clause's end. Another payee ("paid Ade 40k", "paid Musa Bello 40k") or more after the
+   * figure ("… 40k for rice") is read as before. */
+  const payeeFirst = new RegExp(
+    String.raw`(?<![\p{L}\p{N}])(paid|pay|sent|transferred)[^\S\n]+${words.join(joiner)}[^\S\n]+((?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?)(?=[^\S\n]*(?:[.,;!?]|$))`,
+    'giu',
+  );
   const head = text.slice(0, MAX_OTHER_RECORD_TEXT);
   const named = name.test(head);
   const paid = payee.test(head);
-  if (!named && !paid) return { text, stored };
+  const paidFirst = payeeFirst.test(head);
+  if (!named && !paid && !paidFirst) return { text, stored };
   return {
-    text: text.replace(payee, '$1').replace(name, `$1${HELD_SUPPLIER_WORD}`),
+    text: text
+      .replace(payeeFirst, '$1 $2')
+      .replace(payee, '$1')
+      .replace(name, `$1${HELD_SUPPLIER_WORD}`),
     stored: { ...stored, supplierMention: HELD_SUPPLIER_WORD },
   };
 }
@@ -5391,9 +5408,12 @@ let fieldCorrectionsRun: RegExp | null = null;
 /* No run of space may stand next to another that can take the same spaces, so a long run is read in
  * linear time (independent review of #449 at fb6d3e2; Codex on #449 at 09035ce). */
 const FIGURE_RUN = String.raw`(?:(?:₦|NGN|N)[^\S\n]*)?\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?`;
+/* A unit word after a field's figure ("price 60k each", "60k per unit"; Codex on #449 at fc4f060):
+ * the field's own figure, never another item ("60k per bag of rice" is still more). */
+const FIGURE_UNIT = String.raw`(?:[^\S\n]+(?:each|apiece|per[^\S\n]+(?:unit|piece|item|one))(?![\p{L}\p{N}]))?`;
 const namedFieldCorrections = (): RegExp =>
   (fieldCorrectionsRun ??= new RegExp(
-    String.raw`^(?:[^\S\n]*(?:[,.;][^\S\n]*)?(?:(?:and|&)[^\S\n]+)?(?:the[^\S\n]+)?${FIELD}(?:[^\S\n]+(?:is|was)(?![\p{L}\p{N}]))?(?:[^\S\n]+still(?![\p{L}\p{N}]))?[^\S\n]*(?::[^\S\n]*)?${FIGURE_RUN}(?:[^\S\n]+(?:not|instead[^\S\n]+of|rather[^\S\n]+than)[^\S\n]+${FIGURE_RUN})?(?![\d,.]*\d)){1,4}`,
+    String.raw`^(?:[^\S\n]*(?:[,.;][^\S\n]*)?(?:(?:and|&)[^\S\n]+)?(?:the[^\S\n]+)?${FIELD}(?:[^\S\n]+(?:is|was)(?![\p{L}\p{N}]))?(?:[^\S\n]+still(?![\p{L}\p{N}]))?[^\S\n]*(?::[^\S\n]*)?${FIGURE_RUN}${FIGURE_UNIT}(?:[^\S\n]+(?:not|instead[^\S\n]+of|rather[^\S\n]+than)[^\S\n]+${FIGURE_RUN}${FIGURE_UNIT})?(?![\d,.]*\d)){1,4}`,
     'iu',
   ));
 
@@ -5591,6 +5611,7 @@ function lastCorrectingPair(text: string): RegExpExecArray | 'ambiguous' | undef
 /** Whether one of those heads stands before the last correcting "not <figure>" ("instead of" and
  * "rather than" too) and anything but punctuation or a closing follows it. A part payment after the
  * correction ("No, 60k not 50k. I paid 40k deposit") is read as before. */
+let figureUnitLead: RegExp | null = null;
 function newHeadWithMore(text: string, stored?: Record<string, unknown>): boolean {
   if (!NEW_HEAD.test(text)) return false;
   const last = lastCorrectingPair(text);
@@ -5600,8 +5621,11 @@ function newHeadWithMore(text: string, stored?: Record<string, unknown>): boolea
    * cash"; Codex on #449 at 4449a0e); a party, a purpose or another instruction after it is not. */
   /* So is the balance it leaves ("No, Bola paid 40k deposit not 30k, balance 110k"; Codex on #449
    * at 2dba92a), once, after its method, as the same payment without "deposit" reads it. */
+  /* A unit word after the replaced figure is that figure's own ("… price 60k not 50k each"; Codex on
+   * #449 at fc4f060). */
   let rest = text
     .slice(last.index + last[0].length)
+    .replace((figureUnitLead ??= new RegExp(`^${FIGURE_UNIT}`, 'iu')), '')
     .replace(NEW_HEAD_METHOD, '')
     .replace(COMMA_METHOD_BALANCE, '');
   /* The sale's own delivery fee named again, once, after it, at the figure the draft holds ("No, Bola
