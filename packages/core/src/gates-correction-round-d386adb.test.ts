@@ -88,3 +88,46 @@ describe('"worth" before the corrected expense amount (Codex on #449 at d386adb)
     expect(correctionCarriesAnotherRecord(text, fuel)).toBe(true);
   });
 });
+
+/* Independent review of #449 at 64f9fba: an earlier "not" must not swallow the later "not <held
+ * customer>", so the replaced customer paying stays another record. */
+describe('an earlier "not" before the replaced customer (independent review of #449 at 64f9fba)', () => {
+  const capsToBola = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Bola' },
+    items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
+    reportedPayment: 40_000,
+  };
+  const capsToBolaUnpaid = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Bola' },
+    items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
+  };
+  it.each(
+    [
+      'No it was not Musa it was Ada not Bola. Bola paid 5k',
+      'No it was not Musa it was Ada not Bola. I received 5k from Bola',
+      'No it was not Musa it was Ada not Bola. I got 5k from Bola',
+      'No it was not her she is Ada not Bola. Bola paid 5k',
+      'No it was not her she is Ada not Bola, Bola paid 5k',
+      'No it was not her she is Ada not Bola and Bola paid 5k',
+      'No it was not the caps it was Ada not Bola. Bola paid 5k',
+      'No, it is not caps it is not Bola it was Ada. Bola paid 5k',
+      'No, it was not for Musa and not Bola, it was Ada. Bola paid 5k',
+    ].flatMap((text) => [
+      [text, capsToBola],
+      [text, capsToBolaUnpaid],
+    ]),
+  )('the replaced customer paying is another record: %s', (text, draft) => {
+    expect(correctionCarriesAnotherRecord(text, draft, ['Bola'])).toBe(true);
+  });
+  it('the corrected customer paying after an earlier "not" stays one correction', () => {
+    expect(
+      correctionCarriesAnotherRecord(
+        'No it was not Musa it was Ada not Bola. Ada paid 40k cash',
+        capsToBola,
+        ['Bola'],
+      ),
+    ).toBe(false);
+  });
+});
