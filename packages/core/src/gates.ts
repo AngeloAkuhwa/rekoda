@@ -2774,15 +2774,35 @@ function heldFigureGap(text: string): RegExpExecArray | null {
   return HELD_FIGURE_GAP.exec(text.replace(/\s+/gu, ' '));
 }
 
+/* One time phrase among a restated record's item words ("3 caps yesterday at 50k"). Built when first
+ * read, after `HEAD_PAYMENT_TIME`. */
+let gapTime: RegExp | null = null;
+const GAP_TIME = (): RegExp =>
+  (gapTime ??= new RegExp(
+    String.raw`(?<![\p{L}\p{N}])(?:${HEAD_PAYMENT_TIME})(?![\p{L}\p{N}])`,
+    'iu',
+  ));
+
 /* Words, perhaps hyphenated ("t-shirts"), and nothing else. */
 const HELD_WORDS = /^\p{L}+(?:[-'’]\p{L}+)*(?:\s+\p{L}+(?:[-'’]\p{L}+)*)*$/u;
 
 /** Whether every word is one of the draft's item words ("red caps" beside red caps; Codex on #449
- * at a430bed) or a measuring unit ("12 kg", "12 pcs"; Codex on #449 at e08ad4a). No words is true. */
+ * at a430bed) or a measuring unit ("12 kg", "12 pcs"; Codex on #449 at e08ad4a). No words is true.
+ * "Of" joins a measuring unit to the draft's own item ("12 pieces of ankara", "12 metres of ankara";
+ * Codex on #449 at 581d12b) and nothing else: "12 of ankara", "pieces of lace" or a second "of" is
+ * read as before. */
 function itemWordsHeld(text: string | undefined, words: ReadonlySet<string>): boolean {
-  return (text?.toLowerCase().match(/\p{L}+/gu) ?? []).every(
-    (w) => UNIT_WORDS.has(w) || itemWordHeld(w, words),
-  );
+  const all: readonly string[] = text?.toLowerCase().match(/\p{L}+/gu) ?? [];
+  const unitOf = (i: number): boolean =>
+    all[i] === 'of' &&
+    i > 0 &&
+    all.indexOf('of') === all.lastIndexOf('of') &&
+    UNIT_WORDS.has(all[i - 1]!) &&
+    !['each', 'naira'].includes(all[i - 1]!) &&
+    i + 1 < all.length &&
+    !UNIT_WORDS.has(all[i + 1]!) &&
+    itemWordHeld(all[i + 1]!, words);
+  return all.every((w, i) => UNIT_WORDS.has(w) || itemWordHeld(w, words) || unitOf(i));
 }
 
 /** Whether a segment denies a payment of a figure ("Bola hasn't paid 50k yet"; Codex on #449 at
@@ -3659,7 +3679,11 @@ function opensNextCorrection(
     /* The item words, when there are any, are the draft's own ("3 caps" beside caps, never "3
      * shoes" beside bags), perhaps followed by the sale's own customer ("sold 3 caps to Bola at 50k
      * not 40k" beside Bola's sale; Codex on #449 at cab6849). Any other recipient is another record. */
-    if (!itemWordsHeld(withoutOwnRecipient(gap[1] ?? '', held!, verb), held!.words)) return false;
+    /* When it was sold or bought may stand there once ("sold 3 caps yesterday at 50k not 40k"; Codex
+     * on #449 at 581d12b), as it may before or after the record; the words around it are still the
+     * draft's own. */
+    const gapWords = withoutOwnRecipient(gap[1] ?? '', held!, verb).replace(GAP_TIME(), ' ');
+    if (!itemWordsHeld(gapWords, held!.words)) return false;
   }
   const figure = figures.at(-1)!;
   const after = head.slice(figure.index + figure[1]!.length).trim();
@@ -5148,9 +5172,20 @@ function heldSupplierSetAside(
     String.raw`(?<![\p{L}\p{N}])(from[^\S\n]+)${words.join(String.raw`[^\S\n]*${joiner}[^\S\n]*`)}${trailing}(?![\p{L}\p{N}])`,
     'giu',
   );
-  if (!name.test(text.slice(0, MAX_OTHER_RECORD_TEXT))) return { text, stored };
+  /* The purchase's own payment may name its supplier as the payee ("I paid 50k to Musa"; Codex on
+   * #449 at 581d12b): the whole stored name, then nothing but the clause's end. That payment is read
+   * as the same payment with no payee; another payee ("to Tunde", "to Musa Bello") or more after the
+   * name ("to Musa and bought rice") is read as before. */
+  const payee = new RegExp(
+    String.raw`(?<![\p{L}\p{N}])((?:paid|pay)[^\S\n]+(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?)[^\S\n]+to[^\S\n]+${words.join(String.raw`[^\S\n]*${joiner}[^\S\n]*`)}(?=[^\S\n]*(?:[.,;!?]|$))`,
+    'giu',
+  );
+  const head = text.slice(0, MAX_OTHER_RECORD_TEXT);
+  const named = name.test(head);
+  const paid = payee.test(head);
+  if (!named && !paid) return { text, stored };
   return {
-    text: text.replace(name, `$1${HELD_SUPPLIER_WORD}`),
+    text: text.replace(payee, '$1').replace(name, `$1${HELD_SUPPLIER_WORD}`),
     stored: { ...stored, supplierMention: HELD_SUPPLIER_WORD },
   };
 }
@@ -5173,7 +5208,7 @@ export function correctionCarriesAnotherRecord(
    * reachable (independent review of #449 at f3e3029). */
   if (compoundPassiveWithMore(text)) return true;
   if (newFormWithMore(text)) return true;
-  return newHeadWithMore(text);
+  return newHeadWithMore(text, stored);
 }
 
 /* How or when a payment was made, in a run ("cash", "by transfer", "yesterday", "in full"). */
@@ -5307,7 +5342,7 @@ function lastCorrectingPair(text: string): RegExpExecArray | 'ambiguous' | undef
 /** Whether one of those heads stands before the last correcting "not <figure>" ("instead of" and
  * "rather than" too) and anything but punctuation or a closing follows it. A part payment after the
  * correction ("No, 60k not 50k. I paid 40k deposit") is read as before. */
-function newHeadWithMore(text: string): boolean {
+function newHeadWithMore(text: string, stored?: Record<string, unknown>): boolean {
   if (!NEW_HEAD.test(text)) return false;
   const last = lastCorrectingPair(text);
   if (last === 'ambiguous') return true;
@@ -5316,12 +5351,21 @@ function newHeadWithMore(text: string): boolean {
    * cash"; Codex on #449 at 4449a0e); a party, a purpose or another instruction after it is not. */
   /* So is the balance it leaves ("No, Bola paid 40k deposit not 30k, balance 110k"; Codex on #449
    * at 2dba92a), once, after its method, as the same payment without "deposit" reads it. */
-  const rest = text
+  let rest = text
     .slice(last.index + last[0].length)
     .replace(NEW_HEAD_METHOD, '')
     .replace(COMMA_METHOD_BALANCE, '');
+  /* The sale's own delivery fee named again, once, after it ("No, Bola paid 40k deposit not 30k.
+   * Delivery fee 5k"; Codex on #449 at 581d12b), as the main reader reads it beside a sale that holds
+   * one (`holdsDeliveryFee`); its figure is checked against the draft as every figure is. A fee the
+   * draft does not hold, a second one or anything after it is read as before. */
+  if (Number(stored?.['deliveryFee'] ?? 0) > 0) rest = rest.replace(HELD_DELIVERY_CLAUSE, '');
   return !onlyClosingLeft(rest);
 }
+
+/* A delivery fee clause straight after the replaced figure ("… not 30k. Delivery fee 5k"). */
+const HELD_DELIVERY_CLAUSE =
+  /^[\s.,;]+(?:and[^\S\n]+)?(?:the[^\S\n]+)?(?:delivery|shipping)(?:[^\S\n]+(?:fee|fees|charge|charges|cost))?(?:[^\S\n]+(?:is|was))?[^\S\n]*:?[^\S\n]*(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?(?![\p{L}\p{N}])/iu;
 
 /* A payment method straight after the replaced figure ("cash", "by transfer", "with her card"), or
  * when it was paid ("… upfront not 30k on Monday"; Codex on #449 at c49d976), as a corrected head
