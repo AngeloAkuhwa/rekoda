@@ -95,3 +95,16 @@ describe("the held customer's name with a full stop (Codex on #449 at 5edd5cc)",
     expect(correctionCarriesAnotherRecord(text, capsToBolaLtd, ['Bola Ltd.'])).toBe(true);
   });
 });
+
+describe('a held name with full stops and three or more words keeps a run-on record asked about (OD-79, independent review of #449 at 16064c7)', () => {
+  it.each([
+    ['B.O. Stores', 'No, sold 4 caps not 3 to B.O. Stores rent 5k'],
+    ['B.O. Stores', 'No, 4 not 3 to B.O. Stores transport 5k'],
+    ['B.O. Stores', 'no 4 not 3 to b.o. stores rent 5k'],
+    ['A.B. Musa', 'No, 4 not 3 to A.B. Musa diesel 5k'],
+    ['St. John Ltd.', 'No, 4 not 3 to St. John Ltd. not 3 rent 5k'],
+  ] as const)('%s: %s', (name, text) => {
+    const draft = { ...capsToBolaPaid40k, customer: { kind: 'mention', mention: name } };
+    expect(correctionCarriesAnotherRecord(text, draft, [name])).toBe(true);
+  });
+});
