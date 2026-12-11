@@ -5312,11 +5312,13 @@ function heldSupplierSetAside(
     'giu',
   );
   /* The same payment with the stored supplier named before its figure ("I paid Musa 40k"; Codex on
-   * #449 at fc4f060) is read as "I paid 40k": the whole stored name, the figure, then nothing but
-   * the clause's end. Another payee ("paid Ade 40k", "paid Musa Bello 40k") or more after the
-   * figure ("… 40k for rice") is read as before. */
+   * #449 at fc4f060) is read as "I paid 40k": the whole stored name, the figure, perhaps how it was
+   * paid ("I paid Musa 40k cash", "by transfer"; Codex on #449 at bcf6754), then nothing but the
+   * clause's end. The method is left in the text, so "I paid 40k cash" is read as the main reader
+   * reads it. Another payee ("paid Ade 40k", "paid Musa Bello 40k") or more after the figure or its
+   * method ("… 40k for rice", "… 40k cash for rice") is read as before. */
   const payeeFirst = new RegExp(
-    String.raw`(?<![\p{L}\p{N}])(paid|pay|sent|transferred)[^\S\n]+${words.join(joiner)}[^\S\n]+((?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?)(?=[^\S\n]*(?:[.,;!?]|$))`,
+    String.raw`(?<![\p{L}\p{N}])(paid|pay|sent|transferred)[^\S\n]+${words.join(joiner)}[^\S\n]+((?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?)(?=(?:[^\S\n]+(?:cash|transfer|pos|(?:in|by|via|through|with|using)[^\S\n]+${PAYMENT_CHANNEL})(?![\p{L}\p{N}]))?[^\S\n]*(?:[.,;!?]|$))`,
     'giu',
   );
   const head = text.slice(0, MAX_OTHER_RECORD_TEXT);
@@ -5681,6 +5683,18 @@ function newHeadWithMore(text: string, stored?: Record<string, unknown>): boolea
     if (!clause || !UNCHANGED_FIELD_CLAUSE.test(clause[1]!)) break;
     rest = rest.slice(clause[0].length);
   }
+  /* The record's own payment in a clause of its own after it ("… not 10. I paid 40k cash", "Paid in
+   * cash"; Codex on #449 at bcf6754), as the main reader leaves it beside a sole correction
+   * (`ownPaymentClause`) and then reads its figure against the draft's. Only the merchant's own or a
+   * subjectless payment, once: a third party's ("She paid 40k", "Ade paid 40k"), a payee, a purpose
+   * or anything after it is still more. */
+  const payment = UNCHANGED_CLAUSE_LEAD.exec(rest);
+  if (
+    payment &&
+    !/^\s*(?:she|he|they)(?![\p{L}\p{N}])/iu.test(payment[1]!) &&
+    ownPaymentClause(payment[1]!)
+  )
+    rest = rest.slice(payment[0].length);
   return !onlyClosingLeft(rest);
 }
 
