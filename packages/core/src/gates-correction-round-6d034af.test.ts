@@ -152,3 +152,22 @@ describe("the sale's own payment for its own goods named (Codex on #449 at b5980
     expect(correctionCarriesAnotherRecord(text, capsAndTransport, ['Bola'])).toBe(true);
   });
 });
+
+describe('a purchasing verb in an expense correction (Codex on #449 at ce2ce1b)', () => {
+  const fuel5k = { intent: 'RecordExpense', description: 'fuel', amount: 5_000 };
+  it.each([
+    'No, I purchased fuel for 6k not 5k',
+    'No, I bought fuel for 6k not 5k',
+    'No, purchased fuel for 6k not 5k',
+  ])('%s is one correction', (text) => {
+    expect(correctionCarriesAnotherRecord(text, fuel5k)).toBe(false);
+  });
+  it.each([
+    'No, I purchased fuel for 6k not 5k. Purchased diesel for 3k',
+    'No, I purchased fuel for 6k not 5k and purchased rice for 3k',
+    'No, I purchased diesel for 6k not 5k',
+    'No, I purchased fuel for 6k not 5k. Rent 5k',
+  ])('more is still asked about: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, fuel5k)).toBe(true);
+  });
+});
