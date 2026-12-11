@@ -1764,9 +1764,11 @@ function payerSpan(before: string): { words: string[]; index: number; comma?: tr
   /* A payer given as a label ("Ada: paid 40k"; Codex on #449 at 3444bd9). */
   /* Or with a dash ("Ada — paid 40k", "Ada - paid 40k"; Codex on #449 at d8295da). */
   /* A name's own hyphen or apostrophe is part of a label ("O'Neil: paid 30k", "Ada-Marie: paid
-   * 30k"), split into words as `heldRecord` splits the draft's customer (Codex on #449 at 163ae42). */
+   * 30k"), split into words as `heldRecord` splits the draft's customer (Codex on #449 at 163ae42).
+   * A label may still start after a stray one that is no part of a word ("-Ada: paid 30k", "'Ada:"),
+   * so that payer is read, never lost (independent review of #449 at 313fdb3). */
   const label =
-    /(?<![\p{L}\p{N}_'’-])([\p{L}\p{N}_]+(?:['’-][\p{L}\p{N}_]+)*(?:[^\S\n]+[\p{L}\p{N}_]+(?:['’-][\p{L}\p{N}_]+)*){0,2})[^\S\n]*(?::|[^\S\n][-\u2013\u2014]+)$/u.exec(
+    /(?<![\p{L}\p{N}_](?:['’-])?)([\p{L}\p{N}_]+(?:['’-][\p{L}\p{N}_]+)*(?:[^\S\n]+[\p{L}\p{N}_]+(?:['’-][\p{L}\p{N}_]+)*){0,2})[^\S\n]*(?::|[^\S\n][-\u2013\u2014]+)$/u.exec(
       head,
     );
   if (label)
@@ -5083,10 +5085,29 @@ const HELD_SUPPLIER_WORD = 'Heldsupplier';
 
 /* "Use" before a named field and its figure is an instruction to edit that field ("No, use quantity
  * 12 not 10", "use the amount 60k not 50k"; Codex on #449 at 163ae42), never goods used up: the
- * field and its figure are read as if "use" were not there, only when its correcting phrase follows
- * the figure. "Use 12 ankara" or "Use quantity 5 for the fence" is still read as a record verb. */
+ * field and its figure are read as if "use" were not there, only when it opens the message (after
+ * any "No,") and its correcting phrase follows the figure. "Use 12 ankara", "Use quantity 5 for the
+ * fence" and "use" in any later clause are still read as a record verb (independent review of #449
+ * at 313fdb3). */
 const USE_FIELD_DIRECTIVE =
-  /(?<![\p{L}\p{N}])use[^\S\n]+(?=(?:the[^\S\n]+)?(?:quantity|qty|amount|price|cost|total)[^\S\n]+(?:(?:₦|NGN|N)[^\S\n]*)?\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?[^\S\n]*,?[^\S\n]*(?:not|instead[^\S\n]+of|rather[^\S\n]+than)(?![\p{L}\p{N}]))/giu;
+  /use[^\S\n]+(?=(?:the[^\S\n]+)?(?:quantity|qty|amount|price|cost|total)[^\S\n]+(?:(?:₦|NGN|N)[^\S\n]*)?\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?[^\S\n]*,?[^\S\n]*(?:not|instead[^\S\n]+of|rather[^\S\n]+than)(?![\p{L}\p{N}]))/iuy;
+/* One opener before a correction ("No,", "Sorry -"), read one at a time so a long run of them stays
+ * linear. */
+const USE_FIELD_OPENER =
+  /(?:no+|nope|nah|sorry|correction|oh|ok|okay)(?![\p{L}\p{N}])[^\S\n]*[,:!-]?[^\S\n]*/iuy;
+/** The text without a "use" directive that opens it (see `USE_FIELD_DIRECTIVE`). */
+function withoutUseFieldDirective(text: string): string {
+  let at = /^[^\S\n]*/u.exec(text)![0].length;
+  for (;;) {
+    USE_FIELD_OPENER.lastIndex = at;
+    const opener = USE_FIELD_OPENER.exec(text);
+    if (!opener) break;
+    at += opener[0].length;
+  }
+  USE_FIELD_DIRECTIVE.lastIndex = at;
+  const use = USE_FIELD_DIRECTIVE.exec(text);
+  return use ? text.slice(0, at) + text.slice(at + use[0].length) : text;
+}
 
 /** The message with the waiting purchase's own supplier, named after "from", read as one plain word,
  * and the draft with that word as its supplier. The name is the supplier's own however it is spelt:
@@ -5132,7 +5153,7 @@ export function correctionCarriesAnotherRecord(
   customerNames: readonly string[] = [],
 ): boolean {
   ({ text, stored } = heldSupplierSetAside(text, stored));
-  text = text.replace(USE_FIELD_DIRECTIVE, '');
+  text = withoutUseFieldDirective(text);
   if (carriesAnotherRecord(text, stored, customerNames)) return true;
   /* "Another 20k", "an extra 20k" after the correction is a second movement of money, whoever it is
    * from ("… not 30k and another 20k from Bola"; independent review of #449 at aae8dad). */
