@@ -1618,7 +1618,11 @@ function paysForStatedRecord(
   if (BALANCE_BEFORE.test(before)) return false;
   /* An auxiliary or "already" before the verb is not the payer ("she has paid 50k"; Codex on #449
    * at 6724386). */
-  const words = before.trim().split(/\s+/u);
+  /* A progressive auxiliary before a gerund is no payer either: the one before it is ("Bola was
+   * paying 40k cash", "She was paying 40k"), as `headSubject` reads it (Codex on #449 at
+   * fd28d25). */
+  const subject = withoutProgressiveAuxiliary(before, segment.verb);
+  const words = subject.trim().split(/\s+/u);
   while (words.length > 1 && SUBJECT_FILLER.test(words.at(-1) ?? '')) words.pop();
   /* A payer labelled with a dash ("Ada — paid 40k cash") is checked like one labelled with a colon
    * (Codex on #449 at d8295da). */
@@ -1628,8 +1632,8 @@ function paysForStatedRecord(
     if (MERCHANT_RECEIVES.test(segment.verb))
       return /^(?:i|we)$/iu.test((words.at(-1) ?? '').replace(/[^\p{L}]/gu, ''));
     return (
-      isParty(payerSpan(before).words, party) &&
-      !restatedElsewhere(message, payerSpan(before).words)
+      isParty(payerSpan(subject).words, party) &&
+      !restatedElsewhere(message, payerSpan(subject).words)
     );
   }
   const token = (words.at(-1) ?? '').replace(/[^\p{L}\p{N}]/gu, '');
@@ -1652,12 +1656,12 @@ function paysForStatedRecord(
     if (token !== '' && /:$/u.test(last)) return /^(?:i|we)$/iu.test(token);
     /* So is one labelled with a comma ("Ada, received 40k cash"; Codex on #449 at ba23d11), unless
      * it is "I" or "we" ("I, received 40k cash"; Codex on #449 at 15e569d). */
-    const labelled = payerSpan(before);
+    const labelled = payerSpan(subject);
     if (labelled.comma)
       return labelled.words.length === 1 && /^(?:i|we)$/iu.test(labelled.words[0]!);
     /* And a third person labelled with a comma, which `payerSpan` sets aside as a filler ("She,
      * received 40k cash"; Codex on #449 at bca8aaa). */
-    if (pronounCommaLabel(before)) return false;
+    if (pronounCommaLabel(subject)) return false;
     return (
       token === '' ||
       /[^\p{L}\p{N}]$/u.test(last) ||
@@ -1678,7 +1682,7 @@ function paysForStatedRecord(
   /* The held customer, or the record's own party named again as the payer ("sold 3 caps to Bola,
    * Bola paid 50k"; Codex on #449 at e307508), each by the whole name ("to Bola Ige, Ada Ige paid"
    * is another payer; Codex on #449 at feaae82). */
-  const payer = payerSpan(before).words;
+  const payer = payerSpan(subject).words;
   if (payer.length === 0) return true;
   /* A sale this text restates to another customer is not the held customer's: their payment beside
    * it is a record of its own ("Sorry, sold 3 caps at 50k to Ada. Bola paid 40k cash" beside Bola's
@@ -1689,7 +1693,23 @@ function paysForStatedRecord(
     String.raw`(?<![\p{L}\p{N}])to\s+${payer.map((w) => w.replace(/[^\p{L}\p{N}_]/gu, '')).join(String.raw`\s+`)}(?![\p{L}\p{N}])`,
     'iu',
   );
-  return named.test(before.slice(0, payerSpan(before).index));
+  return named.test(subject.slice(0, payerSpan(subject).index));
+}
+/** The text before a gerund with its trailing progressive auxiliaries and fillers set aside ("Bola
+ * was paying" reads as "Bola"), so the payer is the word before them, as `headSubject` reads it.
+ * Without the gerund the text is unchanged ("it was paid"). Scans back word by word, so a long run of
+ * space or letters is read in linear time (Codex on #449 at fd28d25). */
+function withoutProgressiveAuxiliary(before: string, verb: string): string {
+  if (!/ing$/iu.test(verb)) return before;
+  let text = before.trimEnd();
+  for (;;) {
+    let start = text.length;
+    while (start > 0 && !/\s/u.test(text[start - 1]!)) start -= 1;
+    const word = text.slice(start);
+    if (start === 0 || !(PROGRESSIVE_AUXILIARY.test(word) || SUBJECT_FILLER.test(word))) break;
+    text = text.slice(0, start).trimEnd();
+  }
+  return text;
 }
 /** Whether a corrected head's tail is only "from" the held customer, perhaps with when or how it
  * was paid ("from Bola", "from Bola by transfer"). */
@@ -3527,7 +3547,9 @@ function withoutAdditiveFieldCorrections(text: string, stored: Record<string, un
   /* Only when every clause is a correction ending at its figure and every later clause is such a
    * field correction: anything else in the message ("Ada 2 hats") keeps the additive word, and the
    * message is read as before (independent review of #449 at 908330b). */
-  const clauses = text.split(/[.;!?\n]/u).filter((clause) => clause.trim() !== '');
+  /* A decimal point is no clause end ("discount 3.5k not 2k"), as `RECORD_SENTENCE_BREAK` reads it
+   * (Codex on #449 at fd28d25). */
+  const clauses = text.split(/[;!?\n]|\.(?!\d)/u).filter((clause) => clause.trim() !== '');
   const fieldOnly = new RegExp(
     String.raw`^\s*(?:(?:also|plus|additionally),?\s+)?${correction}\s*$`,
     'iu',
@@ -3655,8 +3677,11 @@ const PAYMENT_QUALIFIER_TAIL = new RegExp(
 /* An opening payment's own clause: the verb, its figure, then only when or how it was paid ("Bola
  * paid 40k yesterday", "via Opay"; Codex on #449 at cae5c5d), the grammar `PAYMENT_QUALIFIER_TAIL`
  * reads after a payment elsewhere. A purpose, a party or another figure is still something else. */
+/* A comma may stand before how or when it was paid ("Bola paid 40k, cash"; Codex on #449 at
+ * fd28d25), as `newFormWithMore` reads one; only before such a word, so "paid 40k, for rent" is
+ * still something else. */
 const OPENING_PAYMENT_ONLY = new RegExp(
-  String.raw`^\p{L}+\s+(?:₦|NGN|N)?\s*\d[\d,.]*\s*[km]?(?![\p{L}\p{N}])(?:\s+(?:${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|cash|transfer|pos|already|(?:in|by|via|through|with|using)\s+${PAYMENT_CHANNEL}))*[\s.,;:!?]*$`,
+  String.raw`^\p{L}+\s+(?:₦|NGN|N)?\s*\d[\d,.]*\s*[km]?(?![\p{L}\p{N}])(?:(?:\s*,\s*|\s+)(?:${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|cash|transfer|pos|already|(?:in|by|via|through|with|using)\s+${PAYMENT_CHANNEL}))*[\s.,;:!?]*$`,
   'iu',
 );
 /** Whether a purpose follows a corrected payment's correcting phrase, perhaps after its method, that
@@ -4606,7 +4631,7 @@ function withCorrectedCustomer(text: string, record: HeldRecord): HeldRecord {
    * consumed, so an earlier "not" cannot swallow a later "not Bola" ("it was not Musa it was Ada not
    * Bola"; independent review of #449 at 64f9fba). */
   for (const m of text.matchAll(
-    /(?<![\p{L}\p{N}'’-])(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,9})[^\S\n]*,?[^\S\n]+not[^\S\n]+(?=(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,9})(?![\p{L}\p{N}]))/giu,
+    /(?<![\p{L}\p{N}'’-])(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,9})[^\S\n]*,?[^\S\n]+(?:not|instead[^\S\n]+of|rather[^\S\n]+than)[^\S\n]+(?=(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,9})(?![\p{L}\p{N}]))/giu,
   )) {
     /* The held name whole, of up to ten words ("Ada not Bola Ade Ige"; Codex on #449 at 89347bd;
      * "Ada not Bola Ade Ige Okafor"; Codex on #449 at d386adb), a hyphen or an apostrophe part of
@@ -5524,14 +5549,14 @@ export function correctionCarriesAnotherRecord(
   text = withoutCommaBeforeOwnPurpose(text, stored);
   text = withoutUnchangedHeldLine(text, stored);
   if (stored && (draftKind(stored) === 'RecordSale' || draftKind(stored) === 'RecordPayment'))
-    /* Not a loan or a gift, and not when something else was given too (independent review of
-     * #449 at d1e098e). */
     if (
       !/(?<![\p{L}\p{N}])(?:loan|gift|lent|lend|borrow\p{L}*|dash|credit)(?![\p{L}\p{N}])/iu.test(
         text,
       ) &&
       (text.match(GAVE_MERCHANT) ?? []).length === 1
     )
+      /* Not a loan or a gift, and not when something else was given too (independent review of
+       * #449 at d1e098e). */
       text = text.replace(GAVE_MERCHANT, 'paid $1');
   if (carriesAnotherRecord(text, stored, customerNames)) return true;
   /* "Another 20k", "an extra 20k" after the correction is a second movement of money, whoever it is
@@ -5598,6 +5623,32 @@ const namedFieldCorrections = (): RegExp =>
     'iu',
   ));
 
+/* A sentence end straight after the comma-led method, and any space after it. */
+const METHOD_SENTENCE_END = /^[^\S\n]*(?:[.!?](?!\d)|\n)\s*/u;
+/* A word or mark that joins a second record or detail onto a sentence. */
+const RESTATEMENT_JOINER =
+  /[,;:&]|(?<![\p{L}\p{N}])(?:and|also|plus|then|additionally|another|more|again)(?![\p{L}\p{N}])/iu;
+/** Whether what follows a comma-led method is the record itself restated in a sentence of its own,
+ * and then nothing but a closing ("Sorry, Bola paid 40k, cash. Sold 4 caps at 40k to Bola"; Codex on
+ * #449 at fd28d25): a new sentence that opens with its one record verb (perhaps after "I" or "we"),
+ * states a figure and joins nothing to it. Whether that restatement is the draft's own (its customer,
+ * its items, its figures) stays the main reader's and the figure gates' check, as for the same
+ * message with no comma; a figureless record, someone else's, or anything joined to it is still
+ * more. */
+function restatedRecordSentence(rest: string): boolean {
+  const end = METHOD_SENTENCE_END.exec(rest);
+  if (!end) return false;
+  const body = rest.slice(end[0].length);
+  const stop = body.search(RECORD_SENTENCE_BREAK);
+  const sentence = stop < 0 ? body : body.slice(0, stop);
+  if (stop >= 0 && !onlyClosingLeft(body.slice(stop))) return false;
+  if (!/\d/u.test(sentence) || RESTATEMENT_JOINER.test(sentence)) return false;
+  const verbs = sentence.match(RECORD_VERB_AT) ?? [];
+  if (verbs.length !== 1) return false;
+  const opening = /^(?:(?:i|we)[^\S\n]+)?(\p{L}+)/iu.exec(sentence);
+  return opening !== null && opening[1]!.toLowerCase() === verbs[0]!.toLowerCase();
+}
+
 function newFormWithMore(text: string): boolean {
   /* A figure in digits or in words ("six thousand, cash"), and a comma with or without a space
    * after it ("6k,cash"), as the corrected head reads them (independent review of #449 at
@@ -5620,7 +5671,7 @@ function newFormWithMore(text: string): boolean {
       .replace((commaMethodOwnRun ??= new RegExp(`^${METHOD_RUN()}`, 'iu')), '')
       .replace(COMMA_METHOD_BALANCE, '')
       .replace(namedFieldCorrections(), '');
-    if (!onlyClosingLeft(rest)) return true;
+    if (!onlyClosingLeft(rest) && !restatedRecordSentence(rest)) return true;
   }
   const verb = new RegExp(RECORD_VERB_AT.source, 'iu');
   const method = new RegExp(METHOD_RUN(), 'giu');
