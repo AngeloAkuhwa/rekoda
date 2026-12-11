@@ -1458,8 +1458,9 @@ const PART_OF_DAY = String.raw`(?:\s+(?:morning|afternoon|evening|night))?`;
 /* "In the morning" too (Codex on #449 at e4b2832), and a time of day named in words ("at noon", "at
  * midday"; Codex on #449 at 6cc5c40). A promise's time as well ("will pay 50k tomorrow", "next week";
  * Codex on #449 at 1b6f6fc). A clock time in digits ("at 3pm") is left out, so no digit
- * reads as a time rather than a figure: it is still asked about. */
-const PAYMENT_WHEN = String.raw`(?:now|just\s+now|in\s+the\s+(?:morning|afternoon|evening)|at\s+(?:night|noon|midday|midnight|lunch(?:\s*time)?)|(?:today|yesterday|tonight|tomorrow)(?:\s+(?:morning|afternoon|evening|night))?|this\s+(?:morning|afternoon|evening|week|month)|(?:last|next)\s+(?:night|week|month)|later(?:\s+today)?|soon)`;
+ * reads as a time rather than a figure: it is still asked about. "Earlier (today)" as "later (today)"
+ * is (Codex on #449 at 5edd5cc). */
+const PAYMENT_WHEN = String.raw`(?:now|just\s+now|in\s+the\s+(?:morning|afternoon|evening)|at\s+(?:night|noon|midday|midnight|lunch(?:\s*time)?)|(?:today|yesterday|tonight|tomorrow)(?:\s+(?:morning|afternoon|evening|night))?|this\s+(?:morning|afternoon|evening|week|month)|(?:last|next)\s+(?:night|week|month)|(?:later|earlier)(?:\s+today)?|soon)`;
 /* How it was made, a named wallet or bank app included ("via opay"; Codex on #449 at aafb685). */
 /* A channel a payment was made through, a named Nigerian bank included ("via GTBank", "through
  * Zenith Bank"; Codex on #449 at 5713a56). Read only after "in", "by", "via", "through" or "with". */
@@ -1809,8 +1810,10 @@ function payeeElsewhere(segment: string, ownPayment: RegExp | null): boolean {
  * 85c85ca). */
 /* "Now" too ("Bola has now paid"; Codex on #449 at 835e017). */
 /* "Still" too ("Bola still paid 30k"; Codex on #449 at 86a3443). */
+/* And a temporal adverb ("Bola recently paid", "finally", "later", "eventually"; Codex on #449 at
+ * 5edd5cc): when the payer paid, never who did. */
 const SUBJECT_FILLER =
-  /^(?:has|have|had|already|just|only|did|then|so|fully|completely|finished|completed|now|still)$/iu;
+  /^(?:has|have|had|already|just|only|did|then|so|fully|completely|finished|completed|now|still|recently|finally|later|eventually)$/iu;
 
 /** A third person labelled with a comma as the whole clause before the verb, after any auxiliary
  * ("She, received the balance", "They, already received 40k"; Codex on #449 at 85c85ca and
@@ -5512,7 +5515,9 @@ const PAYEE_QUALIFIED_END = String.raw`[^\S\n]*(?:[.;!?]|$|,[^\S\n]*(?:thanks|th
  * not 40k", "I paid 50k to Musa, not 40k"; Codex on #449 at 9fa85dc): the payment's own correcting
  * phrase, read as it is read with no payee ("I paid 50k not 40k"). It is left in the text. One way to
  * read each run of space, so a long run is read in linear time. */
-const PAYEE_CORRECTED = String.raw`(?:(?:[^\S\n]+(?:,[^\S\n]*)?|,[^\S\n]*)(?:not|instead[^\S\n]+of|rather[^\S\n]+than)[^\S\n]+(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?(?![\p{L}\p{N}]))?`;
+/* The figure corrected may be written in words ("I paid Musa 50k not forty thousand"; Codex on #449 at
+ * 5edd5cc), as the correction with no payee already reads it. */
+const PAYEE_CORRECTED = String.raw`(?:(?:[^\S\n]+(?:,[^\S\n]*)?|,[^\S\n]*)(?:not|instead[^\S\n]+of|rather[^\S\n]+than)[^\S\n]+(?:(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?|${WRITTEN_AMOUNT.source})(?:[^\S\n]+naira)?(?![\p{L}\p{N}]))?`;
 
 /* A total qualifier straight after the stored supplier's payment figure ("I paid Musa 50k in total not
  * 40k"; Codex on #449 at 6d034af), as `HEAD_TOTAL_TAIL` reads one after the payment with no payee. It
@@ -5777,11 +5782,58 @@ const PAYMENT_NOUN_VERB: Readonly<Record<string, string>> = {
   makes: 'pays',
 };
 
+/** The message with the waiting record's own customer, named with full stops ("Bola Ltd.", "B.O.
+ * Stores"), read without them, so a stop inside the name ends no sentence (Codex on #449 at 5edd5cc).
+ * Only the whole held name, its words in order, is read so. A stop after its last word is the name's
+ * own only when the held name ends with one and the name ends the message, stands before a comma or a
+ * correcting phrase, or is the subject of a clause straight before a word in lower case ("No, Bola
+ * Ltd. bought 4 caps not 3"); before anything else ("… to Bola Ltd. Sold 2 hats to Ada") it still ends
+ * the sentence, as `heldSupplierSetAside` reads a supplier's. */
+function heldCustomerStopsRead(
+  text: string,
+  stored: Record<string, unknown> | undefined,
+  customerNames: readonly string[],
+): string {
+  if (!stored) return text;
+  const customer = stored['customer'];
+  const mention =
+    customer && typeof customer === 'object' ? (customer as { mention?: unknown }).mention : null;
+  for (const raw of [...(typeof mention === 'string' ? [mention] : []), ...customerNames]) {
+    if (!raw.includes('.') || raw.length > MAX_SUPPLIER_NAME) continue;
+    const words = raw.match(/[\p{L}\p{N}]+/gu) ?? [];
+    if (!words.some((w) => /\p{L}/u.test(w))) continue;
+    const trailing = /\.\s*$/u.test(raw) ? String.raw`([^\S\n]*\.)?` : '()';
+    const name = new RegExp(
+      String.raw`(?<![\p{L}\p{N}])${words.join(String.raw`(?:[^\S\n]*\.[^\S\n]*|[^\S\n]+)`)}${trailing}(?![\p{L}\p{N}])`,
+      'giu',
+    );
+    text = text.replace(
+      name,
+      (whole: string, stop: string | undefined, at: number, all: string) => {
+        const after = all.slice(at + whole.length);
+        const before = all.slice(Math.max(0, at - 40), at);
+        const ownStop =
+          !stop ||
+          /^[^\S\n]*(?:,|$|(?:not|instead[^\S\n]+of|rather[^\S\n]+than)(?![\p{L}\p{N}]))/iu.test(
+            after,
+          ) ||
+          (/(?:^|[.!?;\n,])[^\S\n]*$/u.test(before) && /^[^\S\n]+\p{Ll}/u.test(after));
+        const plain = whole
+          .slice(0, whole.length - (stop?.length ?? 0))
+          .replace(/[^\S\n]*\.[^\S\n]*/gu, ' ');
+        return ownStop ? plain : `${plain}${stop}`;
+      },
+    );
+  }
+  return text;
+}
+
 export function correctionCarriesAnotherRecord(
   text: string,
   stored?: Record<string, unknown>,
   customerNames: readonly string[] = [],
 ): boolean {
+  text = heldCustomerStopsRead(text, stored, customerNames);
   text = text.replace(PAYMENT_NOUN_OF, (_, verb: string) => {
     return PAYMENT_NOUN_VERB[verb.toLowerCase()] ?? verb;
   });
