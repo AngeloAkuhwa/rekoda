@@ -124,3 +124,29 @@ describe('"use" in a later clause is still a record verb (independent review of 
     expect(correctionCarriesAnotherRecord(text, ankara)).toBe(true);
   });
 });
+
+describe('another payer labelled with a spaced colon, a trailing mark or "owes" (independent review of #449 at d61d07f)', () => {
+  it.each([
+    'No, 4 not 3\nAda : paid 30k',
+    'No, 4 not 3\nAda-: paid 30k',
+    "No, 4 not 3\nAda': paid 30k",
+  ])('beside a sale: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsTo('Bola'), ['Bola'])).toBe(true);
+  });
+  it('beside an expense: No, 6k not 5k\\nAda : paid 30k', () => {
+    expect(correctionCarriesAnotherRecord('No, 6k not 5k\nAda : paid 30k', fuel)).toBe(true);
+  });
+  it.each([
+    'No, 12 not 10. Tunde : sent 20k',
+    'No, 12 not 10\nAda: owes 5k',
+    'No, 12 not 10\nTunde - owes 5k',
+  ])('beside a purchase: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, ankara)).toBe(true);
+  });
+  it.each(['No, 4 not 3\nBola : paid 30k cash'])(
+    "the held customer is still the record's own: %s",
+    (text) => {
+      expect(correctionCarriesAnotherRecord(text, capsTo('Bola'), ['Bola'])).toBe(false);
+    },
+  );
+});
