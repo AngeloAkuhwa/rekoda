@@ -1483,9 +1483,17 @@ const CORRECTION_CLOSING = new RegExp(
  * Thanks"; Codex on #449 at e27d18b). */
 function onlyClosingLeft(rest: string): boolean {
   if (/^[\s.,;:!?]*$/u.test(rest)) return true;
-  const closing = CORRECTION_CLOSING.exec(rest);
-  return closing !== null && /^[\s.,;:!?&-]*$/u.test(rest.slice(0, closing.index));
+  return ONLY_CLOSING.test(rest);
 }
+/* `onlyClosingLeft` read in one pass from the start: punctuation, then closings each after a
+ * separator, then punctuation. The end-anchored `CORRECTION_CLOSING` searched from every position
+ * of a long run of space and rescanned the run each time (CI on #449 at 49713ef). The lookbehind
+ * keeps the separator it required before the first closing. */
+const CLOSING_WORD = String.raw`(?:thanks|thank\s+(?:you|u)|thx|please|pls|abeg|o|oh|sir|ma)`;
+const ONLY_CLOSING = new RegExp(
+  String.raw`^[\s.,;:!?&-]*(?<=[\s,.;!:&-])${CLOSING_WORD}(?:[\s,.;!:&-]+${CLOSING_WORD})*[\s,.;!:&-]*$`,
+  'iu',
+);
 /* A word that only qualifies the payment's figure ("paid exactly 6k", "paid the full 6k"; Codex on #449
  * at 1ee8850), as `opensNextCorrection` already reads one in a correction's own head. */
 const AMOUNT_QUALIFIER = String.raw`(?:just|only|exactly|(?:a\s+)?total\s+of|the\s+(?:full|sum\s+of)|a\s+full)`;
