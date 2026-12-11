@@ -84,3 +84,43 @@ describe('a "use <field>" directive on a held purchase (Codex on #449 at 163ae42
     expect(correctionCarriesAnotherRecord(text, ankara)).toBe(true);
   });
 });
+
+describe('a stray hyphen or apostrophe before another payer label (independent review of #449 at 313fdb3)', () => {
+  const fuel5k = fuel;
+  it.each([
+    'No, 4 not 3\n-Ada: paid 30k',
+    'No, 4 not 3\n-Ada: paid 30k cash',
+    'No, 4 not 3 -Ada: paid 30k',
+    'No, 4 not 3-Ada: paid 30k',
+    'No, 4 not 3, -Ada: paid 30k cash',
+    "No, 4 not 3\n'Ada: paid 30k",
+    "No, 4 not 3. 'Ada: paid 30k",
+    'No, 4 not 3. Ada--Kemi: paid 30k',
+    'No, 4 not 3-Okafor: paid 30k',
+    "No, 4 not 3-O'Brien: paid 30k",
+  ])('another payer is still asked about: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsTo('Bola'), ['Bola'])).toBe(true);
+  });
+  it.each(['No, 6k not 5k\n-Tunde: paid 30k', 'No, 6k not 5k. -Ada: paid 30k'])(
+    'beside an expense: %s',
+    (text) => {
+      expect(correctionCarriesAnotherRecord(text, fuel5k)).toBe(true);
+    },
+  );
+  it.each(['No, 12 not 10\n-Tunde: paid 30k', "No, 12 not 10. 'Ada: paid 30k"])(
+    'beside a purchase: %s',
+    (text) => {
+      expect(correctionCarriesAnotherRecord(text, ankara)).toBe(true);
+    },
+  );
+});
+
+describe('"use" in a later clause is still a record verb (independent review of #449 at 313fdb3)', () => {
+  it.each([
+    'No, 12 not 10. Use quantity 5 not 4 for the fence',
+    'No, 12 not 10\nUse quantity 5 not 4 for the fence',
+    'No, 12 not 10. I will use quantity 5 not 4 tomorrow',
+  ])('%s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, ankara)).toBe(true);
+  });
+});
