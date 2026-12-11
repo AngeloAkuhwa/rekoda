@@ -5268,6 +5268,10 @@ function withoutUseFieldDirective(text: string): string {
   return use ? text.slice(0, at) + text.slice(at + use[0].length) : text;
 }
 
+/* One way the stored supplier was paid, straight after the payee's name or the figure ("cash", "by
+ * transfer"), optional (read by `heldSupplierSetAside`). */
+const PAYEE_METHOD = String.raw`(?:[^\S\n]+(?:cash|transfer|pos|(?:in|by|via|through|with|using)[^\S\n]+${PAYMENT_CHANNEL})(?![\p{L}\p{N}]))?`;
+
 /** The message with the waiting purchase's own supplier, named after "from", read as one plain word,
  * and the draft with that word as its supplier. The name is the supplier's own however it is spelt:
  * an ampersand ("Musa & Sons") is no joiner and a number word ("Two Brothers") no quantity (Codex on
@@ -5306,9 +5310,10 @@ function heldSupplierSetAside(
    * #449 at 581d12b; "sent" and "transferred" too, as `PAID_TO_NAME` reads them; Codex on #449 at
    * 0c3d668): the whole stored name, then nothing but the clause's end. That payment is read
    * as the same payment with no payee; another payee ("to Tunde", "to Musa Bello") or more after the
-   * name ("to Musa and bought rice") is read as before. */
+   * name ("to Musa and bought rice") is read as before. How it was paid may follow the name ("I paid
+   * 40k to Musa by transfer"; Codex on #449 at 15f479f), as in `payeeFirst`, and is left in the text. */
   const payee = new RegExp(
-    String.raw`(?<![\p{L}\p{N}])((?:paid|pay|sent|transferred)[^\S\n]+(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?)[^\S\n]+to[^\S\n]+${words.join(joiner)}(?=[^\S\n]*(?:[.,;!?]|$))`,
+    String.raw`(?<![\p{L}\p{N}])((?:paid|pay|sent|transferred)[^\S\n]+(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?)[^\S\n]+to[^\S\n]+${words.join(joiner)}(?=${PAYEE_METHOD}[^\S\n]*(?:[.,;!?]|$))`,
     'giu',
   );
   /* The same payment with the stored supplier named before its figure ("I paid Musa 40k"; Codex on
@@ -5318,7 +5323,7 @@ function heldSupplierSetAside(
    * reads it. Another payee ("paid Ade 40k", "paid Musa Bello 40k") or more after the figure or its
    * method ("… 40k for rice", "… 40k cash for rice") is read as before. */
   const payeeFirst = new RegExp(
-    String.raw`(?<![\p{L}\p{N}])(paid|pay|sent|transferred)[^\S\n]+${words.join(joiner)}[^\S\n]+((?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?)(?=(?:[^\S\n]+(?:cash|transfer|pos|(?:in|by|via|through|with|using)[^\S\n]+${PAYMENT_CHANNEL})(?![\p{L}\p{N}]))?[^\S\n]*(?:[.,;!?]|$))`,
+    String.raw`(?<![\p{L}\p{N}])(paid|pay|sent|transferred)[^\S\n]+${words.join(joiner)}[^\S\n]+((?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?)(?=${PAYEE_METHOD}[^\S\n]*(?:[.,;!?]|$))`,
     'giu',
   );
   const head = text.slice(0, MAX_OTHER_RECORD_TEXT);
@@ -5688,10 +5693,16 @@ function newHeadWithMore(text: string, stored?: Record<string, unknown>): boolea
    * (`ownPaymentClause`) and then reads its figure against the draft's. Only the merchant's own or a
    * subjectless payment, once: a third party's ("She paid 40k", "Ade paid 40k"), a payee, a purpose
    * or anything after it is still more. */
-  const payment = UNCHANGED_CLAUSE_LEAD.exec(rest);
+  /* A comma or point between digits is the figure's own ("I paid 40,000 cash", "40000.00"; Codex on
+   * #449 at 15f479f). A pronoun paying is the customer's beside a sale or a customer's payment, where
+   * money comes in ("She paid 40k cash"; Codex on #449 at 15f479f); beside a purchase or an expense
+   * it is a third party's and still more. */
+  const payment = OWN_PAYMENT_CLAUSE_LEAD.exec(rest);
+  const moneyIn =
+    stored !== undefined && OWN_PAYMENT_VERBS[draftKind(stored) ?? ''] === PAYMENT_VERB;
   if (
     payment &&
-    !/^\s*(?:she|he|they)(?![\p{L}\p{N}])/iu.test(payment[1]!) &&
+    (moneyIn || !/^\s*(?:she|he|they)(?![\p{L}\p{N}])/iu.test(payment[1]!)) &&
     ownPaymentClause(payment[1]!)
   )
     rest = rest.slice(payment[0].length);
@@ -5700,6 +5711,9 @@ function newHeadWithMore(text: string, stored?: Record<string, unknown>): boolea
 
 /* The next clause after punctuation, up to the next stop or comma (read by `newHeadWithMore`). */
 const UNCHANGED_CLAUSE_LEAD = /^[\s.,;:]+([^.,;:!?\n]+)/u;
+
+/* The same, with a comma or point between digits read as the figure's own ("I paid 40,000.00 cash"). */
+const OWN_PAYMENT_CLAUSE_LEAD = /^[\s.,;:]+((?:[^.,;:!?\n]|(?<=\d)[.,](?=\d))+)/u;
 
 /* A delivery fee clause straight after the replaced figure ("… not 30k. Delivery fee 5k"), its figure
  * captured. Each run of space stands where no other run can take it, so a long run is read in linear
