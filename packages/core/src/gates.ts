@@ -3860,6 +3860,9 @@ function opensNextCorrection(
     /* "Per" one of the draft's own items, as "each" ("sold 3 caps at 50k per cap not 40k"; Codex on
      * #449 at c49d976). Any other item ("per bag" beside caps) is something else. */
     (!!held && /^per\s+\p{L}+$/iu.test(after) && itemWordsHeld(after.slice(3), held.words)) ||
+    /* The whole amount named as such ("No, I paid 6k in total not 5k"; Codex on #449 at 856c572),
+     * as "a total of 6k" is read before it. Only after the draft's own payment verb. */
+    (!!held?.paymentVerb?.test(verb) && HEAD_TOTAL_TAIL.test(after)) ||
     /* When it happened, before the correcting phrase as after it ("No, Bola paid 50k yesterday,
      * not 40k"; Codex on #449 at 9ffd652). */
     HEAD_TIME_TAIL.test(after) ||
@@ -3896,11 +3899,25 @@ function opensNextCorrection(
       : timeless;
   if (item === '' && timeless !== '') return true;
   if (HELD_WORDS.test(item) && itemWordsHeld(item, held.words)) return true;
+  /* A purchase's own stored description after its own verb ("No, bought 4 bags of rice not 3"
+   * beside "bags of rice"; Codex on #449 at 06a7d84), as its lead is read before the figure. Only
+   * the description's own words: "bags of beans" beside rice is something else. */
+  if (
+    held.ownVerb === OWN_VERBS['RecordPurchase'] &&
+    held.ownVerb.test(verb) &&
+    held.descriptionWords.size > 0 &&
+    HELD_WORDS.test(item) &&
+    itemWordsHeld(item, held.descriptionWords)
+  )
+    return true;
   /* The whole held name with its own punctuation ("sold 4 caps (red) not 3"; Codex on #449 at
    * cc2a06d), only exactly as the draft holds it. */
   if (held.punctuatedNames?.includes(punctuatedNameKey(item))) return true;
   return ownQualifiedItem(item, verb, held);
 }
+
+/* The whole amount after its figure, alone ("in total", "total", "altogether", "in all"). */
+const HEAD_TOTAL_TAIL = /^(?:in[^\S\n]+total|total|altogether|in[^\S\n]+all)$/iu;
 
 /* "And not" (after an optional comma) straight before a figure: the correcting pair. A currency
  * mark may stand apart from its digits ("and not ₦ 5,000"; Codex on #449 at d386adb), as `FIG`
@@ -5315,8 +5332,11 @@ export function supplierMentionsIn(text: string): string[] {
     ...out,
     ...punctuatedSupplierMentions(scanned, out, FROM_OPENER),
     ...payees,
-    /* A payee's own punctuation too ("I paid 50k to Musa (Nig) Ltd"; Codex on #449 at 6705f89). */
+    /* A payee's own punctuation too ("I paid 50k to Musa (Nig) Ltd"; Codex on #449 at 6705f89),
+     * and before the figure ("I paid Musa (Nig) Ltd 50k"; Codex on #449 at fa7b6d4), where the name
+     * ends at the first figure. */
     ...punctuatedSupplierMentions(scanned, [...out, ...payees], PAID_TO_OPENER),
+    ...punctuatedSupplierMentions(scanned, [...out, ...payees], PAID_NAME_FIRST_OPENER, true),
   ];
 }
 
@@ -5332,6 +5352,10 @@ const PAID_NAME_FIRST =
 
 /* Where a supplier's name starts: after "from", or after a past payment's "to" (as `PAID_TO_NAME`). */
 const FROM_OPENER = /(?<![\p{L}\p{N}])from\s+/giu;
+/* A payee named straight after a past payment verb, before its figure (as `PAID_NAME_FIRST`). */
+const PAID_NAME_FIRST_OPENER = /(?<![\p{L}\p{N}])(?:paid|sent|transferred)\s+(?=\p{L})/giu;
+/* A figure word ("50k", "₦50,000", "N50k", "NGN"): where a name before its figure ends. */
+const FIGURE_WORD = /^(?:₦|NGN|N)?\d|^(?:₦|NGN)$/u;
 const PAID_TO_OPENER =
   /(?<![\p{L}\p{N}])(?:paid|sent|transferred)\s+(?:[^\s.]|\.(?=\d)){1,24}(?:\s+(?:[^\s.]|\.(?=\d)){1,24}){0,3}?\s+to\s+/giu;
 /* A word of a supplier's name with its own punctuation ("(Nig)", "Ltd.", "Musa,"). */
@@ -5350,6 +5374,7 @@ function punctuatedSupplierMentions(
   text: string,
   plain: readonly string[],
   opener: RegExp,
+  beforeFigure = false,
 ): string[] {
   const out: string[] = [];
   const offer = (name: string): void => {
@@ -5362,7 +5387,13 @@ function punctuatedSupplierMentions(
     const words: string[] = [];
     for (const word of text.slice(m.index + m[0].length).split(/\s+/u, 12)) {
       if (!PUNCTUATED_NAME_WORD.test(word) || /^from$/iu.test(word)) break;
+      if (beforeFigure && FIGURE_WORD.test(word)) break;
       words.push(word);
+    }
+    /* Before its figure, only a name the figure follows is a payee ("paid Musa (Nig) Ltd 50k"). */
+    if (beforeFigure) {
+      const after = text.slice(m.index + m[0].length).split(/\s+/u, 13)[words.length];
+      if (after === undefined || !FIGURE_WORD.test(after)) continue;
     }
     for (let n = 1; n <= words.length && out.length < 12; n += 1) {
       if (words[n - 1] === '&') continue;
@@ -5530,6 +5561,12 @@ const PLACED_ORDER_FOR =
  * record after the figure is still read as before. */
 const LABELLED_PAID =
   /(?<![\p{L}\p{N}])(?:(?:the[^\S\n]+)?(?:total(?:[^\S\n]+amount)?|amount)[^\S\n]+paid(?:[^\S\n]+(?:is|was)|[^\S\n]*[:=])|paid[^\S\n]*[:=])(?=[^\S\n]*(?:(?:₦|NGN|N)[^\S\n]*)?\d)/giu;
+/* A labelled receipt ("Payment received is 50k", "Amount received was ₦50,000", "Total received:
+ * 50k"; Codex on #449 at 06a7d84) is read as the bare "received 50k" it states, as `LABELLED_PAID`
+ * is. Only a label stands before "received"; a payer, a purpose or a record after the figure is
+ * still read as before. */
+const LABELLED_RECEIVED =
+  /(?<![\p{L}\p{N}])(?:(?:the[^\S\n]+)?(?:payment|total(?:[^\S\n]+amount)?|amount)[^\S\n]+received(?:[^\S\n]+(?:is|was)|[^\S\n]*[:=])|received[^\S\n]*[:=])(?=[^\S\n]*(?:(?:₦|NGN|N)[^\S\n]*)?\d)/giu;
 /* Money handed to the merchant ("Bola gave me 60k", "she has given us 60k"; Codex on #449 at
  * 86de42f), read as "paid me" beside a record whose own payment comes in (a sale's, a payment's).
  * Who gave it is then read as "paid" is; beside an expense or a purchase it is read as before. */
@@ -5588,6 +5625,7 @@ export function correctionCarriesAnotherRecord(
   /* With a space after it, so "paid=40k" is read as "paid 40k" and what follows is still read
    * (independent review of #449 at d1e098e). */
   text = text.replace(LABELLED_PAID, 'paid ');
+  text = text.replace(LABELLED_RECEIVED, 'received ');
   text = text.replace(PLACED_ORDER_FOR, 'ordered');
   ({ text, stored } = heldSupplierSetAside(text, stored));
   text = withoutUseFieldDirective(text);
