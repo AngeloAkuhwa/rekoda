@@ -5425,6 +5425,11 @@ const USE_FIELD_DIRECTIVE =
 const LABEL_MARK_BEFORE_COLON = /([\p{L}\p{N}])(?:['’-]+|[^\S\n]+)(?=:)/gu;
 /* A label before a debt ("Ada: owes 5k", "Tunde - owes 5k") is read as the plain sentence ("Ada owes
  * 5k"), as that sentence already is (independent review of #449 at d61d07f). */
+/* A name label before a figure ("Ada: 2 hats" after a correction; independent review of #449 at
+ * b5d740c) is read as the plain verbless line ("Ada 2 hats"), which is already read as another
+ * record. A money label ("Received: 20k", "Paid: 40k", "Total: 50k") is left to its own readers. */
+const LABEL_BEFORE_FIGURE =
+  /(?<![\p{L}\p{N}])(?!(?:received|paid|total|amount|balance|deposit|price|cost|qty|quantity|discount|delivery|fee|change)[^\S\n]*:)(\p{L}+)[^\S\n]*:[^\S\n]*(?=(?:₦|NGN|N)?[^\S\n]*\d)/giu;
 const LABEL_BEFORE_DEBT =
   /([\p{L}\p{N}])[^\S\n]*(?::|[^\S\n][-\u2013\u2014]+)[^\S\n]*(?=(?:owes|owe|owed|owing)(?![\p{L}\p{N}]))/giu;
 /* One opener before a correction ("No,", "Sorry -"), read one at a time so a long run of them stays
@@ -5669,7 +5674,10 @@ export function correctionCarriesAnotherRecord(
   text = text.replace(PLACED_ORDER_FOR, 'ordered');
   ({ text, stored } = heldSupplierSetAside(text, stored));
   text = withoutUseFieldDirective(text);
-  text = text.replace(LABEL_MARK_BEFORE_COLON, '$1').replace(LABEL_BEFORE_DEBT, '$1 ');
+  text = text
+    .replace(LABEL_MARK_BEFORE_COLON, '$1')
+    .replace(LABEL_BEFORE_DEBT, '$1 ')
+    .replace(LABEL_BEFORE_FIGURE, '$1 ');
   /* Beside an expense, the merchant being charged is the expense's own spending ("No, I was charged
    * 6k not 5k", "they charged me 6k"; Codex on #449 at 6705f89), read as "spent". Anywhere else
    * "charged" is a sale's own verb and is read as before. */
