@@ -1752,6 +1752,13 @@ const COMMA_LABEL_VERB = new RegExp(String.raw`^${RECORD_VERBS}$`, 'iu');
 /** The payer named just before a payment verb, after any auxiliary: the words since the last
  * punctuation or "and"/"then"/"so", folded, and where they start. */
 const PAYER_BOUND = /(?:[,.;:!?\n]|(?<![\p{L}\p{N}])(?:and|then|so|to)(?![\p{L}\p{N}]))/giu;
+/* The name in "it was Bola who", "it's Bola that" (up to three words, no punctuation), only when the
+ * cleft opens its clause: "Tunde said it was Bola who paid" is read as before. */
+const RELATIVE_PAYER_CLEFT =
+  /(?:^|[,.;:!?\n])[^\S\n]*it(?:[^\S\n]+(?:was|is)|['’]s)[^\S\n]+([\p{L}\p{N}_]+(?:[^\S\n]+[\p{L}\p{N}_]+){0,2}?)[^\S\n]+(?:who|that)$/iu;
+/* The name in "Bola is the one who", "Bola was the one that", opening its clause. */
+const RELATIVE_PAYER_ONE =
+  /(?:^|[,.;:!?\n])[^\S\n]*([\p{L}\p{N}_]+(?:[^\S\n]+[\p{L}\p{N}_]+){0,2}?)[^\S\n]+(?:is|was)[^\S\n]+the[^\S\n]+one[^\S\n]+(?:who|that)$/iu;
 function payerSpan(before: string): { words: string[]; index: number; comma?: true } {
   const trimmed = before.replace(/\s+$/u, '');
   let end = trimmed.length;
@@ -1761,6 +1768,15 @@ function payerSpan(before: string): { words: string[]; index: number; comma?: tr
     end = trimmed.slice(0, aux.index).replace(/\s+$/u, '').length;
   }
   const head = trimmed.slice(0, end);
+  /* A payer named through a cleft or relative clause ("it was Bola who paid", "Bola is the one who
+   * paid"; Codex on #449 at 6705f89) is that name: only after "it was"/"it is"/"it's" or before "is
+   * the one"/"was the one", then "who" or "that". */
+  const relative = RELATIVE_PAYER_CLEFT.exec(head) ?? RELATIVE_PAYER_ONE.exec(head);
+  if (relative)
+    return {
+      words: relative[1]!.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? [],
+      index: relative.index + relative[0].indexOf(relative[1]!),
+    };
   /* A payer given as a label ("Ada: paid 40k"; Codex on #449 at 3444bd9). */
   /* Or with a dash ("Ada — paid 40k", "Ada - paid 40k"; Codex on #449 at d8295da). */
   /* A name's own hyphen or apostrophe is part of a label ("O'Neil: paid 30k", "Ada-Marie: paid
@@ -5103,7 +5119,13 @@ export function supplierMentionsIn(text: string): string[] {
    * twelve more. Only the one whose match key is the stored supplier's is ever handed on. */
   const payees: string[] = [];
   runs(PAID_TO_NAME, payees);
-  return [...out, ...punctuatedSupplierMentions(scanned, out), ...payees];
+  return [
+    ...out,
+    ...punctuatedSupplierMentions(scanned, out, FROM_OPENER),
+    ...payees,
+    /* A payee's own punctuation too ("I paid 50k to Musa (Nig) Ltd"; Codex on #449 at 6705f89). */
+    ...punctuatedSupplierMentions(scanned, [...out, ...payees], PAID_TO_OPENER),
+  ];
 }
 
 /* A payee after a past payment verb and its figure ("paid 50k to Musa", "sent 50,000 to Musa Bello").
@@ -5111,6 +5133,10 @@ export function supplierMentionsIn(text: string): string[] {
 const PAID_TO_NAME =
   /(?<![\p{L}\p{N}])(?:paid|sent|transferred)\s+[^\s.]{1,24}(?:\s+[^\s.]{1,24}){0,3}?\s+to\s+(\p{L}+(?:[-'’]\p{L}+)*(?:\s+(?!from(?![\p{L}\p{N}]))(?:\p{L}+(?:[-'’]\p{L}+)*|&(?=\s+\p{L}))){0,11})/giu;
 
+/* Where a supplier's name starts: after "from", or after a past payment's "to" (as `PAID_TO_NAME`). */
+const FROM_OPENER = /(?<![\p{L}\p{N}])from\s+/giu;
+const PAID_TO_OPENER =
+  /(?<![\p{L}\p{N}])(?:paid|sent|transferred)\s+[^\s.]{1,24}(?:\s+[^\s.]{1,24}){0,3}?\s+to\s+/giu;
 /* A word of a supplier's name with its own punctuation ("(Nig)", "Ltd.", "Musa,"). */
 const PUNCTUATED_NAME_WORD = /^[\p{L}\p{N}&().,'’-]+$/u;
 /* A stop or a comma a name's own last word may carry that a sentence also ends with. */
@@ -5123,7 +5149,11 @@ const NAME_END_STOP = /[.,]+$/u;
  * ends with a stop or a comma, without it ("from Musa (Nig) Ltd. Thanks" beside "Musa (Nig) Ltd").
  * Only a run with punctuation the plain names cannot carry is added; the caller compares each with
  * the stored supplier and never logs or stores them. */
-function punctuatedSupplierMentions(text: string, plain: readonly string[]): string[] {
+function punctuatedSupplierMentions(
+  text: string,
+  plain: readonly string[],
+  opener: RegExp,
+): string[] {
   const out: string[] = [];
   const offer = (name: string): void => {
     if (name.length === 0 || name.length > MAX_SUPPLIER_NAME) return;
@@ -5131,7 +5161,7 @@ function punctuatedSupplierMentions(text: string, plain: readonly string[]): str
     if (plain.includes(name) || out.includes(name) || out.length >= 12) return;
     out.push(name);
   };
-  for (const m of text.matchAll(/(?<![\p{L}\p{N}])from\s+/giu)) {
+  for (const m of text.matchAll(opener)) {
     const words: string[] = [];
     for (const word of text.slice(m.index + m[0].length).split(/\s+/u, 12)) {
       if (!PUNCTUATED_NAME_WORD.test(word) || /^from$/iu.test(word)) break;
@@ -5240,6 +5270,10 @@ function heldSupplierSetAside(
   };
 }
 
+/* The merchant charged: "I was charged", "we were charged", "got charged", "they charged me". */
+const PASSIVE_CHARGE =
+  /(?<![\p{L}\p{N}])(?:(?:i|we)[^\S\n]+)?(?:was|were|got|get|gets|(?:has|have|had)[^\S\n]+been)[^\S\n]+charged(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])(?:(?:they|he|she|it)[^\S\n]+)?charged[^\S\n]+(?:me|us)(?![\p{L}\p{N}])/giu;
+
 export function correctionCarriesAnotherRecord(
   text: string,
   stored?: Record<string, unknown>,
@@ -5248,6 +5282,11 @@ export function correctionCarriesAnotherRecord(
   ({ text, stored } = heldSupplierSetAside(text, stored));
   text = withoutUseFieldDirective(text);
   text = text.replace(LABEL_MARK_BEFORE_COLON, '$1').replace(LABEL_BEFORE_DEBT, '$1 ');
+  /* Beside an expense, the merchant being charged is the expense's own spending ("No, I was charged
+   * 6k not 5k", "they charged me 6k"; Codex on #449 at 6705f89), read as "spent". Anywhere else
+   * "charged" is a sale's own verb and is read as before. */
+  if (stored && draftKind(stored) === 'RecordExpense')
+    text = text.replace(PASSIVE_CHARGE, 'I spent');
   if (carriesAnotherRecord(text, stored, customerNames)) return true;
   /* "Another 20k", "an extra 20k" after the correction is a second movement of money, whoever it is
    * from ("… not 30k and another 20k from Bola"; independent review of #449 at aae8dad). */
@@ -5380,19 +5419,28 @@ function compoundPassiveSole(text: string): boolean {
   /* One figure in the message: the head's own. */
   if ((text.match(/\d[\d,.]*/gu) ?? []).length !== 1) return false;
   const rest = text.slice(m.index + m[0].length - 1);
-  const sole = COMPOUND_PASSIVE_SOLE.exec(rest);
-  if (!sole) return false;
-  const words = (sole[1] ?? '')
-    .trim()
-    .split(/[^\S\n]+/u)
-    .filter(Boolean);
-  const purpose = words[0]?.toLowerCase() === 'the' ? words.slice(1) : words;
-  if (purpose.length > 3) return false;
-  if (purpose.some((word) => COMPOUND_PASSIVE_SOLE_JOINER.test(word))) return false;
-  /* The participle itself ("spent", "paid") is the head's own verb; any record verb after it is more. */
+  if (!COMPOUND_PASSIVE_SOLE.test(rest)) return false;
+  /* The participle itself ("spent", "paid") is the head's own verb; any record verb after it is
+   * more, though how it was paid ("by transfer") is no record of its own. */
   const participle = /^\p{L}+/u.exec(rest)?.[0].length ?? 0;
-  if (new RegExp(RECORD_VERB_AT.source, 'iu').test(rest.slice(participle))) return false;
-  return onlyClosingLeft(rest.slice(sole[0].trimEnd().length).replace(NEW_HEAD_METHOD, ''));
+  if (onlyClosingLeft(rest.slice(participle).replace(NEW_HEAD_METHOD, ''))) return true;
+  /* The purpose is the shortest run of its words with only how it was paid and a closing after it
+   * ("6k has been spent on fuel by transfer", "on fuel in cash"; Codex on #449 at 6705f89): a method
+   * the purpose would otherwise swallow is the payment's own, never a joiner. */
+  const lead = /^[^\S\n]+(?:on|for)[^\S\n]+(?:the[^\S\n]+)?/iu.exec(rest.slice(participle));
+  if (!lead) return false;
+  let at = participle + lead[0].length;
+  for (let n = 0; n < 3; n += 1) {
+    const word = /^\p{L}+/u.exec(rest.slice(at));
+    if (!word || COMPOUND_PASSIVE_SOLE_JOINER.test(word[0]) || COMMA_LABEL_VERB.test(word[0]))
+      return false;
+    at += word[0].length;
+    if (onlyClosingLeft(rest.slice(at).replace(NEW_HEAD_METHOD, ''))) return true;
+    const gap = /^[^\S\n]+/u.exec(rest.slice(at));
+    if (!gap) return false;
+    at += gap[0].length;
+  }
+  return false;
 }
 
 /* The corrected heads added in the f6131e7 round: a part-payment qualifier anywhere in the message
