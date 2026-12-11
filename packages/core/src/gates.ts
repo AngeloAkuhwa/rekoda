@@ -5091,6 +5091,14 @@ const HELD_SUPPLIER_WORD = 'Heldsupplier';
  * at 313fdb3). */
 const USE_FIELD_DIRECTIVE =
   /use[^\S\n]+(?=(?:the[^\S\n]+)?(?:quantity|qty|amount|price|cost|total)[^\S\n]+(?:(?:₦|NGN|N)[^\S\n]*)?\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?[^\S\n]*,?[^\S\n]*(?:not|instead[^\S\n]+of|rather[^\S\n]+than)(?![\p{L}\p{N}]))/iuy;
+/* A payer label written with a space or a stray mark before its colon ("Ada : paid 30k", "Ada-:",
+ * "Ada':") is read as the plain label ("Ada: paid 30k"), so its payer is still read (independent
+ * review of #449 at d61d07f). */
+const LABEL_MARK_BEFORE_COLON = /([\p{L}\p{N}])(?:['’-]+|[^\S\n]+)(?=:)/gu;
+/* A label before a debt ("Ada: owes 5k", "Tunde - owes 5k") is read as the plain sentence ("Ada owes
+ * 5k"), as that sentence already is (independent review of #449 at d61d07f). */
+const LABEL_BEFORE_DEBT =
+  /([\p{L}\p{N}])[^\S\n]*(?::|[^\S\n][-\u2013\u2014]+)[^\S\n]*(?=(?:owes|owe|owed|owing)(?![\p{L}\p{N}]))/giu;
 /* One opener before a correction ("No,", "Sorry -"), read one at a time so a long run of them stays
  * linear. */
 const USE_FIELD_OPENER =
@@ -5154,6 +5162,7 @@ export function correctionCarriesAnotherRecord(
 ): boolean {
   ({ text, stored } = heldSupplierSetAside(text, stored));
   text = withoutUseFieldDirective(text);
+  text = text.replace(LABEL_MARK_BEFORE_COLON, '$1').replace(LABEL_BEFORE_DEBT, '$1 ');
   if (carriesAnotherRecord(text, stored, customerNames)) return true;
   /* "Another 20k", "an extra 20k" after the correction is a second movement of money, whoever it is
    * from ("… not 30k and another 20k from Bola"; independent review of #449 at aae8dad). */
