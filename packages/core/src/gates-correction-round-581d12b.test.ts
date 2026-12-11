@@ -1,0 +1,117 @@
+/**
+ * The open Codex threads on #449 at 581d12b (OD-79, OWN-102(2)). Each over-asked: a single
+ * correction was read as carrying another record, so the merchant was asked and the wrong draft
+ * stayed. Each "more after it" case keeps another record asked about.
+ */
+import { describe, expect, it } from 'vitest';
+import { correctionCarriesAnotherRecord } from './gates.js';
+
+const ankara = {
+  intent: 'RecordPurchase',
+  supplierMention: null,
+  description: 'ankara',
+  amount: 50_000,
+  reportedPayment: null,
+  productMention: 'ankara',
+  quantity: 10,
+};
+const ankaraFromMusa = { ...ankara, supplierMention: 'Musa', reportedPayment: 50_000 };
+const capsToBola = {
+  intent: 'RecordSale',
+  customer: { kind: 'mention', mention: 'Bola' },
+  items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
+  reportedPayment: null,
+};
+const bolaWithFee = {
+  intent: 'RecordSale',
+  customer: { kind: 'mention', mention: 'Bola' },
+  items: [{ name: 'caps', quantity: 3, unitPrice: 50_000 }],
+  reportedPayment: 30_000,
+  deliveryFee: 5_000,
+};
+const bolaNoFee = { ...bolaWithFee, deliveryFee: null };
+
+describe('a unit of the held product (Codex on #449 at 581d12b)', () => {
+  it.each([
+    'No, I bought 12 pieces of ankara not 10',
+    'No, I bought 12 metres of ankara not 10',
+    'No, I bought 12 yards of ankara not 10',
+  ])('%s is one correction', (text) => {
+    expect(correctionCarriesAnotherRecord(text, ankara)).toBe(false);
+  });
+  it.each([
+    'No, I bought 12 pieces of lace not 10',
+    'No, I bought 12 of ankara not 10',
+    'No, I bought 12 pieces of ankara not 10 and bought rice for 5k',
+    'No, I bought 12 pieces of ankara of lace not 10',
+  ])('another product or more is still asked about: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, ankara)).toBe(true);
+  });
+});
+
+describe("the held supplier as the purchase payment's payee (Codex on #449 at 581d12b)", () => {
+  it.each([
+    'No, bought 12 ankara from Musa not 10. I paid 50k to Musa',
+    'No, bought 12 ankara from Musa not 10. Paid 50k to Musa',
+  ])('%s is one correction', (text) => {
+    expect(correctionCarriesAnotherRecord(text, ankaraFromMusa)).toBe(false);
+  });
+  it.each([
+    'No, bought 12 ankara from Musa not 10. I paid 50k to Tunde',
+    'No, bought 12 ankara from Musa not 10. I paid 50k to Musa Bello',
+    'No, bought 12 ankara from Musa not 10. I paid 50k to Musa and bought rice for 5k',
+    'No, bought 12 ankara from Musa not 10. I paid 50k to Musa. Rent 5k',
+  ])('another payee or more is still asked about: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, ankaraFromMusa)).toBe(true);
+  });
+  it('a supplier the purchase does not hold is still another payee', () => {
+    expect(
+      correctionCarriesAnotherRecord('No, bought 12 ankara not 10. I paid 50k to Musa', ankara),
+    ).toBe(true);
+  });
+});
+
+describe('when it was sold, between the held quantity and the corrected price (Codex on #449 at 581d12b)', () => {
+  it.each([
+    'No, I sold 3 caps yesterday at 50k not 40k',
+    'No, I sold 3 caps today at 50k not 40k',
+    'No, I sold 3 caps on Monday at 50k not 40k',
+    'No, I sold 3 caps this morning for 50k not 40k',
+  ])('%s is one correction', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBola, ['Bola'])).toBe(false);
+  });
+  it.each([
+    'No, I sold 3 caps yesterday bags at 50k not 40k',
+    'No, I sold 3 shoes yesterday at 50k not 40k',
+    'No, I sold 3 caps yesterday at 50k not 40k and bought rice for 5k',
+  ])('another item or more is still asked about: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBola, ['Bola'])).toBe(true);
+  });
+});
+
+describe('the held delivery fee after a corrected deposit (Codex on #449 at 581d12b)', () => {
+  it.each([
+    'No, Bola paid 40k deposit not 30k. Delivery fee 5k',
+    'No, Bola paid 40k deposit not 30k, delivery fee 5k',
+    'No, Bola paid 40k deposit not 30k. The delivery fee 5k',
+  ])('%s is one correction', (text) => {
+    expect(correctionCarriesAnotherRecord(text, bolaWithFee, ['Bola'])).toBe(false);
+  });
+  it.each([
+    'No, Bola paid 40k deposit not 30k. Delivery fee 5k. Rent 2k',
+    'No, Bola paid 40k deposit not 30k. Delivery fee 5k and bought rice for 5k',
+    'No, Bola paid 40k deposit not 30k. Delivery fee 5k. Delivery fee 2k',
+    'No, Bola paid 40k deposit not 30k. Transport 5k',
+  ])('more is still asked about: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, bolaWithFee, ['Bola'])).toBe(true);
+  });
+  it('a fee the sale does not hold is still asked about', () => {
+    expect(
+      correctionCarriesAnotherRecord(
+        'No, Bola paid 40k deposit not 30k. Delivery fee 5k',
+        bolaNoFee,
+        ['Bola'],
+      ),
+    ).toBe(true);
+  });
+});
