@@ -115,3 +115,54 @@ describe('the held delivery fee after a corrected deposit (Codex on #449 at 581d
     ).toBe(true);
   });
 });
+
+describe('independent review of #449 at fb6d3e2', () => {
+  it('a delivery fee at another figure is still asked about', () => {
+    for (const text of [
+      'No, Bola paid 40k deposit not 30k. Delivery fee 8k',
+      'No, Bola paid 40k deposit not 30k. Delivery fee 500k',
+      'No, Bola paid 40k deposit not 30k. Delivery 5',
+    ])
+      expect(correctionCarriesAnotherRecord(text, bolaWithFee, ['Bola'])).toBe(true);
+  });
+  it('a delivery fee at the held figure, written another way, is one correction', () => {
+    for (const text of [
+      'No, Bola paid 40k deposit not 30k. Delivery fee 5,000',
+      'No, Bola paid 40k deposit not 30k. Delivery fee: 5k',
+    ])
+      expect(correctionCarriesAnotherRecord(text, bolaWithFee, ['Bola'])).toBe(false);
+  });
+  it('a long run of space after a held delivery word is read in linear time', () => {
+    const started = performance.now();
+    for (const gap of [' ', '\t'])
+      correctionCarriesAnotherRecord(
+        `No, Bola paid 40k deposit not 30k. delivery fee is${gap.repeat(1_900)}x`,
+        bolaWithFee,
+        ['Bola'],
+      );
+    expect(performance.now() - started).toBeLessThan(200);
+  });
+  it("long runs of space between a held supplier's words are read in linear time", () => {
+    const held = { ...ankaraFromMusa, supplierMention: 'Musa Bello Ade Ola' };
+    const k = ' '.repeat(600);
+    const started = performance.now();
+    correctionCarriesAnotherRecord(`No, 12 not 10. paid 5 to Musa${k}Bello${k}Ade${k}x`, held);
+    correctionCarriesAnotherRecord(
+      `No, 12 not 10. bought 12 ankara from Musa${k}Bello${k}Ade${k}x not 10`,
+      held,
+    );
+    expect(performance.now() - started).toBeLessThan(200);
+  });
+  it("a held supplier's punctuated name is still its own", () => {
+    const held = { ...ankaraFromMusa, supplierMention: 'Musa (Nig) Ltd' };
+    expect(
+      correctionCarriesAnotherRecord('No, bought 12 ankara from Musa (Nig) Ltd not 10', held),
+    ).toBe(false);
+    expect(
+      correctionCarriesAnotherRecord(
+        'No, bought 12 ankara from Musa (Nig) Ltd not 10. I paid 50k to Musa (Nig) Ltd',
+        held,
+      ),
+    ).toBe(false);
+  });
+});
