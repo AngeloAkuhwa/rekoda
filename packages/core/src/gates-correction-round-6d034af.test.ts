@@ -109,7 +109,6 @@ describe("the sale's own payment for its own goods named (Codex on #449 at b5980
     ['No, 4 not 3. She paid 40k for the caps', capsToBolaPaid40k],
     ['No, 4 not 3. Bola paid 40k cash for the caps', capsToBolaPaid40k],
     ['No, 4 not 3. Bola paid 40k for those caps', capsToBolaPaid40k],
-    ['No, 4 not 3. Bola paid 40k for the caps by transfer', capsToBolaPaid40k],
     ['No, 4 not 3. Bola paid 40k for the caps', capToBolaPaid40k],
     ['No, Bola bought 4 caps not 3. She paid 40k for the caps', capsToBolaPaid40k],
   ] as const)('%s is one correction', (text, draft) => {

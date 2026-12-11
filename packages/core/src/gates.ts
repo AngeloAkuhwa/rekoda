@@ -5697,6 +5697,47 @@ function withoutPartitiveOfHeld(text: string, stored?: Record<string, unknown>):
     return whole;
   });
 }
+/* A payment, its figure and perhaps how it was paid, then "for" and a name ("Bola paid 40k for the
+ * caps"; Codex on #449 at b5980b6). One way to read each run of space, so a long run is read in
+ * linear time. */
+const PAYMENT_FOR_GOODS =
+  /((?<![\p{L}\p{N}])(?:paid|pay|pays|paying|settled|sent|transferred)[^\S\n]+(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?(?:[^\S\n]+(?:cash|transfer|pos))?[^\S\n]+for[^\S\n]+)(?:(?:the|those|these)[^\S\n]+)?(\p{L}+(?:[^\S\n]+\p{L}+){0,3})(?![\p{L}\p{N}])/giu;
+/** "Bola paid 40k for the caps" beside a sale or order that holds caps is read as "Bola paid 40k for
+ * them", as `PAYMENT_ONLY` already reads the back-reference: the payment for the record's own goods.
+ * Only an item name the draft holds whole, its last word perhaps plural ("caps" for "cap"), read
+ * longest first; other goods ("for the hats", "for Ada's caps") stay as written. Who paid is still
+ * checked as for any payment. */
+function withoutPaymentForHeldGoods(text: string, stored?: Record<string, unknown>): string {
+  const items = stored?.['items'];
+  if (!Array.isArray(items)) return text;
+  const names = items
+    .map((item: unknown) =>
+      typeof item === 'object' && item !== null
+        ? (String((item as Record<string, unknown>)['name'] ?? '')
+            .toLowerCase()
+            .match(/\p{L}+/gu) ?? [])
+        : [],
+    )
+    .filter((name) => name.length > 0);
+  if (names.length === 0) return text;
+  const held = (words: readonly string[]): boolean =>
+    names.some(
+      (name) =>
+        name.length === words.length &&
+        name.every((w, i) =>
+          i === name.length - 1 ? w === words[i] || pluralOf(words[i]!, w) : w === words[i],
+        ),
+    );
+  return text.replace(PAYMENT_FOR_GOODS, (whole, lead: string, run: string) => {
+    const words = run.toLowerCase().split(/[^\S\n]+/u);
+    for (let n = words.length; n >= 1; n -= 1) {
+      if (!held(words.slice(0, n))) continue;
+      const kept = new RegExp(String.raw`^\p{L}+(?:[^\S\n]+\p{L}+){${n - 1}}`, 'u').exec(run)![0];
+      return `${lead}them${whole.slice(whole.length - run.length + kept.length)}`;
+    }
+    return whole;
+  });
+}
 const PAYMENT_NOUN_VERB: Readonly<Record<string, string>> = {
   made: 'paid',
   make: 'pay',
@@ -5735,6 +5776,7 @@ export function correctionCarriesAnotherRecord(
   text = withoutCommaBeforeOwnPurpose(text, stored);
   text = withoutUnchangedHeldLine(text, stored);
   text = withoutPartitiveOfHeld(text, stored);
+  text = withoutPaymentForHeldGoods(text, stored);
   if (stored && (draftKind(stored) === 'RecordSale' || draftKind(stored) === 'RecordPayment'))
     if (
       /* A credit card is how it was paid, never a loan (Codex on #449 at 4db60df). */
