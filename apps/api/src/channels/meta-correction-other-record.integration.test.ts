@@ -321,6 +321,14 @@ describe('CG5: a correction that also states another record (OD-79)', () => {
     ['PAREN', 'Musa (Nig) Ltd', 'No, I bought 12 ankara from Musa (Nig) Ltd not 10', true],
     ['STOP', 'Musa Trading Ltd.', 'No, I bought 12 ankara from Musa Trading Ltd. not 10', true],
     ['OTHER', 'Musa (Nig) Ltd', 'No, I bought 12 ankara from Tunde (Nig) Ltd not 10', false],
+    /* The punctuated supplier named only as the payee (Codex on #449 at 6705f89): before the fix
+     * only "Musa" was offered from "to Musa (Nig) Ltd", and the correction was asked about. */
+    [
+      'PAYEE-PAREN',
+      'Musa (Nig) Ltd',
+      'No, I bought 12 ankara not 10. I paid 50k to Musa (Nig) Ltd',
+      true,
+    ],
   ])('%s: the purchase from %s, then %j', async (id, supplier, text, replaces) => {
     const business = await seed();
     const fromSupplier = { ...TEN_ANKARA, supplierMention: supplier };
