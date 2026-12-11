@@ -5425,7 +5425,9 @@ function compoundPassiveWithMore(text: string, stored?: Record<string, unknown>)
 function storedExpensePurpose(stored?: Record<string, unknown>): RegExp | null {
   if (!stored || draftKind(stored) !== 'RecordExpense') return null;
   const description = stored['description'];
-  if (typeof description !== 'string') return null;
+  /* The contract's 200-character limit: a longer one is never matched whole, so it cannot build an
+   * oversized pattern (independent review of #449 at 07cad30). */
+  if (typeof description !== 'string' || description.length > 200) return null;
   const parts = description.toLowerCase().split(/(\p{L}+)/u);
   if (parts.length < 3) return null;
   /* Its punctuation kept between its words ("fuel for the shop's generator", "fuel (generator)";

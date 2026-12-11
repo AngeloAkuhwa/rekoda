@@ -94,3 +94,31 @@ describe('a denied settlement figure (Codex on #449 at cae5c5d)', () => {
     expect(correctionCarriesAnotherRecord(text, capsToBolaUnpaid, ['Bola'])).toBe(true);
   });
 });
+
+/* `customerNames` are the held customer's own names (the vault token's), so another party is a name
+ * outside them. */
+describe('another party denying, then paying (independent review of #449 at 07cad30)', () => {
+  it.each([
+    "No, 4 not 3. Ada hasn't settled 50k. Ada paid 3k",
+    "No, 4 not 3. Ada hasn't settled 50k yet. Ada paid 30k",
+    "No, 4 not 3. Ada hasn't cleared 50k. Ada paid 3k",
+    "No, 4 not 3. Ada hasn't paid 50k. Ada paid 3k",
+  ])("the other party's payment is still asked about: %s", (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBolaUnpaid, ['Bola'])).toBe(true);
+  });
+  it.each(["No, 4 not 3. Bola hasn't settled 50k. Bola paid 30k"])(
+    'the held customer replacing the denied payment is one correction: %s',
+    (text) => {
+      expect(correctionCarriesAnotherRecord(text, capsToBolaUnpaid, ['Bola', 'Ada'])).toBe(false);
+    },
+  );
+});
+
+describe('an over-long stored description (independent review of #449 at 07cad30)', () => {
+  it('never throws and is asked about', () => {
+    const long = { ...shopGenerator, description: 'a,'.repeat(10_000) };
+    expect(
+      correctionCarriesAnotherRecord(`Sorry, 6k has been spent on ${long.description}`, long),
+    ).toBe(true);
+  });
+});
