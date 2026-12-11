@@ -3831,7 +3831,12 @@ const HEAD_PAYMENT_METHOD = String.raw`(?:cash|transfer|pos|(?:in|by|via|through
 const HEAD_PAYMENT_TIME = String.raw`(?:${PAYMENT_WHEN}|(?:(?:on|last|this)\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY})`;
 /* A time qualifier after the item a head counts, in the vocabulary a payment's time is read in ("sold
  * 4 caps on Monday not 3", "last month", "yesterday evening"; Codex on #449 at cc2a06d). */
-const HEAD_ITEM_TIME = new RegExp(String.raw`\s+${HEAD_PAYMENT_TIME}$`, 'iu');
+/* A weekday only after "on", "last" or "this": a bare one may be a customer's name ("sold 4 caps Sunday
+ * not 3"; independent review of #449 at a5e2049). */
+const HEAD_ITEM_TIME = new RegExp(
+  String.raw`\s+(?:${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY})$`,
+  'iu',
+);
 const HEAD_OWN_DESTINATION = String.raw`(?:(?:to|into)\s+(?:me|us|(?:my|our)\s+(?:own\s+)?(?:account|bank|acct|shop|business|store|pos|wallet)(?:\s+(?:account|bank|acct|wallet))?))`;
 const HEAD_TIME_TAIL = new RegExp(
   String.raw`^(?:${HEAD_PAYMENT_METHOD}|${HEAD_PAYMENT_TIME})(?:\s+(?:${HEAD_PAYMENT_METHOD}|${HEAD_PAYMENT_TIME})){0,3}$`,
@@ -5101,9 +5106,10 @@ export function supplierMentionsIn(text: string): string[] {
   return [...out, ...punctuatedSupplierMentions(scanned, out), ...payees];
 }
 
-/* A payee after a payment verb and its figure ("paid 50k to Musa", "sent 50,000 to Musa Bello"). */
+/* A payee after a past payment verb and its figure ("paid 50k to Musa", "sent 50,000 to Musa Bello").
+ * A promise ("will pay 20k to Musa") offers none (independent review of #449 at a5e2049). */
 const PAID_TO_NAME =
-  /(?<![\p{L}\p{N}])(?:paid|pay|sent|send|transferred|transfer)\s+[^\s.]{1,24}(?:\s+[^\s.]{1,24}){0,3}?\s+to\s+(\p{L}+(?:[-'’]\p{L}+)*(?:\s+(?!from(?![\p{L}\p{N}]))(?:\p{L}+(?:[-'’]\p{L}+)*|&(?=\s+\p{L}))){0,11})/giu;
+  /(?<![\p{L}\p{N}])(?:paid|sent|transferred)\s+[^\s.]{1,24}(?:\s+[^\s.]{1,24}){0,3}?\s+to\s+(\p{L}+(?:[-'’]\p{L}+)*(?:\s+(?!from(?![\p{L}\p{N}]))(?:\p{L}+(?:[-'’]\p{L}+)*|&(?=\s+\p{L}))){0,11})/giu;
 
 /* A word of a supplier's name with its own punctuation ("(Nig)", "Ltd.", "Musa,"). */
 const PUNCTUATED_NAME_WORD = /^[\p{L}\p{N}&().,'’-]+$/u;
