@@ -232,3 +232,16 @@ describe('re-review of #449 at a9e902f', () => {
     expect(correctionCarriesAnotherRecord(text, capsToBolaPaid40k, ['Bola'])).toBe(true);
   });
 });
+
+/* Review of 3fb113d: someone brought in after the correcting pair, in the same clause. */
+describe('review of #449 at 3fb113d', () => {
+  it.each([
+    'No, Bola bought 4 caps not 3 for her husband who owes me 20k. I got 20k from him',
+    'No, Bola bought 4 caps not 3 her husband came. I received 40k from him',
+    'No, Bola bought 4 caps not 3 before my landlord came. I received 40k from him',
+    'No, Bola bought 4 caps not 3 with tunde. I got 40k from him',
+    'No, Bola bought 4 caps not 3 with her friend. I got 10k from them',
+  ])('%s is asked about', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBolaPaid40k, ['Bola'])).toBe(true);
+  });
+});
