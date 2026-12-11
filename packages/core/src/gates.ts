@@ -1928,7 +1928,14 @@ function pronounIsHeldCustomer(
   /* The clause before the receipt is the correction itself, with its correcting pair: a clause that
    * brings in someone else ("Bola came with ada", "Bola brought her mum") leaves the pronoun open
    * (re-review of #449 at a9e902f). */
-  if (!/(?<![\p{L}\p{N}])not\s+(?:₦|NGN|N)?\s*\d/iu.test(lastClause)) return false;
+  /* The clause ends at that pair: anyone brought in after it ("… not 3 with tunde", "… not 3 for
+   * her husband who owes me 20k") leaves the pronoun open (review of #449 at 3fb113d). */
+  if (
+    !/(?<![\p{L}\p{N}])not[^\S\n]+(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?$/iu.test(
+      lastClause,
+    )
+  )
+    return false;
   const last = lastClause.toLowerCase().split(/\s+/u);
   return parties.some(
     (party) =>
