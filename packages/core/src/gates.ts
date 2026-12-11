@@ -1523,6 +1523,13 @@ const OWN_DESTINATION = new RegExp(
   String.raw`\s(?:to|into)\s(?:me|us|(?:my|our)\s(?:own\s)?(?:account|bank|acct|shop|business|store|pos|wallet)(?:\s(?:account|bank|acct|wallet))?)(?=(?:\s+(?:cash|transfer|pos|already|in\s+full|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|(?:in|by|via|through|with|using)\s+${PAYMENT_CHANNEL}))*${PAYMENT_CLOSING}[\s,.;!:&-]*$)`,
   'iu',
 );
+/* The merchant's own account as the source of a payment out ("paid 6k from my account", "from my
+ * bank account"; Codex on #449 at 07e4db8), read as `OWN_DESTINATION` is for a payment in: only the
+ * merchant's own ("my", "our"), never someone else's account. */
+const OWN_SOURCE = new RegExp(
+  String.raw`\s(?:from|out\sof)\s(?:my|our)\s(?:own\s)?(?:account|bank|acct|shop|business|store|pos|wallet)(?:\s(?:account|bank|acct|wallet))?(?=(?:\s+(?:cash|transfer|pos|already|in\s+full|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|(?:in|by|via|through|with|using)\s+${PAYMENT_CHANNEL}))*${PAYMENT_CLOSING}[\s,.;!:&-]*$)`,
+  'iu',
+);
 /* How a payment was made, after its figure ("in cash", "by transfer", "via GTBank", "using cash";
  * Codex on #449 at 514854e): no purpose or party. The channels are `PAYMENT_CHANNEL`'s, wherever the channel stands (Codex on #449 at
  * df1301c). */
@@ -1611,6 +1618,7 @@ function paysForStatedRecord(
    * own and stays another record (independent review of #449 at ec2bc6a). */
   if (ownPayment !== null && ownPayment !== MONEY_OUT && ownPayment !== NO_PAYMENT)
     paymentText = paymentText.replace(OWN_DESTINATION, '');
+  if (ownPayment === MONEY_OUT) paymentText = paymentText.replace(OWN_SOURCE, '');
   if (!(PAYMENT_VERB.test(segment.verb) || settles) || !PAYMENT_ONLY.test(paymentText))
     return false;
   if (ownPayment && (settles ? ownPayment === NO_PAYMENT : !ownPayment.test(segment.verb)))
@@ -3796,11 +3804,20 @@ function opensNextCorrection(
   /* An article before the item names nothing ("bought the fuel for 6k" beside "fuel for generator";
    * Codex on #449 at a68bd8b); an article alone stays as it was read. */
   const ownItem = ownWords?.[1]?.replace(/^(?:the|a|an)\s+(?=\p{L})/iu, '');
+  /* The draft's own purpose after "for" or "on" ("No, I paid for fuel 6k not 5k" beside a fuel
+   * expense; Codex on #449 at 07e4db8), as "paid 6k for fuel" is read after the figure. Only the
+   * stored purpose: "paid for rent 6k" beside fuel is something else. */
+  const ownPurpose = /^(?:for|on)\s+(?:(?:the|a|an|my|our)\s+)?(\p{L}.*)$/iu.exec(
+    ownItem ?? '',
+  )?.[1];
   const leadIsOwnItem =
     !!held &&
     !!ownWords &&
     (itemWordsHeld(ownItem, held.words) ||
-      (held.figures !== null && itemWordsHeld(ownItem, held.descriptionWords)));
+      (held.figures !== null && itemWordsHeld(ownItem, held.descriptionWords)) ||
+      (ownPurpose !== undefined &&
+        (itemWordsHeld(ownPurpose, held.words) ||
+          (held.figures !== null && itemWordsHeld(ownPurpose, held.descriptionWords)))));
   /* Or the draft's own customer as the sale's indirect object: "No, I sold Bola 4 caps not 3" beside
    * Bola's sale is "sold 4 caps to Bola" (Codex on #449 at f550fa0). Only the draft's own names and
    * only with a sale's own verb: "sold Ada 4 caps" or "paid Bola 6k" is still something else. */
@@ -4242,10 +4259,21 @@ function nounClauseEndsAtPair(
 const JOINED_PAYMENT_TAIL =
   /(?:,|\s(?:and|then))\s+((?:(?:i|we)\s+(?:also\s+)?)?(?:paid|pay|pays)(?:\s[^,.;!?\n]*)?)[\s.!]*$/iu;
 
+/* The comma between a figure and a bare method that ends the message ("not 5k, cash", "6k, by
+ * transfer"), with only a closing after it. The figure is read behind the comma, so each comma is
+ * tried once. */
+const COMMA_BARE_METHOD_TAIL = new RegExp(
+  String.raw`(?<=\d(?:[^\S\n]*[km])?(?:[^\S\n]+naira)?)[^\S\n]*,(?=(?:[^\S\n]+(?:cash|transfer|pos|(?:in|by|via|through|with|using)[^\S\n]+${PAYMENT_CHANNEL})(?![\p{L}\p{N}]))+${PAYMENT_CLOSING}[\s.!]*$)`,
+  'iu',
+);
+
 /** The message with a trailing payment-method-only follow-up joined by "and", "then" or a comma
  * ("No, I spent 6k on fuel not 5k and paid in cash") written as its own sentence, which is already
  * read as the record's own payment. Anything with a figure, party or purpose is left as it is. */
 function methodFollowUpAsSentence(text: string): string {
+  /* A bare method after a comma at the message's end ("No, I spent 6k on fuel not 5k, cash"; Codex
+   * on #449 at 07e4db8) is read as it is without the comma ("… not 5k cash"). */
+  text = text.replace(COMMA_BARE_METHOD_TAIL, '');
   const tail = JOINED_PAYMENT_TAIL.exec(text);
   if (!tail || tail.index === 0) return text;
   const clause = tail[1]!.replace(/^(?:(?:i|we)\s+(?:also\s+)?)/iu, '');
@@ -5170,7 +5198,9 @@ function heldNamesWithVerbsFused(
     if (name.length < 2 || !name.some((w) => RECORD_VERB_WORD.test(w) || NAME_BREAK_WORD.test(w)))
       continue;
     const whole = new RegExp(
-      String.raw`(?<![\p{L}\p{N}])${name.join(String.raw`[^\S\n]+`)}(?:e?s)?(?![\p{L}\p{N}])`,
+      /* The name's words as the message may join them: space, or the punctuation the stored name
+       * may carry ("order-books", "pre-order books"; Codex on #449 at 296ba1c). */
+      String.raw`(?<![\p{L}\p{N}])${name.join(String.raw`(?:[^\S\n]*[-\u2010-\u2014/'’.][^\S\n]*|[^\S\n]+)`)}(?:e?s)?(?![\p{L}\p{N}])`,
       'giu',
     );
     const joined = name.join('');
@@ -5481,11 +5511,17 @@ const PASSIVE_CHARGE =
 
 /* A payment noun between a payment verb and its figure ("I received payment of 50k", "received a
  * payment of ₦50,000"; Codex on #449 at 685b20d), and "made a payment of", read as the verb alone, as
- * `opensNextCorrection` already reads one in a correction's own head. Only "a" or "the" may stand
+ * `opensNextCorrection` already reads one in a correction's own head. "A bank transfer of 40k" is
+ * the same payment by its method (Codex on #449 at 296ba1c). Only "a" or "the" may stand
  * before the noun: "another payment of 50k" is still a payment of its own. The space before the figure
  * is one run, so a long run is read in linear time (independent review of #449 at 4a20beb). */
 const PAYMENT_NOUN_OF =
-  /(?<![\p{L}\p{N}])(received|receive|receives|got|collected|paid|pay|pays|(?:made|make|makes))[^\S\n]+(?:(?:a|the)[^\S\n]+)?(?:payment|deposit)[^\S\n]+of(?=[^\S\n]*(?:(?:₦|NGN|N)[^\S\n]*)?\d)/giu;
+  /(?<![\p{L}\p{N}])(received|receive|receives|got|collected|paid|pay|pays|(?:made|make|makes))[^\S\n]+(?:(?:a|the)[^\S\n]+)?(?:payment|deposit|(?:bank[^\S\n]+)?transfer)[^\S\n]+of(?=[^\S\n]*(?:(?:₦|NGN|N)[^\S\n]*)?\d)/giu;
+/* An order placed or made ("Bola placed an order for 4 caps", "made an order for"; Codex on #449 at
+ * 07e4db8), read as the verb "ordered" it states, so the noun "order" is not read as a record verb
+ * with "an" as its subject. Whatever follows is still read as after "ordered". */
+const PLACED_ORDER_FOR =
+  /(?<![\p{L}\p{N}])(?:placed|made|put[^\S\n]+in)[^\S\n]+(?:an|the|a|my|her|his|their)[^\S\n]+order[^\S\n]+for(?![\p{L}\p{N}])/giu;
 /* A labelled paid amount ("Total paid is 40k", "Amount paid was ₦40,000", "Total amount paid: 40k";
  * Codex on #449 at 923c7fa; the bare "Paid: 40k", Codex on #449 at 663efbf) is read as the bare "paid 40k" it states, which is read as the record's
  * own payment as before. Only a label, never a payer, stands before "paid"; a purpose, a party or a
@@ -5550,6 +5586,7 @@ export function correctionCarriesAnotherRecord(
   /* With a space after it, so "paid=40k" is read as "paid 40k" and what follows is still read
    * (independent review of #449 at d1e098e). */
   text = text.replace(LABELLED_PAID, 'paid ');
+  text = text.replace(PLACED_ORDER_FOR, 'ordered');
   ({ text, stored } = heldSupplierSetAside(text, stored));
   text = withoutUseFieldDirective(text);
   text = text.replace(LABEL_MARK_BEFORE_COLON, '$1').replace(LABEL_BEFORE_DEBT, '$1 ');
