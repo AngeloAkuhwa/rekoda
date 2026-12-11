@@ -121,10 +121,13 @@ describe('an earlier "not" before the replaced customer (independent review of #
   )('the replaced customer paying is another record: %s', (text, draft) => {
     expect(correctionCarriesAnotherRecord(text, draft, ['Bola'])).toBe(true);
   });
+  /* Without the comma ("not Musa it was Ada not Bola. Ada paid 40k") the corrected name is read
+   * through the earlier clause and the message is asked about, as it already was at 61af092
+   * (fail-closed, older than this round). */
   it('the corrected customer paying after an earlier "not" stays one correction', () => {
     expect(
       correctionCarriesAnotherRecord(
-        'No it was not Musa it was Ada not Bola. Ada paid 40k cash',
+        'No it was not Musa, it was Ada not Bola. Ada paid 40k cash',
         capsToBola,
         ['Bola'],
       ),

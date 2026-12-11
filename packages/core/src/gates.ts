@@ -4522,12 +4522,15 @@ function withCorrectedCustomer(text: string, record: HeldRecord): HeldRecord {
   const corrected: string[][] = [];
   /* The corrected name whole, of up to eight words as "customer is" reads it ("it was Ada Ige not
    * Bola"; Codex on #449 at 92811e4; "it was Ada Ngozi Ige Okafor not Bola"; Codex on #449 at
-   * 2dba92a), without the words that introduce it. */
+   * 2dba92a), without the words that introduce it. The words after "not" are only looked at, never
+   * consumed, so an earlier "not" cannot swallow a later "not Bola" ("it was not Musa it was Ada not
+   * Bola"; independent review of #449 at 64f9fba). */
   for (const m of text.matchAll(
-    /(?<![\p{L}\p{N}'’-])(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,9})[^\S\n]*,?[^\S\n]+not[^\S\n]+(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,9})(?![\p{L}\p{N}])/giu,
+    /(?<![\p{L}\p{N}'’-])(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,9})[^\S\n]*,?[^\S\n]+not[^\S\n]+(?=(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,9})(?![\p{L}\p{N}]))/giu,
   )) {
     /* The held name whole, of up to ten words ("Ada not Bola Ade Ige"; Codex on #449 at 89347bd;
-     * "Ada not Bola Ade Ige Okafor"; Codex on #449 at d386adb), a hyphen or an apostrophe part of it ("Ada not O'Neil"; Codex on #449 at a68bd8b). */
+     * "Ada not Bola Ade Ige Okafor"; Codex on #449 at d386adb), a hyphen or an apostrophe part of
+     * it ("Ada not O'Neil"; Codex on #449 at a68bd8b). */
     if (heldNamePrefix(m[2]!, heldNames) === null) continue;
     /* Read as held and payer names are, a hyphen or an apostrophe parting words ("Ada-Marie",
      * "O’Neil"; Codex on #449 at c5f075f). */
@@ -4615,16 +4618,17 @@ function replacedCustomerPays(text: string, record: HeldRecord): boolean {
   const heldNames = new Set(party.map((name) => name.join(' ')));
   const replaced: { name: string; from: number }[] = [];
   for (const m of text.matchAll(
-    /(?<![\p{L}\p{N}])not[^\S\n]+(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,9})(?![\p{L}\p{N}])/giu,
+    /(?<![\p{L}\p{N}])not[^\S\n]+(?=(\p{L}+(?:[-'’]\p{L}+)*(?:[^\S\n]+\p{L}+(?:[-'’]\p{L}+)*){0,9})(?![\p{L}\p{N}]))/giu,
   )) {
     /* A hyphen or an apostrophe is part of the replaced name, as in `withCorrectedCustomer` ("not
-     * O'Neil"; Codex on #449 at a68bd8b). */
+     * O'Neil"; Codex on #449 at a68bd8b). The name is looked ahead at, never consumed, so every
+     * "not" is read (independent review of #449 at 64f9fba). */
     const held = heldNamePrefix(m[1]!, heldNames);
     if (held === null) continue;
     /* Read on from the end of the held name, not of the words captured after it. Every held name
      * is the replaced customer's, so any of them paying is ("not Ada-Marie. Ada paid 30k" beside
      * Ada-Marie, also held as Ada; independent review of #449 at 79ccce3), as for "customer is". */
-    const groupStart = m.index + m[0].length - m[1]!.length;
+    const groupStart = m.index + m[0].length;
     for (const name of heldNames) replaced.push({ name, from: groupStart + held.end });
   }
   for (const m of text.matchAll(
