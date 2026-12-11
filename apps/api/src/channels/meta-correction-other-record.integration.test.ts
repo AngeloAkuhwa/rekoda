@@ -282,6 +282,41 @@ describe('CG5: a correction that also states another record (OD-79)', () => {
    * its match key keeps the punctuation, so the handler must offer the name as typed for the stored
    * supplier id to be recognised. Before the fix only "Musa", "Musa Nig" ... were offered, none
    * matched, and the purchase's own correction was asked about. */
+  /* The purchase's own supplier named only as its payment's payee (Codex on #449 at cc2a06d). The
+   * stored draft keeps only the supplier's vault id, so the payee must be offered for the match-key
+   * lookup; before the fix only names after "from" were, and this correction was asked about. */
+  it.each([
+    ['PAYEE', 'No, I bought 12 ankara not 10. I paid 50k to Musa', 'Musa', true],
+    ['PAYEE-OTHER', 'No, I bought 12 ankara not 10. I paid 50k to Tunde', 'Tunde', false],
+  ])('%s: %j beside the purchase from Musa', async (id, text, payee, replaces) => {
+    const business = await seed();
+    const fromMusa = { ...TEN_ANKARA, supplierMention: 'Musa' };
+    await send('bought 10 ankara from Musa for 50k cash', `wamid.OR-PAY-${id}`, fromMusa);
+    const before = await drafts(business.id);
+    expect(before.map((r) => r.state)).toEqual(['pending']);
+    expect(before[0]!.command).toMatchObject({ supplierMention: null });
+    await send(text, `wamid.OR-PAY-${id}-FIX`, {
+      ...fromMusa,
+      supplierMention: payee,
+      quantity: 12,
+    });
+    if (replaces) {
+      expect(stubSender.lastText).not.toBe(replies.correctionNotClear().text);
+      const rows = await drafts(business.id);
+      expect(rows.map((r) => `${r.intent}:${r.state}`)).toEqual([
+        'RecordPurchase:superseded',
+        'RecordPurchase:pending',
+      ]);
+      expect(rows[1]!.command).toMatchObject({
+        quantity: 12,
+        supplierId: (before[0]!.command as { supplierId: string }).supplierId,
+      });
+    } else {
+      expect(stubSender.lastText).toBe(replies.correctionNotClear().text);
+      expect(await drafts(business.id)).toEqual(before);
+    }
+  });
+
   it.each([
     ['PAREN', 'Musa (Nig) Ltd', 'No, I bought 12 ankara from Musa (Nig) Ltd not 10', true],
     ['STOP', 'Musa Trading Ltd.', 'No, I bought 12 ankara from Musa Trading Ltd. not 10', true],
