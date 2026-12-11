@@ -1414,7 +1414,7 @@ export function correctionHoldsOtherFigures(
 }
 
 /* A verb that states a record of its own: a sale, a payment, a purchase, an expense or an order. */
-const RECORD_VERBS = String.raw`(?:sold|sell|sells|selling|paid|pay|pays|bought|buy|buys|purchased|purchase|spent|spend|spends|ordered|order|orders|received|receive|receives|collected|collect|collects|charged|charge|invoiced|invoice|transferred|transfer|transfers|sent|send|sends|took|take|takes|taking(?![^\S\n,]+(?:cash|transfer|bank|pos|card))|gave|give|gives|got|get|gets|used|use|uses|using(?![^\S\n,]+(?:cash|transfer|bank|pos|card))|refunded|refund|refunds|lent|lend|lends|borrowed|borrow|borrows|returned|return|returns|added|add|adds|removed|remove|removes|spending|paying|buying|receiving|collecting|settled|settles|settle|settling|cleared|clears|clear|clearing|supplied|supply|supplying|restocked|restock|restocks|transferring|sending|refunding|giving|lending|borrowing|charges|charging|invoices|invoicing|purchases|purchasing|ordering|returning|adding|removing|restocking)`;
+const RECORD_VERBS = String.raw`(?:sold|sell|sells|selling|paid|pay|pays|bought|buy|buys|purchased|purchase|spent|spend|spends|ordered|order|orders|received|receive|receives|collected|collect|collects|charged|charge|invoiced|invoice|transferred|transfer|transfers|sent|send|sends|deposited|deposits|depositing|took|take|takes|taking(?![^\S\n,]+(?:cash|transfer|bank|pos|card))|gave|give|gives|got|get|gets|used|use|uses|using(?![^\S\n,]+(?:cash|transfer|bank|pos|card))|refunded|refund|refunds|lent|lend|lends|borrowed|borrow|borrows|returned|return|returns|added|add|adds|removed|remove|removes|spending|paying|buying|receiving|collecting|settled|settles|settle|settling|cleared|clears|clear|clearing|supplied|supply|supplying|restocked|restock|restocks|transferring|sending|refunding|giving|lending|borrowing|charges|charging|invoices|invoicing|purchases|purchasing|ordering|returning|adding|removing|restocking)`;
 const RECORD_VERB_AT = new RegExp(
   String.raw`(?<![\p{L}\p{N}])${RECORD_VERBS}(?![\p{L}\p{N}])`,
   'giu',
@@ -1422,8 +1422,10 @@ const RECORD_VERB_AT = new RegExp(
 /* The first record verb in a text. */
 const RECORD_VERB_FIRST = new RegExp(RECORD_VERB_AT.source, 'iu');
 /* The verbs that say money moved for a record already stated ("sold 3 wigs for 90k, she paid 50k"). */
+/* A deposit is a payment too ("Ada deposited 6k into my account"; Codex on #449 at 9fa85dc). The
+ * bare "deposit" is left out: it is as often the noun ("deposit was 20k"). */
 const PAYMENT_VERB =
-  /^(?:paid|pay|pays|paying|transferred|transfer|transfers|transferring|sent|send|sends|sending|received|receive|receives|receiving|collected|collect|collects|collecting)$/iu;
+  /^(?:paid|pay|pays|paying|transferred|transfer|transfers|transferring|sent|send|sends|sending|deposited|deposits|depositing|received|receive|receives|receiving|collected|collect|collects|collecting)$/iu;
 /* Words that may stand before a bare count or amount ("at 50", "for 90", "not 3"). */
 const FIGURE_LEAD =
   /^(?:at|for|of|is|was|were|be|not|paid|price|amount|total|each|x|now|only|just|about|around|plus|and|then|no|sorry|it|ngn|n|naira)$/iu;
@@ -4013,8 +4015,18 @@ const SETTLES = /^(?:settled|settle|settles|settling|cleared|clear|clears|cleari
 const CUSTOMER_BUYS =
   /^(?:bought|buy|buys|buying|purchased|purchase|purchases|purchasing|took|take|takes|taking)$/iu;
 /** Whether the subject before a head is the held customer by name ("Bola bought 3 caps"). */
-function customerSubject(before: string, held: HeldRecord | null): boolean {
-  const payer = payerSpan(before).words;
+/* A progressive auxiliary before a gerund is no part of the name ("Bola is buying 4 caps not 3",
+ * "Bola has been buying"; Codex on #449 at 9fa85dc), as `headSubject` reads it. */
+function customerSubject(before: string, held: HeldRecord | null, verb: string): boolean {
+  let subject = before;
+  if (/ing$/iu.test(verb)) {
+    for (;;) {
+      const aux = /(?<![\p{L}\p{N}])(\p{L}+)[^\S\n]*$/u.exec(subject);
+      if (!aux || !(PROGRESSIVE_AUXILIARY.test(aux[1]!) || SUBJECT_FILLER.test(aux[1]!))) break;
+      subject = subject.slice(0, aux.index);
+    }
+  }
+  const payer = payerSpan(subject).words;
   return payer.length > 0 && isParty(payer, held?.party);
 }
 
@@ -5281,6 +5293,12 @@ const PAYEE_QUALIFIERS = String.raw`(?:[^\S\n]+(?:cash|transfer|pos|(?:in|by|via
  * 923c7fa), so that is still asked about. */
 const PAYEE_QUALIFIED_END = String.raw`[^\S\n]*(?:[.;!?]|$|,[^\S\n]*(?:thanks|thank[^\S\n]+(?:you|u)|thx|please|pls|abeg|o|oh|sir|ma)(?![\p{L}\p{N}])[^\S\n]*(?:[.;!?]|$))`;
 
+/* The figure the payee's payment corrects, straight after the name or the figure ("I paid Musa 50k
+ * not 40k", "I paid 50k to Musa, not 40k"; Codex on #449 at 9fa85dc): the payment's own correcting
+ * phrase, read as it is read with no payee ("I paid 50k not 40k"). It is left in the text. One way to
+ * read each run of space, so a long run is read in linear time. */
+const PAYEE_CORRECTED = String.raw`(?:(?:[^\S\n]+(?:,[^\S\n]*)?|,[^\S\n]*)(?:not|instead[^\S\n]+of|rather[^\S\n]+than)[^\S\n]+(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?(?![\p{L}\p{N}]))?`;
+
 /** The message with the waiting purchase's own supplier, named after "from", read as one plain word,
  * and the draft with that word as its supplier. The name is the supplier's own however it is spelt:
  * an ampersand ("Musa & Sons") is no joiner and a number word ("Two Brothers") no quantity (Codex on
@@ -5325,7 +5343,7 @@ function heldSupplierSetAside(
    * the clause: a comma there may lead a record with no figure ("… by transfer, bought rice";
    * independent review of #449 at 3b00748), so that is still asked about. */
   const payee = new RegExp(
-    String.raw`(?<![\p{L}\p{N}])((?:paid|pay|sent|transferred)[^\S\n]+(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?)[^\S\n]+to[^\S\n]+${words.join(joiner)}(?=[^\S\n]*(?:[.,;!?]|$)|${PAYEE_QUALIFIERS}${PAYEE_QUALIFIED_END})`,
+    String.raw`(?<![\p{L}\p{N}])((?:paid|pay|sent|transferred)[^\S\n]+(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?)[^\S\n]+to[^\S\n]+${words.join(joiner)}(?=${PAYEE_CORRECTED}(?:[^\S\n]*(?:[.,;!?]|$)|${PAYEE_QUALIFIERS}${PAYEE_QUALIFIED_END}))`,
     'giu',
   );
   /* The same payment with the stored supplier named before its figure ("I paid Musa 40k"; Codex on
@@ -5336,7 +5354,7 @@ function heldSupplierSetAside(
    * The method is left in the text, so "I paid 40k cash" is read as the main reader reads it. Another payee ("paid Ade 40k", "paid Musa Bello 40k") or more after the figure or its
    * method ("… 40k for rice", "… 40k cash for rice") is read as before. */
   const payeeFirst = new RegExp(
-    String.raw`(?<![\p{L}\p{N}])(paid|pay|sent|transferred)[^\S\n]+${words.join(joiner)}[^\S\n]+((?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?)(?=[^\S\n]*(?:[.,;!?]|$)|${PAYEE_QUALIFIERS}${PAYEE_QUALIFIED_END})`,
+    String.raw`(?<![\p{L}\p{N}])(paid|pay|sent|transferred)[^\S\n]+${words.join(joiner)}[^\S\n]+((?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?)(?=${PAYEE_CORRECTED}(?:[^\S\n]*(?:[.,;!?]|$)|${PAYEE_QUALIFIERS}${PAYEE_QUALIFIED_END}))`,
     'giu',
   );
   const head = text.slice(0, MAX_OTHER_RECORD_TEXT);
@@ -5365,7 +5383,7 @@ const PASSIVE_CHARGE =
  * before the noun: "another payment of 50k" is still a payment of its own. The space before the figure
  * is one run, so a long run is read in linear time (independent review of #449 at 4a20beb). */
 const PAYMENT_NOUN_OF =
-  /(?<![\p{L}\p{N}])(received|receive|receives|got|collected|paid|pay|pays|(?:made|make|makes))[^\S\n]+(?:(?:a|the)[^\S\n]+)?payment[^\S\n]+of(?=[^\S\n]*(?:(?:₦|NGN|N)[^\S\n]*)?\d)/giu;
+  /(?<![\p{L}\p{N}])(received|receive|receives|got|collected|paid|pay|pays|(?:made|make|makes))[^\S\n]+(?:(?:a|the)[^\S\n]+)?(?:payment|deposit)[^\S\n]+of(?=[^\S\n]*(?:(?:₦|NGN|N)[^\S\n]*)?\d)/giu;
 /* A labelled paid amount ("Total paid is 40k", "Amount paid was ₦40,000", "Total amount paid: 40k";
  * Codex on #449 at 923c7fa) is read as the bare "paid 40k" it states, which is read as the record's
  * own payment as before. Only a label, never a payer, stands before "paid"; a purpose, a party or a
@@ -6037,7 +6055,7 @@ function carriesAnotherRecord(
         opensNextCorrection(
           last.text,
           wordsOnly,
-          customerSubject(slice.slice(0, slice.length - last.text.length), record),
+          customerSubject(slice.slice(0, slice.length - last.text.length), record, last.verb),
         )
       ) {
         slice = slice.slice(0, slice.length - last.text.length);
@@ -6081,7 +6099,7 @@ function carriesAnotherRecord(
     opensNextCorrection(
       last.text,
       held,
-      customerSubject(opening.slice(0, opening.length - last.text.length), record),
+      customerSubject(opening.slice(0, opening.length - last.text.length), record, last.verb),
     )
   ) {
     opening = opening.slice(0, opening.length - last.text.length);
