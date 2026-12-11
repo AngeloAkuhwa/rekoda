@@ -5270,9 +5270,11 @@ function heldSupplierSetAside(
   };
 }
 
-/* The merchant charged: "I was charged", "we were charged", "got charged", "they charged me". */
+/* The merchant charged, with the merchant named: "I was charged", "we got charged", "they charged
+ * me". A subjectless "6k has been charged" is left to the compound passive checks (independent
+ * review of #449 at 3d8d79c). */
 const PASSIVE_CHARGE =
-  /(?<![\p{L}\p{N}])(?:(?:i|we)[^\S\n]+)?(?:was|were|got|get|gets|(?:has|have|had)[^\S\n]+been)[^\S\n]+charged(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])(?:(?:they|he|she|it)[^\S\n]+)?charged[^\S\n]+(?:me|us)(?![\p{L}\p{N}])/giu;
+  /(?<![\p{L}\p{N}])(?:i|we)[^\S\n]+(?:was|were|got|get|gets|(?:has|have|had)[^\S\n]+been)[^\S\n]+charged(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])(?:(?:they|he|she|it)[^\S\n]+)?charged[^\S\n]+(?:me|us)(?![\p{L}\p{N}])/giu;
 
 export function correctionCarriesAnotherRecord(
   text: string,
