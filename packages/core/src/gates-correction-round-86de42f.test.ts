@@ -157,3 +157,60 @@ describe('the order named without a determiner (Codex on #449 at 86de42f)', () =
     expect(correctionCarriesAnotherRecord(text, capsOrder, [])).toBe(true);
   });
 });
+
+/* Independent review of d1e098e: three fail-opens the fixes above opened, and one MINOR. */
+const fuelDraft = fuel;
+describe('independent review of #449 at d1e098e', () => {
+  it.each([
+    [
+      'a label with no space',
+      'No, Bola bought 4 caps not 3. paid=40k & rent 5k',
+      capsToBolaPaid40k,
+    ],
+    [
+      'a colon with no space',
+      'No, Bola bought 4 caps not 3. paid:40k & rent 5k',
+      capsToBolaPaid40k,
+    ],
+    ['a label beside an expense', 'No, fuel 6k not 5k. Paid:6k also rent 5k', fuel],
+    [
+      'a labelled total beside an expense',
+      'No, fuel 6k not 5k. Total paid:6k also rent 5k',
+      fuelDraft,
+    ],
+    [
+      'another person came',
+      'No, 4 caps not 3. My landlord came, I received 10k from him',
+      capsToBolaPaid40k,
+    ],
+    [
+      'a supplier delivered',
+      'No, 4 caps not 3. Musa delivered rice, I received 40k from him',
+      capsToBolaPaid40k,
+    ],
+    [
+      'a relative visited',
+      'No, 4 caps not 3. My brother visited and I received 40k from him',
+      capsToBolaPaid40k,
+    ],
+    [
+      'another customer came',
+      'No, Bola bought 4 caps not 3. Ada came, I received 40k from her',
+      capsToBolaPaid40k,
+    ],
+    [
+      'another customer first',
+      'Ada came. No, Bola bought 4 caps not 3. I received 40k from her',
+      capsToBolaPaid40k,
+    ],
+    ['an order placed', 'No, 4 caps not 3. Order was placed for 2 bags', capsOrder],
+    ['an order made', 'No, 4 caps not 3. Order was made for 5 shoes', capsOrder],
+    ['an order taken', 'No, 4 caps not 3. Order was taken for Ada: 2 bags for 10k', capsOrder],
+    ['an order for another customer', 'No, 4 caps not 3. Ada: order is 2 bags', capsOrder],
+    ['a loan', 'No, Bola gave me 60k not 50k as loan', bolaPaid50k],
+    ['a gift', 'No, Bola gave me 60k not 50k as a gift', bolaPaid50k],
+    ['goods given too', 'No, Bola gave me 60k not 50k, gave me a phone', bolaPaid50k],
+  ])('%s is asked about', (_label, text, draft) => {
+    expect(correctionCarriesAnotherRecord(text, draft, ['Bola', 'Ada'])).toBe(true);
+  });
+});
