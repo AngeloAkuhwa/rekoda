@@ -35,6 +35,11 @@ describe('a payment channel after the stored supplier named as payee (Codex on #
     'No, 12 not 10. I paid 40k to Musa by transfer. Rent 5k',
     'No, 12 not 10. I paid 40k to Ade by transfer',
     'No, 12 not 10. I paid 40k to Musa Bello by transfer',
+    /* A record with no figure after the method and a comma (independent review of 3b00748). */
+    'No, 12 not 10. I paid 40k to Musa by transfer, bought rice',
+    'No, 12 not 10. I paid 40k to Musa by transfer, paid Ade',
+    'No, 12 not 10. I sent 40k to Musa through GTBank, bought rice',
+    'No, price was 60k not 50k. Paid 40k to Musa by transfer, sold caps',
   ])('another payee or more is still asked about: %s', (text) => {
     expect(correctionCarriesAnotherRecord(text, ankaraFromMusa)).toBe(true);
   });
