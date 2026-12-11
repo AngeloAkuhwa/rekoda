@@ -1501,9 +1501,10 @@ const HEAD_AMOUNT_QUALIFIER = new RegExp(String.raw`(?:^|\s+)${AMOUNT_QUALIFIER}
 /* A part payment of the record's own total ("paid 40k deposit", "paid 40k upfront", "paid a 40k
  * deposit"): the record's own payment, never a second record (Codex on #449 at 0199d2a). */
 const PAYMENT_PART = String.raw`(?:(?:as\s+(?:a\s+|the\s+|my\s+)?)?(?:deposit|down\s*payment|part\s*payment)|upfront|up\s+front|in\s+advance)`;
-/* A comma may stand before how or when it was paid ("I paid 6k, cash"; Codex on #449 at 2601444). */
+/* A comma may stand before how or when it was paid ("I paid 6k, cash"; Codex on #449 at 2601444).
+ * "a" or "the" may point at the figure ("Bola paid the 40k in cash"; Codex on #449 at c8ebca7). */
 const PAYMENT_ONLY = new RegExp(
-  String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?(?:\s+${AMOUNT_QUALIFIER})?(?:\s+a(?=\s*(?:₦|NGN|N)?\s*\d))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?(?:(?:\s*,)?\s+(?:cash|transfer|pos|already|in\s+full|${PAYMENT_PART}|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|(?:in|by|via|through|with|using)\s+${PAYMENT_CHANNEL}|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|orders?|sale))))*(?:[\s,;.-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?)?${PAYMENT_CLOSING}[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
+  String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?(?:\s+${AMOUNT_QUALIFIER})?(?:\s+(?:a|the)(?=\s*(?:₦|NGN|N)?\s*\d))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?(?:(?:\s*,)?\s+(?:cash|transfer|pos|already|in\s+full|${PAYMENT_PART}|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|(?:in|by|via|through|with|using)\s+${PAYMENT_CHANNEL}|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|orders?|sale))))*(?:[\s,;.-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?)?${PAYMENT_CLOSING}[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
   'iu',
 );
 /* The merchant's own destination at the end of a payment, with what may close it, perhaps after when
@@ -5297,7 +5298,7 @@ export function correctionCarriesAnotherRecord(
    * correction only with nothing after the replaced figure: the trailing-record reader does not yet
    * see a record with no figure ("…, also bought rice", "… to Ada"), so these heads must not make that
    * reachable (independent review of #449 at f3e3029). */
-  if (compoundPassiveWithMore(text)) return true;
+  if (compoundPassiveWithMore(text, stored)) return true;
   if (newFormWithMore(text)) return true;
   return newHeadWithMore(text, stored);
 }
@@ -5396,11 +5397,11 @@ const COMPOUND_PASSIVE =
 /** Whether a compound passive head has anything but how it was paid after the last correcting pair:
  * those heads are one correction only with nothing after it, as `newHeadWithMore`'s heads are
  * (independent review of #449 at 352ba39). */
-function compoundPassiveWithMore(text: string): boolean {
+function compoundPassiveWithMore(text: string, stored?: Record<string, unknown>): boolean {
   if (!COMPOUND_PASSIVE.test(text)) return false;
   const last = lastCorrectingPair(text);
   if (last === 'ambiguous') return true;
-  if (!last) return !compoundPassiveSole(text);
+  if (!last) return !compoundPassiveSole(text, stored);
   return !onlyClosingLeft(text.slice(last.index + last[0].length).replace(NEW_HEAD_METHOD, ''));
 }
 
@@ -5409,13 +5410,23 @@ function compoundPassiveWithMore(text: string): boolean {
  * when it was paid, and a closing ("Sorry, 6k has been spent on fuel"; Codex on #449 at 0c3d668).
  * A joiner, a payee, a record verb or a second figure is still more. The purpose itself is the
  * ordinary restatement checks', as for "6k was spent on fuel". */
+/* An expense draft's stored description as its words in order, matched whole from where it starts
+ * (case aside, any run of space between its words). Null for any other draft. */
+function storedExpensePurpose(stored?: Record<string, unknown>): RegExp | null {
+  if (!stored || draftKind(stored) !== 'RecordExpense') return null;
+  const description = stored['description'];
+  if (typeof description !== 'string') return null;
+  const words = description.toLowerCase().match(/\p{L}+/gu) ?? [];
+  if (words.length === 0) return null;
+  return new RegExp(String.raw`^${words.join(String.raw`[^\S\n]+`)}(?![\p{L}\p{N}])`, 'iu');
+}
 const COMPOUND_PASSIVE_SOLE_JOINER =
   /^(?:and|also|then|plus|but|to|from|with|by|via|through|using|in)$/iu;
 const COMPOUND_PASSIVE_SOLE = new RegExp(
   String.raw`^\p{L}+(?:[^\S\n]+(?:on|for)[^\S\n]+(\p{L}+(?:[^\S\n]+\p{L}+){0,3}))?`,
   'iu',
 );
-function compoundPassiveSole(text: string): boolean {
+function compoundPassiveSole(text: string, stored?: Record<string, unknown>): boolean {
   const m = COMPOUND_PASSIVE.exec(text);
   if (!m) return false;
   /* One figure in the message: the head's own. */
@@ -5432,6 +5443,15 @@ function compoundPassiveSole(text: string): boolean {
   const lead = /^[^\S\n]+(?:on|for)[^\S\n]+(?:the[^\S\n]+)?/iu.exec(rest.slice(participle));
   if (!lead) return false;
   let at = participle + lead[0].length;
+  /* The expense's own stored purpose, whole and of any length, is the head's own ("6k has been spent
+   * on fuel for the office generator"; Codex on #449 at c8ebca7): only how it was paid and a closing
+   * may follow it. Any other purpose keeps the three-word limit below. */
+  const purpose = storedExpensePurpose(stored);
+  if (purpose) {
+    const own = purpose.exec(rest.slice(at));
+    if (own && onlyClosingLeft(rest.slice(at + own[0].length).replace(NEW_HEAD_METHOD, '')))
+      return true;
+  }
   for (let n = 0; n < 3; n += 1) {
     const word = /^\p{L}+/u.exec(rest.slice(at));
     if (!word || COMPOUND_PASSIVE_SOLE_JOINER.test(word[0]) || COMMA_LABEL_VERB.test(word[0]))
