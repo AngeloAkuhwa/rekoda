@@ -3093,6 +3093,10 @@ interface HeldRecord {
   /* Whether it is a sale with nothing paid, so "on credit" states its own payment (Codex on #449 at
    * b7ed937). */
   readonly onCredit?: boolean;
+  /* Each item name with punctuation of its own ("caps (red)", "rice & beans", "rice/beans"),
+   * lowercased with its spaces collapsed, so the whole name as typed is the draft's own item (Codex
+   * on #449 at cc2a06d). */
+  readonly punctuatedNames?: readonly string[];
 }
 
 interface HeldLine {
@@ -3156,6 +3160,9 @@ function heldRecord(
       .map((name) => name.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])
       .filter((ws) => ws.some((w) => /\d/u.test(w)) && ws.some((w) => /\p{L}/u.test(w))),
     figures: draftFigures(command),
+    punctuatedNames: names
+      .map(punctuatedNameKey)
+      .filter((name) => /[^\p{L}\s'’-]/u.test(name) && /\p{L}/u.test(name)),
     words,
     names: names
       .map((name) => name.toLowerCase().match(/\p{L}+/gu) ?? [])
@@ -3738,8 +3745,14 @@ function opensNextCorrection(
       : timeless;
   if (item === '' && timeless !== '') return true;
   if (HELD_WORDS.test(item) && itemWordsHeld(item, held.words)) return true;
+  /* The whole held name with its own punctuation ("sold 4 caps (red) not 3"; Codex on #449 at
+   * cc2a06d), only exactly as the draft holds it. */
+  if (held.punctuatedNames?.includes(punctuatedNameKey(item))) return true;
   return ownQualifiedItem(item, verb, held);
 }
+
+/* An item name compared whole: lowercased, its spaces collapsed. */
+const punctuatedNameKey = (name: string): string => name.toLowerCase().trim().replace(/\s+/gu, ' ');
 
 /* After a corrected head's figure: its item words if any, then a purpose ("on fuel", "for the
  * fuel", "buying fuel", "to buy fuel"; Codex on #449 at 1ee8850), the customer the sale was made to
@@ -3809,9 +3822,6 @@ const withoutMethodBeforePurpose = (text: string): string =>
 
 /* A purchase's own payment state after the goods a head counts ("12 ankara on credit"). */
 const HEAD_ON_CREDIT = /(?:^|\s+)on\s+credit$/iu;
-/* A time qualifier after the item a head counts. */
-const HEAD_ITEM_TIME =
-  /\s+(?:today|yesterday|tonight|this\s+(?:morning|afternoon|evening|week)|last\s+(?:night|week))$/iu;
 /* What may follow a head's last figure about the payment itself: when ("now", "on Monday"; Codex on
  * #449 at acc5f96), how ("in cash"), and the merchant's own destination ("to me", "into my account"),
  * in any order (Codex on #449 at 8d94cb5). */
@@ -3819,6 +3829,9 @@ const HEAD_ITEM_TIME =
  * beside it changes nothing ("paid 6k via Opay yesterday not 5k"; Codex on #449 at 2c5b7a9). */
 const HEAD_PAYMENT_METHOD = String.raw`(?:cash|transfer|pos|(?:in|by|via|through|with|using)\s+${PAYMENT_CHANNEL})`;
 const HEAD_PAYMENT_TIME = String.raw`(?:${PAYMENT_WHEN}|(?:(?:on|last|this)\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY})`;
+/* A time qualifier after the item a head counts, in the vocabulary a payment's time is read in ("sold
+ * 4 caps on Monday not 3", "last month", "yesterday evening"; Codex on #449 at cc2a06d). */
+const HEAD_ITEM_TIME = new RegExp(String.raw`\s+${HEAD_PAYMENT_TIME}$`, 'iu');
 const HEAD_OWN_DESTINATION = String.raw`(?:(?:to|into)\s+(?:me|us|(?:my|our)\s+(?:own\s+)?(?:account|bank|acct|shop|business|store|pos|wallet)(?:\s+(?:account|bank|acct|wallet))?))`;
 const HEAD_TIME_TAIL = new RegExp(
   String.raw`^(?:${HEAD_PAYMENT_METHOD}|${HEAD_PAYMENT_TIME})(?:\s+(?:${HEAD_PAYMENT_METHOD}|${HEAD_PAYMENT_TIME})){0,3}$`,
@@ -4119,6 +4132,10 @@ function headSubject(rawBefore: string, held: HeldRecord | null, verb: string): 
    * were 4 not 3"; Codex on #449 at 0199d2a): a passive restatement of the waiting record, never
    * another party. Other goods ("the bags sold were 4") stay a record of their own. */
   if (held?.ownVerb?.test(verb) && heldGoodsSubject(words, held.names)) return true;
+  /* The payment's amount as the subject of its own passive receipt, after nothing but an opener ("No,
+   * the amount received was 50k not 40k"; Codex on #449 at cc2a06d): the record's own figure, never
+   * another receiver. A party before it ("the amount Tunde received") is still read as a party. */
+  if (/^(?:received|collected)$/iu.test(verb) && amountSubject(words)) return true;
   const last = words.at(-1) ?? '';
   const token = last.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
   /* A payer given as a label ("Ada: paid 50k not 40k") is checked like any named payer (Codex on
@@ -4179,6 +4196,17 @@ function headSubject(rawBefore: string, held: HeldRecord | null, verb: string): 
   return isParty(payerSpan(words.join(' ')).words, held?.party);
 }
 const HEAD_SUBJECT = /^(?:i|we|she|he|they|customer)$/iu;
+/** Whether the head's words are "amount" (or "money", "sum", "total"), perhaps after an article,
+ * with nothing before them but an opener or connector, and no punctuation inside (see
+ * `headSubject`). */
+function amountSubject(words: readonly string[]): boolean {
+  if (words.slice(1).some((word) => /[^\p{L}\p{N}]/u.test(word))) return false;
+  const tokens = words.map((word) => word.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase());
+  if (!/^(?:amount|money|sum|total)$/u.test(tokens.at(-1) ?? '')) return false;
+  const rest = tokens.slice(0, -1);
+  if (/^(?:the|my|our)$/u.test(rest.at(-1) ?? '')) rest.pop();
+  return rest.length === 0 || (rest.length === 1 && HEAD_CONNECTOR.test(rest[0]!));
+}
 /** Whether the head's words are one of the held item names, perhaps after an article, with nothing
  * before them but an opener or connector (see `headSubject`). */
 function heldGoodsSubject(
@@ -5051,19 +5079,31 @@ const MAX_SUPPLIER_NAME = 80;
 export function supplierMentionsIn(text: string): string[] {
   const out: string[] = [];
   const scanned = text.slice(0, MAX_OTHER_RECORD_TEXT);
-  for (const m of scanned.matchAll(FROM_NAME)) {
-    const words = m[1]!.split(/\s+/u);
-    for (let n = 1; n <= words.length && out.length < 12; n += 1) {
-      /* A name never ends at its ampersand ("Musa &"). */
-      if (words[n - 1] === '&') continue;
-      const name = words.slice(0, n).join(' ');
-      if (name.length > MAX_SUPPLIER_NAME) break;
-      out.push(name);
+  const runs = (pattern: RegExp, into: string[]): void => {
+    for (const m of scanned.matchAll(pattern)) {
+      const words = m[1]!.split(/\s+/u);
+      for (let n = 1; n <= words.length && into.length < 12; n += 1) {
+        /* A name never ends at its ampersand ("Musa &"). */
+        if (words[n - 1] === '&') continue;
+        const name = words.slice(0, n).join(' ');
+        if (name.length > MAX_SUPPLIER_NAME) break;
+        if (!out.includes(name) && !into.includes(name)) into.push(name);
+      }
+      if (into.length >= 12) break;
     }
-    if (out.length >= 12) break;
-  }
-  return [...out, ...punctuatedSupplierMentions(scanned, out)];
+  };
+  runs(FROM_NAME, out);
+  /* The purchase's own payment may name its supplier as the payee instead ("I paid 50k to Musa";
+   * Codex on #449 at cc2a06d), so those names are offered too, after every "from" name and at most
+   * twelve more. Only the one whose match key is the stored supplier's is ever handed on. */
+  const payees: string[] = [];
+  runs(PAID_TO_NAME, payees);
+  return [...out, ...punctuatedSupplierMentions(scanned, out), ...payees];
 }
+
+/* A payee after a payment verb and its figure ("paid 50k to Musa", "sent 50,000 to Musa Bello"). */
+const PAID_TO_NAME =
+  /(?<![\p{L}\p{N}])(?:paid|pay|sent|send|transferred|transfer)\s+[^\s.]{1,24}(?:\s+[^\s.]{1,24}){0,3}?\s+to\s+(\p{L}+(?:[-'’]\p{L}+)*(?:\s+(?!from(?![\p{L}\p{N}]))(?:\p{L}+(?:[-'’]\p{L}+)*|&(?=\s+\p{L}))){0,11})/giu;
 
 /* A word of a supplier's name with its own punctuation ("(Nig)", "Ltd.", "Musa,"). */
 const PUNCTUATED_NAME_WORD = /^[\p{L}\p{N}&().,'’-]+$/u;
@@ -5246,6 +5286,19 @@ const PROMISED_PAYMENT =
  * and bought rice", "… will pay the balance then I bought rice"), so these forms are one correction
  * only with nothing but how or when it was paid and a closing after them (independent review of #449
  * at 0afef4c). */
+/* Further corrections of the draft's own named fields after a comma method's correction, each a
+ * field label, its figure and its correcting pair ("…, cash, not 40k, price 60k not 50k"; Codex on
+ * #449 at cc2a06d), at most four. Only a named field: a payer, an item, a purpose or a bare figure
+ * after it is still more. The figures themselves are the earlier figure gates'. Built when first
+ * read, after `FIELD`. */
+let fieldCorrectionsRun: RegExp | null = null;
+const FIGURE_RUN = String.raw`(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?`;
+const namedFieldCorrections = (): RegExp =>
+  (fieldCorrectionsRun ??= new RegExp(
+    String.raw`^(?:[^\S\n]*[,.;]?[^\S\n]*(?:(?:and|&)[^\S\n]+)?(?:the[^\S\n]+)?${FIELD}[^\S\n]*:?[^\S\n]*${FIGURE_RUN}[^\S\n]+(?:not|instead[^\S\n]+of|rather[^\S\n]+than)[^\S\n]+${FIGURE_RUN}(?![\d,.]*\d)){1,4}`,
+    'iu',
+  ));
+
 function newFormWithMore(text: string): boolean {
   /* A figure in digits or in words ("six thousand, cash"), and a comma with or without a space
    * after it ("6k,cash"), as the corrected head reads them (independent review of #449 at
@@ -5266,7 +5319,8 @@ function newFormWithMore(text: string): boolean {
       .slice(m.index + m[0].length)
       .replace(commaMethodPair(), '')
       .replace((commaMethodOwnRun ??= new RegExp(`^${METHOD_RUN()}`, 'iu')), '')
-      .replace(COMMA_METHOD_BALANCE, '');
+      .replace(COMMA_METHOD_BALANCE, '')
+      .replace(namedFieldCorrections(), '');
     if (!onlyClosingLeft(rest)) return true;
   }
   const verb = new RegExp(RECORD_VERB_AT.source, 'iu');
