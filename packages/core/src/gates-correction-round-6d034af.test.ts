@@ -125,4 +125,30 @@ describe("the sale's own payment for its own goods named (Codex on #449 at b5980
   ])('another party, goods or record is still asked about: %s', (text) => {
     expect(correctionCarriesAnotherRecord(text, capsToBolaPaid40k, ['Bola'])).toBe(true);
   });
+  /* The held name inside a longer noun, or a payment with no payer named, may be the merchant's own
+   * spending (independent review of #449 at 62153b3). */
+  it.each([
+    'No, 4 not 3. Paid 40k for the caps restock',
+    'No, 4 not 3. Paid 40k for the caps restocking',
+    'No, 4 not 3. Paid 40k for the caps restock yesterday',
+    'No, 4 not 3. Paid 40k for the caps purchase',
+    'No, 4 not 3. Paid 40k for the caps order',
+    'No, 4 not 3. Bola paid 40k for the caps restock',
+  ])('a longer noun is still asked about: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBolaPaid40k, ['Bola'])).toBe(true);
+  });
+  const capsAndTransport = {
+    ...capsToBolaPaid40k,
+    items: [
+      { name: 'caps', quantity: 3, unitPrice: 40_000 },
+      { name: 'transport', quantity: 1, unitPrice: 2_000 },
+    ],
+  };
+  it.each([
+    'No, 4 not 3. Paid 2k for transport',
+    'No, 4 not 3. Sent 2k for transport',
+    'No, 4 not 3. Paid 40k for the caps',
+  ])('with no payer named it is still asked about: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsAndTransport, ['Bola'])).toBe(true);
+  });
 });
