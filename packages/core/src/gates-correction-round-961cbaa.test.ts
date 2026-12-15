@@ -123,3 +123,31 @@ describe('receiving the held goods as the purchase correction (Codex on #449 at 
     expect(correctionCarriesAnotherRecord(text, ankaraFromMusa, [])).toBe(true);
   });
 });
+
+describe('another payer or record the round-961cbaa readings must not take in (independent review of #449 at 3f0a381)', () => {
+  it.each([
+    "No, Ada and Bola didn't pay 40k. They paid 50k",
+    "No, Ada and Bola didn't pay 40k. She paid 50k",
+    "No, Ada & Bola didn't pay 40k. They paid 50k",
+    "No, Ada, Bola didn't pay 40k. They paid 50k",
+    "No, Ada or Bola didn't pay 40k. She paid 50k",
+    "No, Ada with Bola didn't pay 40k. They paid 50k",
+    "No, Mama Bola didn't pay 40k. She paid 50k",
+    "No, Ada's friend Bola didn't pay 40k. She paid 50k",
+    "No, Bola didn't pay 40k. They paid 50k",
+    'No, Bola paid 50k not 40k. Will paid the balance',
+    'No, Bola paid 50k not 40k. Will settled the balance',
+    'No, Bola paid 50k not 40k. Shall paid the balance',
+    'No, Bola paid 50k not 40k. Go paid the balance',
+  ])('a joint, other or past payer is still asked about: %s', (text) => {
+    expect(correctionCarriesAnotherRecord(text, capsToBolaPaid40k, ['Bola'])).toBe(true);
+  });
+  it.each([
+    'No, 12 not 10. I paid 40k to Musa, bought rice',
+    'No, 12 not 10. I paid Musa 40k, bought rice',
+    'No, 12 not 10. I paid forty thousand to Musa, bought rice',
+    'No, 12 not 10. I paid Musa forty thousand, bought rice',
+  ])("a figureless record after the stored supplier's payment is still asked about: %s", (text) => {
+    expect(correctionCarriesAnotherRecord(text, ankaraFromMusa, [])).toBe(true);
+  });
+});
