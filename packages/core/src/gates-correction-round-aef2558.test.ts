@@ -32,7 +32,7 @@ describe("an account type on the payer's own payment source (Codex on #449 at ae
 });
 
 describe("a money-worth phrase for the expense's own goods (Codex on #449 at aef2558)", () => {
-  it.each(['No, I bought 6k worth of fuel not 5k', 'No, I bought 6k of fuel not 5k'])(
+  it.each(['No, I bought 6k worth of fuel not 5k', 'No, I spent 6k worth of fuel not 5k'])(
     '%s is one correction',
     (text) => {
       expect(correctionCarriesAnotherRecord(text, generatorFuel, [])).toBe(false);
@@ -40,6 +40,7 @@ describe("a money-worth phrase for the expense's own goods (Codex on #449 at aef
   );
   it.each([
     'No, I bought 6k worth of rice not 5k',
+    'No, I bought 6k of fuel not 5k',
     'No, I bought 6k worth of fuel not 5k and rent 5k',
     'No, I bought 6k worth of fuel not 5k. Paid 2k for transport',
   ])('other goods or another record is still asked about: %s', (text) => {
