@@ -1842,6 +1842,8 @@ const RELATIVE_PAYER_CLEFT =
 /* The name in "Bola is the one who", "Bola was the one that", opening its clause. */
 const RELATIVE_PAYER_ONE =
   /(?:^|[,.;:!?\n])[^\S\n]*([\p{L}\p{N}_]+(?:[^\S\n]+[\p{L}\p{N}_]+){0,2}?)[^\S\n]+(?:is|was)[^\S\n]+the[^\S\n]+one[^\S\n]+(?:who|that)$/iu;
+/* Built on first use: `HEAD_PAYMENT_TIME` is declared further down. */
+let leadingPayerTime: RegExp | undefined;
 function payerSpan(before: string): { words: string[]; index: number; comma?: true } {
   const trimmed = before.replace(/\s+$/u, '');
   let end = trimmed.length;
@@ -1893,7 +1895,12 @@ function payerSpan(before: string): { words: string[]; index: number; comma?: tr
    * another after it was quadratic over repeated commas). */
   let bound: RegExpExecArray | null = null;
   for (const m of head.matchAll(PAYER_BOUND)) bound = m;
-  const index = bound ? bound.index + bound[0].length : 0;
+  let index = bound ? bound.index + bound[0].length : 0;
+  /* A time before the payer is no part of the name ("No, yesterday Bola paid 50k not 40k"; Codex on
+   * #449 at 961cbaa), when a name follows it. */
+  leadingPayerTime ??= new RegExp(String.raw`^\s*${HEAD_PAYMENT_TIME},?\s+(?=[\p{L}\p{N}_])`, 'iu');
+  const leadingTime = leadingPayerTime.exec(head.slice(index));
+  if (leadingTime) index += leadingTime[0].length;
   const words =
     head
       .slice(index)
@@ -2777,8 +2784,10 @@ function recordsStated(
          * not 3. Customer paid the rest"; Codex on #449 at ff81774). */
         ownPayment === NO_PAYMENT ||
         /* A share paid after the record's one payment is spoken for ("No, Bola paid 50k not 40k.
-         * Bola paid the rest"; Codex on #449 at a2d59db). */
-        payment.paid)
+         * Bola paid the rest"; Codex on #449 at a2d59db). A promise to pay the rest later moves no
+         * money ("No, Bola paid 50k not 40k. She will pay the balance tomorrow"; Codex on #449 at
+         * 961cbaa): whose promise it is was read above. */
+        (payment.paid && !FUTURE_PAYER_AUXILIARY.test(text.slice(0, segment.index))))
     ) {
       records += 1;
       continue;
@@ -3015,7 +3024,10 @@ function replacesDeniedPayment(
   if (!denier || !/^\p{L}+$/u.test(payer)) return false;
   const same =
     denier.toLowerCase() === payer.toLowerCase() ||
-    (/^(?:i|we)$/iu.test(denier) && /^(?:i|we)$/iu.test(payer));
+    (/^(?:i|we)$/iu.test(denier) && /^(?:i|we)$/iu.test(payer)) ||
+    /* The held customer named, then a pronoun for them ("Bola didn't pay 40k. She paid 50k"; Codex on
+     * #449 at 961cbaa). Another named denier ("Ada didn't pay 40k. She paid 50k") is not. */
+    (isParty([denier.toLowerCase()], party) && /^(?:she|he|they)$/iu.test(payer));
   /* A pronoun, or the held customer's own name again ("Bola didn't pay 40k. Bola paid 50k"; Codex on
    * #449 at 2d806c4). Another party named twice ("Ada didn't pay 40k. Ada paid 50k" beside Bola's
    * sale) keeps the whole segment, counted as before. */
@@ -3127,7 +3139,7 @@ const OWN_VERBS: Readonly<Record<string, RegExp>> = {
   /* The progressive forms the gate reads as record verbs are the record's own too ("I was buying 12
    * ankara not 10"; Codex on #449 at 9ffd652). */
   RecordPurchase:
-    /^(?:bought|buy|buys|buying|purchased|purchase|purchases|purchasing|collected|collect|collects|collecting)$/iu,
+    /^(?:bought|buy|buys|buying|purchased|purchase|purchases|purchasing|collected|collect|collects|collecting|received|receive|receives|receiving)$/iu,
   /* Money used for the expense's own purpose ("I used 6k for fuel not 5k"; Codex on #449 at 7eb47dc);
    * the purpose is still checked against the draft's (`ownQualifiedItem`). */
   /* "Purchased" is "bought" (Codex on #449 at ce2ce1b), with the same purpose and figure checks. */
@@ -3138,8 +3150,11 @@ const OWN_VERBS: Readonly<Record<string, RegExp>> = {
     /^(?:used|use|uses|took|take|takes|added|add|adds|adding|restocked|restock|restocks|restocking|removed|remove|removes|removing)$/iu,
 };
 /* Collecting is a purchase's own verb only for the held goods: "collected 60k" beside a purchase is
- * money coming in, and "collected 10 lace" other goods. */
-const COLLECTS = /^(?:collected|collect|collects|collecting)$/iu;
+ * money coming in, and "collected 10 lace" other goods. Receiving the held goods is collecting them
+ * ("No, I received 12 ankara not 10"; Codex on #449 at 961cbaa); "received 50k" is still money coming
+ * in. */
+const COLLECTS =
+  /^(?:collected|collect|collects|collecting|received|receive|receives|receiving)$/iu;
 /** Whether a segment collects the held purchase's own goods: the purchase itself, never its payment
  * (Codex on #449 at 9e8baf0 and dbbe2ad). */
 function collectsHeldGoods(verb: string, body: string, held: HeldRecord | null): boolean {
@@ -3683,10 +3698,13 @@ function withoutFigureMethodOrTime(clause: string): string {
  * at 2269231). */
 function endsAtCorrection(clause: string): boolean {
   return new RegExp(
-    String.raw`(?<![\p{L}\p{N}])(?:(?:not|instead\s+of|rather\s+than)(?:\s+(?:the|that|this|it|its|it's|was|paid)){0,2}|should\s+be)\s+${HELD_FIELD_FIGURE}\s*$`,
+    String.raw`(?<![\p{L}\p{N}])(?:(?:not|instead\s+of|rather\s+than)(?:\s+(?:the|that|this|it|its|it's|was|paid)){0,2}|should\s+be)\s+${HELD_FIELD_FIGURE}(?:\s+${UNIT_AFTER_FIGURE})?\s*$`,
     'iu',
   ).test(clause);
 }
+/* A quantity unit after the replaced figure ("not 10 pieces"; Codex on #449 at 961cbaa): a unit of
+ * `UNIT_WORDS` names no person, item or record. */
+const UNIT_AFTER_FIGURE = String.raw`(?:${[...UNIT_WORDS].join('|')})(?![\p{L}\p{N}])`;
 
 /** Whether the words right after a corrected payment's correcting phrase name someone else as its
  * payer or payee ("I received 50k not 40k from Ada", "Bola paid 50k not 40k to Ada"; Codex on #449
@@ -5519,6 +5537,10 @@ const PAYEE_QUALIFIED_END = String.raw`[^\S\n]*(?:[.;!?]|$|,[^\S\n]*(?:thanks|th
  * 5edd5cc), as the correction with no payee already reads it. */
 const PAYEE_CORRECTED = String.raw`(?:(?:[^\S\n]+(?:,[^\S\n]*)?|,[^\S\n]*)(?:not|instead[^\S\n]+of|rather[^\S\n]+than)[^\S\n]+(?:(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?|${WRITTEN_AMOUNT.source})(?:[^\S\n]+naira)?(?![\p{L}\p{N}]))?`;
 
+/* The payee's payment figure, in digits or written in words ("I paid forty thousand to Musa"; Codex on
+ * #449 at 961cbaa), as the payment with no payee already reads it. */
+const PAYEE_FIGURE = String.raw`(?:(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?|${WRITTEN_AMOUNT.source})`;
+
 /* A total qualifier straight after the stored supplier's payment figure ("I paid Musa 50k in total not
  * 40k"; Codex on #449 at 6d034af), as `HEAD_TOTAL_TAIL` reads one after the payment with no payee. It
  * is left in the text, so "I paid 50k in total not 40k" is read as before. */
@@ -5568,7 +5590,7 @@ function heldSupplierSetAside(
    * the clause: a comma there may lead a record with no figure ("… by transfer, bought rice";
    * independent review of #449 at 3b00748), so that is still asked about. */
   const payee = new RegExp(
-    String.raw`(?<![\p{L}\p{N}])((?:paid|pay|sent|transferred)[^\S\n]+(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?)[^\S\n]+to[^\S\n]+${words.join(joiner)}(?=${PAYEE_CORRECTED}(?:[^\S\n]*(?:[.,;!?]|$)|${PAYEE_QUALIFIERS}${PAYEE_QUALIFIED_END}))`,
+    String.raw`(?<![\p{L}\p{N}])((?:paid|pay|sent|transferred)[^\S\n]+${PAYEE_FIGURE}(?:[^\S\n]+naira)?)[^\S\n]+to[^\S\n]+${words.join(joiner)}(?=${PAYEE_CORRECTED}(?:[^\S\n]*(?:[.,;!?]|$)|${PAYEE_QUALIFIERS}${PAYEE_QUALIFIED_END}))`,
     'giu',
   );
   /* The same payment with the stored supplier named before its figure ("I paid Musa 40k"; Codex on
@@ -5581,7 +5603,7 @@ function heldSupplierSetAside(
    * The method is left in the text, so "I paid 40k cash" is read as the main reader reads it. Another payee ("paid Ade 40k", "paid Musa Bello 40k") or more after the figure or its
    * method ("… 40k for rice", "… 40k cash for rice") is read as before. */
   const payeeFirst = new RegExp(
-    String.raw`(?<![\p{L}\p{N}])(paid|pay|sent|transferred)[^\S\n]+${words.join(joiner)}[^\S\n]+((?:(?:exactly|only|just|the[^\S\n]+full)[^\S\n]+)?(?:₦|NGN|N)?[^\S\n]*\d[\d,.]*(?:[^\S\n]*[km](?![\p{L}\p{N}]))?(?:[^\S\n]+naira)?)(?=${PAYEE_TOTAL}${PAYEE_CORRECTED}(?:[^\S\n]*(?:[.,;!?]|$)|${PAYEE_QUALIFIERS}${PAYEE_QUALIFIED_END}))`,
+    String.raw`(?<![\p{L}\p{N}])(paid|pay|sent|transferred)[^\S\n]+${words.join(joiner)}[^\S\n]+((?:(?:exactly|only|just|the[^\S\n]+full)[^\S\n]+)?${PAYEE_FIGURE}(?:[^\S\n]+naira)?)(?=${PAYEE_TOTAL}${PAYEE_CORRECTED}(?:[^\S\n]*(?:[.,;!?]|$)|${PAYEE_QUALIFIERS}${PAYEE_QUALIFIED_END}))`,
     'giu',
   );
   const head = text.slice(0, MAX_OTHER_RECORD_TEXT);
