@@ -1537,8 +1537,10 @@ const OWN_SOURCE = new RegExp(
  * bank account"; Codex on #449 at 6d034af), read as `OWN_SOURCE` is for a payment out: only a
  * possessive pronoun, which `payerOwnsSource` checks against the payer, never someone else's
  * named account ("from Ada's account"). */
+/* An account type may name the payer's own account ("from her savings account"; Codex on #449 at
+ * aef2558); the possessive must still agree with the payer. */
 const PAYER_SOURCE = new RegExp(
-  String.raw`\s(?:from|out\sof)\s(her|his|their)\s(?:own\s)?(?:account|bank|acct|wallet)(?:\s(?:account|bank|acct|wallet))?(?=(?:\s+(?:cash|transfer|pos|already|in\s+full|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|(?:in|by|via|through|with|using)\s+${PAYMENT_CHANNEL}))*${PAYMENT_CLOSING}[\s,.;!:&-]*$)`,
+  String.raw`\s(?:from|out\sof)\s(her|his|their)\s(?:own\s)?(?:(?:savings|current|business|personal|salary|bank)\s)?(?:account|bank|acct|wallet)(?:\s(?:account|bank|acct|wallet))?(?=(?:\s+(?:cash|transfer|pos|already|in\s+full|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|(?:in|by|via|through|with|using)\s+${PAYMENT_CHANNEL}))*${PAYMENT_CLOSING}[\s,.;!:&-]*$)`,
   'iu',
 );
 /* The possessive each payer pronoun takes. */
@@ -4044,6 +4046,10 @@ function ownQualifiedItem(item: string, verb: string, held: HeldRecord): boolean
   /* How it was paid before the purpose is the payment's own ("No, I paid 6k cash for fuel not 5k";
    * Codex on #449 at 2dba92a), only straight before it. */
   qualified = withoutMethodBeforePurpose(qualified);
+  /* Money's worth of the purpose is that purpose ("6k worth of fuel"; Codex on #449 at aef2558),
+   * read as "for fuel" and still checked against the draft. A bare "of" is left as it was read: "12 of
+   * ankara" is asked about. */
+  qualified = qualified.replace(/^worth\s+of\s/iu, 'for ');
   /* The expense's own stored purpose, whole and with its own punctuation ("on fuel for the shop's
    * generator", "on fuel (generator)"; Codex on #449 at 0d98b57), as `compoundPassiveSole` reads it
    * after a passive spend. Only after spending, and only when nothing else follows it. */
