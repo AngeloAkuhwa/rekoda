@@ -32,3 +32,35 @@ describe("a sentence that only names the record's own payment method (Codex on #
     expect(correctionCarriesAnotherRecord(text, generatorFuel, [])).toBe(true);
   });
 });
+
+/* A run of repeated methods is read in linear time (independent review of #449 at 69f940d: "bank
+ * transfer" read as both one channel and "bank" then "transfer" made "Paid" or "It was" followed by
+ * " by bank transfer" sixteen times take about 2 s). */
+describe('a long run of repeated payment methods (independent review of #449 at 69f940d)', () => {
+  const sale = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Bola' },
+    items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
+    reportedPayment: 40_000,
+  };
+  const runs = [
+    ' by bank transfer',
+    ' with my bank transfer',
+    ' via bank card',
+    ' by bank cash',
+    ' through zenith bank',
+    ' by bank',
+  ];
+  const leads = ['Paid', 'It was', 'The payment was', 'I paid it'];
+  it.each(runs.flatMap((run) => leads.map((lead) => [lead, run] as const)))(
+    '%s then%s repeated is answered quickly',
+    (lead, run) => {
+      for (const draft of [generatorFuel, sale]) {
+        const text = `No, I spent 6k on fuel not 5k. ${lead}${run.repeat(18)} x`;
+        const started = performance.now();
+        expect(correctionCarriesAnotherRecord(text, draft, ['Bola'])).toBe(true);
+        expect(performance.now() - started).toBeLessThan(250);
+      }
+    },
+  );
+});
