@@ -1470,7 +1470,11 @@ const NAMED_BANK = String.raw`(?:gt\s*bank|gtb|zenith|access|uba|first\s*bank|fc
  * bank transfer", "with my debit card", "with her debit card"): how the record's own payment moved,
  * never a second record (Codex on #449 at cab6849 and a704d5a).
  */
-const PAYMENT_CHANNEL = String.raw`(?:(?:a|an|the|my|our|her|his|their)\s+)?(?:(?:debit|credit|atm|visa|verve|mastercard|bank|mobile|online)\s+)?(?:cash|transfer|bank\s+transfer|pos|bank|card|opay|palmpay|moniepoint|kuda|paystack|ussd|${NAMED_BANK})`;
+/* Each channel reads one way only: "bank transfer" is the "bank" qualifier before "transfer", never
+ * also a bare "bank" followed by its own "transfer", so a repeated run of methods cannot backtrack
+ * exponentially (independent review of #449 at 69f940d: "Paid" then " by bank transfer" sixteen times
+ * took about 2 s). */
+const PAYMENT_CHANNEL = String.raw`(?:(?:a|an|the|my|our|her|his|their)\s+)?(?:(?:debit|credit|atm|visa|verve|mastercard|bank|mobile|online)\s+)?(?:cash|transfer|pos|bank(?!\s+(?:cash|transfer|pos|bank|card)(?![\p{L}\p{N}]))|card|opay|palmpay|moniepoint|kuda|paystack|ussd|${NAMED_BANK})`;
 /* A conversational closing that states nothing ("Bola paid 40k. Thanks", "paid 40k abeg"; Codex on
  * #449 at f12d1c8). */
 const PAYMENT_CLOSING = String.raw`(?:[\s,.;!:&-]+(?:thanks|thank\s+(?:you|u)|thx|please|pls|abeg|o|oh|sir|ma))*`;
