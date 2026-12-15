@@ -1514,8 +1514,10 @@ const HEAD_AMOUNT_QUALIFIER = new RegExp(String.raw`(?:^|\s+)${AMOUNT_QUALIFIER}
 const PAYMENT_PART = String.raw`(?:(?:as\s+(?:a\s+|the\s+|my\s+)?)?(?:deposit|down\s*payment|part\s*payment)|upfront|up\s+front|in\s+advance)`;
 /* A comma may stand before how or when it was paid ("I paid 6k, cash"; Codex on #449 at 2601444).
  * "a" or "the" may point at the figure ("Bola paid the 40k in cash"; Codex on #449 at c8ebca7). */
+/* A total qualifier ("in total", "altogether") is the payment's own, as `HEAD_TOTAL_TAIL` reads one
+ * on a corrected head (Codex on #449 at 2e16331). */
 const PAYMENT_ONLY = new RegExp(
-  String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?(?:\s+${AMOUNT_QUALIFIER})?(?:\s+(?:a|the)(?=\s*(?:₦|NGN|N)?\s*\d))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?(?:(?:\s*,)?\s+(?:cash|transfer|pos|already|in\s+full|${PAYMENT_PART}|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|(?:in|by|via|through|with|using)\s+${PAYMENT_CHANNEL}|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|orders?|sale))))*(?:[\s,;.-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?)?${PAYMENT_CLOSING}[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
+  String.raw`^\p{L}+(?:\s+(?:her|him|them|me|us|you))?(?:\s+${AMOUNT_QUALIFIER})?(?:\s+(?:a|the)(?=\s*(?:₦|NGN|N)?\s*\d))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?(?:(?:\s*,)?\s+(?:cash|transfer|pos|already|in\s+full|in\s+total|total|altogether|in\s+all|${PAYMENT_PART}|${PAYMENT_WHEN}|(?:on|last|this)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)${PART_OF_DAY}|(?:in|by|via|through|with|using)\s+${PAYMENT_CHANNEL}|for\s+(?:it|them|that|this|those|these|the\s+(?:goods|items|orders?|sale))))*(?:[\s,;.-]+(?:balance|remaining|outstanding|left)(?:\s+(?:is|of))?\s*(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+(?:left|remaining|outstanding))?)?${PAYMENT_CLOSING}[\s,.;!:&-]*(?:(?:and|then)[\s,]*)?$`,
   'iu',
 );
 /* The merchant's own destination at the end of a payment, with what may close it, perhaps after when
@@ -5466,7 +5468,9 @@ function punctuatedSupplierMentions(
   const out: string[] = [];
   const offer = (name: string): void => {
     if (name.length === 0 || name.length > MAX_SUPPLIER_NAME) return;
-    if (!/[().,]/u.test(name) || !/\p{L}/u.test(name)) return;
+    /* An unspaced ampersand is a name's own punctuation too ("Musa&Sons"; Codex on #449 at
+     * 2e16331): the plain reader splits it. */
+    if (!/[().,]|[\p{L}\p{N}]&|&[\p{L}\p{N}]/u.test(name) || !/\p{L}/u.test(name)) return;
     if (plain.includes(name) || out.includes(name) || out.length >= 12) return;
     out.push(name);
   };
