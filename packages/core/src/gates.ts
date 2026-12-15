@@ -2100,6 +2100,11 @@ function paymentMethodTransfer(before: string, after: string, tail: string | nul
 }
 
 /* A future auxiliary between a payer and the payment verb ("Bola will pay the balance"). */
+/* A future auxiliary after a subject in its own clause ("She will", "Bola is going to"): a promise.
+ * A clause that opens with "Will", "Shall" or "Go" may name a payer (independent review of #449 at
+ * 3f0a381). */
+const FUTURE_PROMISE =
+  /(?<![\p{L}\p{N}])\p{L}+[^\S\n]+(?:will|would|shall|go|gonna|(?:is|are|am)[^\S\n]+going[^\S\n]+to)[^\S\n]*$/iu;
 const FUTURE_PAYER_AUXILIARY =
   /(?<![\p{L}\p{N}])(?:will|would|shall|go|gonna|(?:is|are|am)\s+going\s+to)\s*$/iu;
 
@@ -2787,7 +2792,11 @@ function recordsStated(
          * Bola paid the rest"; Codex on #449 at a2d59db). A promise to pay the rest later moves no
          * money ("No, Bola paid 50k not 40k. She will pay the balance tomorrow"; Codex on #449 at
          * 961cbaa): whose promise it is was read above. */
-        (payment.paid && !FUTURE_PAYER_AUXILIARY.test(text.slice(0, segment.index))))
+        (payment.paid &&
+          !(
+            /^(?:pay|settle|clear)$/iu.test(segment.verb) &&
+            FUTURE_PROMISE.test(text.slice(0, segment.index))
+          )))
     ) {
       records += 1;
       continue;
@@ -3016,18 +3025,28 @@ function replacesDeniedPayment(
   party: readonly (readonly string[])[] | null = null,
 ): boolean {
   const before = text.slice(0, segment.index);
-  const denier =
+  const denial =
     /(\p{L}+)\s+(?:(?:did|does|do|has|have|had)\s*n['\u2019]?t|(?:did|does|do|has|have|had)\s+not|never|not)(?:\s+(?:yet|fully|already))?\s*$/iu.exec(
       before,
-    )?.[1];
+    );
+  const denier = denial?.[1];
+  /* The denier stands alone at its clause's start, after at most an opener: "Ada and Bola", "Mama
+   * Bola" or "Ada's friend Bola" is someone else, or more than the held customer (independent review
+   * of #449 at 3f0a381). */
+  const denierAlone =
+    denial !== null &&
+    /(?:^|[.;!?\n])\s*(?:(?:no+|nope|nah|sorry|correction|oh|ok|okay)\s*[,:!-]?\s*)*$/iu.test(
+      before.slice(0, denial.index),
+    );
   const payer = segment.text.slice(own.length).trim();
   if (!denier || !/^\p{L}+$/u.test(payer)) return false;
   const same =
     denier.toLowerCase() === payer.toLowerCase() ||
     (/^(?:i|we)$/iu.test(denier) && /^(?:i|we)$/iu.test(payer)) ||
     /* The held customer named, then a pronoun for them ("Bola didn't pay 40k. She paid 50k"; Codex on
-     * #449 at 961cbaa). Another named denier ("Ada didn't pay 40k. She paid 50k") is not. */
-    (isParty([denier.toLowerCase()], party) && /^(?:she|he|they)$/iu.test(payer));
+     * #449 at 961cbaa). Another named denier ("Ada didn't pay 40k. She paid 50k") is not, nor "they",
+     * which may be others. */
+    (denierAlone && isParty([denier.toLowerCase()], party) && /^(?:she|he)$/iu.test(payer));
   /* A pronoun, or the held customer's own name again ("Bola didn't pay 40k. Bola paid 50k"; Codex on
    * #449 at 2d806c4). Another party named twice ("Ada didn't pay 40k. Ada paid 50k" beside Bola's
    * sale) keeps the whole segment, counted as before. */
@@ -5586,11 +5605,12 @@ function heldSupplierSetAside(
    * as the same payment with no payee; another payee ("to Tunde", "to Musa Bello") or more after the
    * name ("to Musa and bought rice") is read as before. How it was paid may follow the name ("I paid
    * 40k to Musa by transfer"; Codex on #449 at 15f479f), and when ("yesterday"; Codex on #449 at
-   * 923c7fa), as in `payeeFirst`, and is left in the text. After them only `PAYEE_QUALIFIED_END` ends
-   * the clause: a comma there may lead a record with no figure ("… by transfer, bought rice";
-   * independent review of #449 at 3b00748), so that is still asked about. */
+   * 923c7fa), as in `payeeFirst`, and is left in the text. With or without them only
+   * `PAYEE_QUALIFIED_END` ends the clause: a comma there may lead a record with no figure ("… by
+   * transfer, bought rice"; independent review of #449 at 3b00748; "… to Musa, bought rice",
+   * independent review of #449 at 3f0a381), so that is still asked about. */
   const payee = new RegExp(
-    String.raw`(?<![\p{L}\p{N}])((?:paid|pay|sent|transferred)[^\S\n]+${PAYEE_FIGURE}(?:[^\S\n]+naira)?)[^\S\n]+to[^\S\n]+${words.join(joiner)}(?=${PAYEE_CORRECTED}(?:[^\S\n]*(?:[.,;!?]|$)|${PAYEE_QUALIFIERS}${PAYEE_QUALIFIED_END}))`,
+    String.raw`(?<![\p{L}\p{N}])((?:paid|pay|sent|transferred)[^\S\n]+${PAYEE_FIGURE}(?:[^\S\n]+naira)?)[^\S\n]+to[^\S\n]+${words.join(joiner)}(?=${PAYEE_CORRECTED}(?:${PAYEE_QUALIFIED_END}|${PAYEE_QUALIFIERS}${PAYEE_QUALIFIED_END}))`,
     'giu',
   );
   /* The same payment with the stored supplier named before its figure ("I paid Musa 40k"; Codex on
@@ -5603,7 +5623,7 @@ function heldSupplierSetAside(
    * The method is left in the text, so "I paid 40k cash" is read as the main reader reads it. Another payee ("paid Ade 40k", "paid Musa Bello 40k") or more after the figure or its
    * method ("… 40k for rice", "… 40k cash for rice") is read as before. */
   const payeeFirst = new RegExp(
-    String.raw`(?<![\p{L}\p{N}])(paid|pay|sent|transferred)[^\S\n]+${words.join(joiner)}[^\S\n]+((?:(?:exactly|only|just|the[^\S\n]+full)[^\S\n]+)?${PAYEE_FIGURE}(?:[^\S\n]+naira)?)(?=${PAYEE_TOTAL}${PAYEE_CORRECTED}(?:[^\S\n]*(?:[.,;!?]|$)|${PAYEE_QUALIFIERS}${PAYEE_QUALIFIED_END}))`,
+    String.raw`(?<![\p{L}\p{N}])(paid|pay|sent|transferred)[^\S\n]+${words.join(joiner)}[^\S\n]+((?:(?:exactly|only|just|the[^\S\n]+full)[^\S\n]+)?${PAYEE_FIGURE}(?:[^\S\n]+naira)?)(?=${PAYEE_TOTAL}${PAYEE_CORRECTED}(?:${PAYEE_QUALIFIED_END}|${PAYEE_QUALIFIERS}${PAYEE_QUALIFIED_END}))`,
     'giu',
   );
   const head = text.slice(0, MAX_OTHER_RECORD_TEXT);
