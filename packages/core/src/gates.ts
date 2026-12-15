@@ -4328,9 +4328,19 @@ function ownPaymentClause(clause: string): boolean {
   return (
     (/^(?:paid|pay|pays|transferred|sent)\s/iu.test(rest) && PAYMENT_ONLY.test(rest)) ||
     OWN_RELATIVE_PAYMENT.test(rest) ||
-    OWN_METHOD_PAYMENT.test(rest)
+    OWN_METHOD_PAYMENT.test(rest) ||
+    OWN_METHOD_STATEMENT.test(rest)
   );
 }
+
+/* The record's own payment described by its method alone, with "it" or "the payment" as the subject
+ * and no figure, party or purpose ("It was cash", "It was paid by transfer", "The payment was by
+ * transfer"; Codex on #449 at 33ab7d3). A figure, a name or a purpose after the method ("It was 2k
+ * cash", "It was cash from Ada", "It was cash for rent") is not matched, so is still asked about. */
+const OWN_METHOD_STATEMENT = new RegExp(
+  String.raw`^(?:it|that|this|(?:the\s+)?payment)\s+(?:was|is)(?:\s+paid)?(?:\s+(?:cash|transfer|pos|(?:in|by|via|through|with|using)\s+${PAYMENT_CHANNEL}))+${PAYMENT_CLOSING}[\s,.;!:-]*$`,
+  'iu',
+);
 
 /* The record's own payment worded by how or when it was made alone, with no figure, party or purpose
  * ("Paid in cash", "I paid by transfer"; Codex on #449 at 6cc5c40). */
