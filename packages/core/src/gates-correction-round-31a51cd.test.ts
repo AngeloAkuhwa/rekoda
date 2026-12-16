@@ -160,3 +160,25 @@ describe('"back" or a destination that is not the share\'s own (verification rev
     expect(correctionCarriesAnotherRecord(text, generatorFuel, [])).toBe(false);
   });
 });
+
+/* Review of #449 at 1bb85a4: money paid to the merchant worded with "fully", "completely" or "the
+ * outstanding", or with a stop before "back to me", is still money coming in. */
+describe('more ways of paying a share to the merchant beside money out (review of #449 at 1bb85a4)', () => {
+  it.each([
+    'Sorry, bought fuel for 6k, paid fully to me',
+    'No, fuel was 6k, settled fully into my account',
+    'No, fuel was 6k, transferred completely back to me',
+    'No, fuel was 6k, paid the outstanding to me',
+    'No, fuel was 6k, paid the rest, back to me',
+    'No, fuel was 6k, paid the rest. Back to me',
+    'No, fuel was 6k, paid it all back to me',
+  ])('%s is asked about', (text) => {
+    expect(correctionCarriesAnotherRecord(text, generatorFuel, [])).toBe(true);
+  });
+  it.each(['No, fuel was 6k, paid in full, back to work', 'No, fuel was 6k, paid fully'])(
+    '%s is still one correction',
+    (text) => {
+      expect(correctionCarriesAnotherRecord(text, generatorFuel, [])).toBe(false);
+    },
+  );
+});
