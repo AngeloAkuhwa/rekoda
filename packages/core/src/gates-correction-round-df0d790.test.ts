@@ -66,3 +66,35 @@ describe("the merchant as the seller of the held customer's purchase (Codex on #
     );
   }
 });
+
+/* Independent review of a345316 (MINOR, pre-existing fail-open closed for parity with "not"): a
+ * contracted denial followed by "and" and another figure still carries that figure. */
+describe('a contracted denial followed by another figure (independent review of #449 at a345316)', () => {
+  const fuel = { intent: 'RecordExpense', description: 'fuel', amount: 5_000 };
+  const ankara = {
+    intent: 'RecordPurchase',
+    supplierMention: 'Musa',
+    description: 'ankara',
+    amount: 30_000,
+    productMention: 'ankara',
+    quantity: 10,
+  };
+  for (const customer of customers) {
+    it.each(["No, Bola paid 50k wasn't 40k and 10k", 'No, 50k isn’t 40k & 10k'])(
+      `%s is asked about beside a payment (${customer.kind})`,
+      (text) => {
+        expect(correctionCarriesAnotherRecord(text, paymentFrom(customer), ['Bola'])).toBe(true);
+      },
+    );
+    it(`a sale's count followed by another is asked about (${customer.kind})`, () => {
+      const text = "No, Bola bought 4 caps wasn't 3 and 6";
+      expect(correctionCarriesAnotherRecord(text, capsTo(customer), ['Bola'])).toBe(true);
+    });
+  }
+  it.each([
+    ["No, fuel 6k isn't 5k and 2k", fuel],
+    ["No, bought 12 ankara wasn't 10 plus 3", ankara],
+  ] as const)('%s is asked about', (text, draft) => {
+    expect(correctionCarriesAnotherRecord(text, draft, [])).toBe(true);
+  });
+});
