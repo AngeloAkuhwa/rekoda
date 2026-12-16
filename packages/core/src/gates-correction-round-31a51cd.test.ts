@@ -60,3 +60,38 @@ describe('a stored supplier name that starts with a figure (Codex on #449 at 31a
     expect(correctionCarriesAnotherRecord(text, ankaraFromThreeBrothers, [])).toBe(true);
   });
 });
+
+/* Independent review of #449 at 2e49c23: a payer or record named before a suffixed figure is no
+ * figure that ends the record, and money paid back to the merchant is still money coming in. */
+describe('a payer before a suffixed figure, or money paid to the merchant (independent review of #449 at 2e49c23)', () => {
+  it.each([
+    'No, fuel was 6k. Ada 10k paid the rest',
+    'No, fuel was 6k; Bola 10k paid the balance',
+    'Sorry, bought fuel for 6k, Ada 6k paid the rest',
+    'Sorry, bought fuel for 6k. Rent 10k paid in full',
+    'Sorry, bought fuel for 6k, rent N10k paid the rest',
+    'Sorry, bought fuel for 6k, Customer 10m paid the balance',
+    'No 6k not 5k. Mama Ngozi ₦10k paid the rest',
+    'Sorry, bought fuel for 6k, paid the balance to me',
+    'Sorry, bought fuel for 6k, paid the rest into my account',
+    'Sorry, bought fuel for 6k, paid the rest to my account',
+    'Sorry, bought fuel for 6k, paid the rest back to me',
+    'Sorry, bought fuel for 6k, paid the rest to us',
+    'Sorry, bought fuel for 6k, transferred the balance to me',
+    'Sorry, bought fuel for 6k, sent the balance to my account',
+    'Sorry, bought fuel for 6k, paid half back',
+    'Sorry, bought fuel for 6k, paid the rest back',
+    'Sorry, bought fuel for 6k, settled the balance to me',
+    'Sorry, bought fuel for 6,000, paid the balance to me',
+    'Sorry, bought fuel, paid the balance to me',
+  ])('%s is asked about', (text) => {
+    expect(correctionCarriesAnotherRecord(text, generatorFuel, [])).toBe(true);
+  });
+  it.each([
+    'Sorry, bought fuel for 6k, paid in full',
+    'No, fuel was 6k, paid in full',
+    'Sorry, bought fuel for 6k, paid the rest to the station',
+  ])('%s is still one correction', (text) => {
+    expect(correctionCarriesAnotherRecord(text, generatorFuel, [])).toBe(false);
+  });
+});
