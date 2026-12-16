@@ -104,3 +104,59 @@ describe('a figured run never crowds out a punctuated supplier name (independent
     ).toContain('Musa (Nig) Ltd');
   });
 });
+
+/* Verification review of #449 at d0dd3de: the wider reading of money paid to the merchant is for a
+ * record that pays money out only; a sale's own "I paid … back" is money going out. A payer or record
+ * before a lead word and a suffixed figure is still that payer. "back" or a destination that is not
+ * the share's own is not money coming in. */
+describe('the merchant paying a share out beside a sale (verification review of #449 at d0dd3de)', () => {
+  const sale = {
+    intent: 'RecordSale',
+    customer: { kind: 'mention', mention: 'Bola' },
+    items: [{ name: 'caps', quantity: 3, unitPrice: 40_000 }],
+  };
+  it.each([
+    'No, 4 caps not 3. I paid the rest back',
+    'No, 4 caps not 3. We paid the rest back',
+    'No, 4 caps not 3. I paid half back',
+    'No, 4 caps not 3. I settled the balance back',
+    'No, 4 caps not 3. I paid the rest of the loan back',
+    'No, 4 caps not 3. I paid the rest to my bank',
+    'No, 4 caps not 3. I paid the balance, will come back',
+    'No, 4 caps not 3. I paid the rest into my account',
+    'No, 4 caps not 3. I transferred the balance to my account',
+  ])('%s is asked about', (text) => {
+    expect(correctionCarriesAnotherRecord(text, sale, ['Bola'])).toBe(true);
+  });
+});
+
+describe('a payer or record before a lead word and a figure (verification review of #449 at d0dd3de)', () => {
+  it.each([
+    'Sorry, bought fuel for 6k, rent at 10k paid in full',
+    'Sorry, bought fuel for 6k, rent of 10k paid in full',
+    'Sorry, bought fuel for 6k, salary of 10k paid in full',
+    'Sorry, bought fuel for 6k, Rent is 10k paid in full',
+    'Sorry, bought fuel for 6k, rent was N10k paid the balance',
+    'Sorry, bought fuel for 6k, Ada was 10k paid the rest',
+    'Sorry, bought fuel for 6k, Ada for 10k paid the rest',
+  ])('%s is asked about', (text) => {
+    expect(correctionCarriesAnotherRecord(text, generatorFuel, [])).toBe(true);
+  });
+  it.each([
+    'Sorry, bought fuel for 6k, paid in full',
+    'No, fuel was 6k, paid in full',
+    'No, it was 6k, paid in full',
+  ])('%s is still one correction', (text) => {
+    expect(correctionCarriesAnotherRecord(text, generatorFuel, [])).toBe(false);
+  });
+});
+
+describe('"back" or a destination that is not the share\'s own (verification review of #449 at d0dd3de)', () => {
+  it.each([
+    'No, fuel was 6k. I paid the rest, will come back tomorrow',
+    'No, fuel was 6k. Paid in full and drove back',
+    'No, fuel was 6k. Paid the balance, back to work',
+  ])('%s is one correction', (text) => {
+    expect(correctionCarriesAnotherRecord(text, generatorFuel, [])).toBe(false);
+  });
+});
