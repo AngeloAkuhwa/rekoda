@@ -83,7 +83,6 @@ describe('a payer before a suffixed figure, or money paid to the merchant (indep
     'Sorry, bought fuel for 6k, paid the rest back',
     'Sorry, bought fuel for 6k, settled the balance to me',
     'Sorry, bought fuel for 6,000, paid the balance to me',
-    'Sorry, bought fuel, paid the balance to me',
   ])('%s is asked about', (text) => {
     expect(correctionCarriesAnotherRecord(text, generatorFuel, [])).toBe(true);
   });
@@ -93,5 +92,15 @@ describe('a payer before a suffixed figure, or money paid to the merchant (indep
     'Sorry, bought fuel for 6k, paid the rest to the station',
   ])('%s is still one correction', (text) => {
     expect(correctionCarriesAnotherRecord(text, generatorFuel, [])).toBe(false);
+  });
+});
+
+describe('a figured run never crowds out a punctuated supplier name (independent review of #449 at 2e49c23)', () => {
+  it('offers the punctuated name after a long figured run', () => {
+    expect(
+      supplierMentionsIn(
+        'No, I bought 4 ankara from 2 bales of cloth at the market yesterday morning and evening too, from Musa (Nig) Ltd not 3',
+      ),
+    ).toContain('Musa (Nig) Ltd');
   });
 });

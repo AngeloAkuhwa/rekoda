@@ -2546,13 +2546,28 @@ function relativeWrongWay(
   /* A figure right before the verb ends the record and names no payer ("bought fuel for 6k, paid in
    * full"), as `paysForStatedRecord` reads it: stripped to its letters, "6k," was read as a payer
    * named "k" (Codex on #449 at 31a51cd). */
+  /* Only a figure that nothing names: a payer or record before a suffixed figure ("Ada 10k paid the
+   * rest", "Rent 10k paid in full") is still that payer (independent review of #449 at 2e49c23). */
+  const prev = words.at(-2);
   const merchant =
     token === '' ||
     token === 'i' ||
     token === 'we' ||
     HEAD_CONNECTOR.test(token) ||
-    figureBeforeVerb(words);
-  const toMerchant = /^\p{L}+\s+(?:me|us)(?![\p{L}\p{N}])/iu.test(segment.text.trim());
+    (figureBeforeVerb(words) &&
+      (prev === undefined ||
+        /[^\p{L}\p{N}]$/u.test(prev) ||
+        FIGURE_LEAD.test(prev.replace(/[^\p{L}]/gu, ''))));
+  /* Paid to the merchant, straight after the verb ("paid me the rest"), after the share ("paid the
+   * balance to me", "into my account") or back ("paid the rest back"; independent review of #449 at
+   * 2e49c23). */
+  const paidRest = segment.text.trim().slice(segment.verb.length);
+  const toMerchant =
+    /^\p{L}+\s+(?:me|us)(?![\p{L}\p{N}])/iu.test(segment.text.trim()) ||
+    /(?<![\p{L}\p{N}])back(?![\p{L}\p{N}])/iu.test(paidRest) ||
+    [...paidRest.matchAll(/(?<![\p{L}\p{N}])(?:to|into)\s+(?=\p{L})/giu)].some((to) =>
+      TO_MERCHANT.test(paidRest.slice(to.index + to[0].length)),
+    );
   const moneyIn = MERCHANT_RECEIVES.test(segment.verb) || !merchant || toMerchant;
   if (ownPayment === MONEY_OUT) return moneyIn;
   /* Beside money coming in, only "I" or "we" paying out is the other way. */
@@ -5494,6 +5509,11 @@ function punctuatedSupplierMentions(
   beforeFigure = false,
 ): string[] {
   const out: string[] = [];
+  /* Names whose only mark is a figure are kept apart, with a cap of their own, so a figured run
+   * earlier in the message never crowds out a punctuated name after it (independent review of #449
+   * at 2e49c23). */
+  const figuredOut: string[] = [];
+  const full = (): boolean => out.length >= 12 && figuredOut.length >= 12;
   const offer = (name: string): void => {
     if (name.length === 0 || name.length > MAX_SUPPLIER_NAME) return;
     /* An unspaced ampersand is a name's own punctuation too ("Musa&Sons"; Codex on #449 at
@@ -5501,11 +5521,12 @@ function punctuatedSupplierMentions(
     /* So is a figure inside a name ("3 Brothers", "Musa 2000 Ventures"; Codex on #449 at 31a51cd),
      * which the plain reader cannot carry, when the name ends with a word: "Musa not 10" ends at the
      * replaced figure. */
+    const punctuated = /[().,]|[\p{L}\p{N}]&|&[\p{L}\p{N}]/u.test(name);
     const figured = /\p{N}/u.test(name) && /\p{L}[^\s]*$/u.test(name);
-    if (!figured && !/[().,]|[\p{L}\p{N}]&|&[\p{L}\p{N}]/u.test(name)) return;
-    if (!/\p{L}/u.test(name)) return;
-    if (plain.includes(name) || out.includes(name) || out.length >= 12) return;
-    out.push(name);
+    if (!(punctuated || figured) || !/\p{L}/u.test(name)) return;
+    if (plain.includes(name) || out.includes(name) || figuredOut.includes(name)) return;
+    const into = punctuated ? out : figuredOut;
+    if (into.length < 12) into.push(name);
   };
   for (const m of text.matchAll(opener)) {
     const words: string[] = [];
@@ -5519,16 +5540,16 @@ function punctuatedSupplierMentions(
       const after = text.slice(m.index + m[0].length).split(/\s+/u, 13)[words.length];
       if (after === undefined || !FIGURE_WORD.test(after)) continue;
     }
-    for (let n = 1; n <= words.length && out.length < 12; n += 1) {
+    for (let n = 1; n <= words.length && !full(); n += 1) {
       if (words[n - 1] === '&') continue;
       const name = words.slice(0, n).join(' ');
       if (name.length > MAX_SUPPLIER_NAME + 4) break;
       offer(name);
       offer(name.replace(NAME_END_STOP, ''));
     }
-    if (out.length >= 12) break;
+    if (full()) break;
   }
-  return out;
+  return [...out, ...figuredOut];
 }
 
 /* The one word a waiting purchase's own supplier is read as after "from" (see
