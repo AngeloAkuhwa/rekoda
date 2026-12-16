@@ -2543,7 +2543,15 @@ function relativeWrongWay(
   /* A payer labelled with a dash ("Customer \u2014 paid the rest"; Codex on #449 at ff81774). */
   if (words.length > 1 && /^[-\u2013\u2014]+$/u.test(words.at(-1) ?? '')) words.pop();
   const token = (words.at(-1) ?? '').replace(/[^\p{L}]/gu, '').toLowerCase();
-  const merchant = token === '' || token === 'i' || token === 'we' || HEAD_CONNECTOR.test(token);
+  /* A figure right before the verb ends the record and names no payer ("bought fuel for 6k, paid in
+   * full"), as `paysForStatedRecord` reads it: stripped to its letters, "6k," was read as a payer
+   * named "k" (Codex on #449 at 31a51cd). */
+  const merchant =
+    token === '' ||
+    token === 'i' ||
+    token === 'we' ||
+    HEAD_CONNECTOR.test(token) ||
+    figureBeforeVerb(words);
   const toMerchant = /^\p{L}+\s+(?:me|us)(?![\p{L}\p{N}])/iu.test(segment.text.trim());
   const moneyIn = MERCHANT_RECEIVES.test(segment.verb) || !merchant || toMerchant;
   if (ownPayment === MONEY_OUT) return moneyIn;
@@ -5490,7 +5498,12 @@ function punctuatedSupplierMentions(
     if (name.length === 0 || name.length > MAX_SUPPLIER_NAME) return;
     /* An unspaced ampersand is a name's own punctuation too ("Musa&Sons"; Codex on #449 at
      * 2e16331): the plain reader splits it. */
-    if (!/[().,]|[\p{L}\p{N}]&|&[\p{L}\p{N}]/u.test(name) || !/\p{L}/u.test(name)) return;
+    /* So is a figure inside a name ("3 Brothers", "Musa 2000 Ventures"; Codex on #449 at 31a51cd),
+     * which the plain reader cannot carry, when the name ends with a word: "Musa not 10" ends at the
+     * replaced figure. */
+    const figured = /\p{N}/u.test(name) && /\p{L}[^\s]*$/u.test(name);
+    if (!figured && !/[().,]|[\p{L}\p{N}]&|&[\p{L}\p{N}]/u.test(name)) return;
+    if (!/\p{L}/u.test(name)) return;
     if (plain.includes(name) || out.includes(name) || out.length >= 12) return;
     out.push(name);
   };
