@@ -2536,6 +2536,8 @@ function relativeWrongWay(
   before: string,
   segment: { verb: string; text: string },
   ownPayment: RegExp | null,
+  /* The waiting record's own words ("bought fuel for 6k, paid in full"). */
+  heldWords: ReadonlySet<string> | null = null,
 ): boolean {
   if (ownPayment !== MONEY_OUT && ownPayment !== PAYMENT_VERB) return false;
   const words = before.trim().split(/\s+/u);
@@ -2548,6 +2550,21 @@ function relativeWrongWay(
    * named "k" (Codex on #449 at 31a51cd). */
   /* Only a figure that nothing names: a payer or record before a suffixed figure ("Ada 10k paid the
    * rest", "Rent 10k paid in full") is still that payer (independent review of #449 at 2e49c23). */
+  /* A lead word before the figure ("for 6k", "was 6k") leaves it unnamed only when what comes
+   * before the lead is the record's own words, another lead or connector, or nothing: "rent at 10k
+   * paid in full" and "Ada was 10k paid the rest" name a record and a payer (verification review of
+   * #449 at d0dd3de). */
+  const unnamedBefore = (at: number): boolean => {
+    const word = words.at(at);
+    if (word === undefined || /[^\p{L}\p{N}]$/u.test(word)) return true;
+    const bare = word.replace(/[^\p{L}]/gu, '').toLowerCase();
+    return (
+      FIGURE_LEAD.test(bare) ||
+      HEAD_CONNECTOR.test(bare) ||
+      figureBeforeVerb(words.slice(0, words.length + at + 1)) ||
+      (heldWords !== null && bare !== '' && itemWordHeld(bare, heldWords))
+    );
+  };
   const prev = words.at(-2);
   const merchant =
     token === '' ||
@@ -2557,29 +2574,37 @@ function relativeWrongWay(
     (figureBeforeVerb(words) &&
       (prev === undefined ||
         /[^\p{L}\p{N}]$/u.test(prev) ||
-        FIGURE_LEAD.test(prev.replace(/[^\p{L}]/gu, ''))));
-  /* Paid to the merchant, straight after the verb ("paid me the rest"), after the share ("paid the
-   * balance to me", "into my account") or back ("paid the rest back"; independent review of #449 at
-   * 2e49c23). */
-  const paidRest = segment.text.trim().slice(segment.verb.length);
-  const toMerchant =
-    /^\p{L}+\s+(?:me|us)(?![\p{L}\p{N}])/iu.test(segment.text.trim()) ||
-    /(?<![\p{L}\p{N}])back(?![\p{L}\p{N}])/iu.test(paidRest) ||
-    [...paidRest.matchAll(/(?<![\p{L}\p{N}])(?:to|into)\s+(?=\p{L})/giu)].some((to) =>
-      TO_MERCHANT.test(paidRest.slice(to.index + to[0].length)),
+        (FIGURE_LEAD.test(prev.replace(/[^\p{L}]/gu, '')) && unnamedBefore(-3))));
+  const toMe = /^\p{L}+\s+(?:me|us)(?![\p{L}\p{N}])/iu.test(segment.text.trim());
+  const moneyIn = MERCHANT_RECEIVES.test(segment.verb) || !merchant || toMe;
+  if (ownPayment === MONEY_OUT) {
+    /* Beside money going out, a share paid to the merchant is money coming in, straight after the
+     * share ("paid the balance to me", "the rest into my account", "the rest back", "half back to
+     * me"; independent review of #449 at 2e49c23). Only the share's own "back" or destination counts:
+     * "paid in full and drove back" is not (verification review of #449 at d0dd3de). */
+    const paidRest = segment.text.trim().slice(segment.verb.length);
+    const shareTo = SHARE_TO_MERCHANT.exec(paidRest);
+    return (
+      moneyIn ||
+      (shareTo !== null &&
+        (shareTo[1] === undefined ||
+          TO_MERCHANT.test(paidRest.slice(shareTo.index + shareTo[0].length))))
     );
-  const moneyIn = MERCHANT_RECEIVES.test(segment.verb) || !merchant || toMerchant;
-  if (ownPayment === MONEY_OUT) return moneyIn;
+  }
   /* Beside money coming in, only "I" or "we" paying out is the other way. */
   /* Settling or clearing a share is paying it out too ("I settled the balance"; Codex on #449 at
    * 1c93b10). */
   return (
     /^(?:i|we)$/u.test(token) &&
-    !toMerchant &&
+    !toMe &&
     (MONEY_OUT.test(segment.verb) || SETTLES.test(segment.verb))
   );
 }
 
+/* A share and, straight after it, "back" or the "to"/"into" its destination follows (group 1). The
+ * destination is then read with `TO_MERCHANT`. */
+const SHARE_TO_MERCHANT =
+  /(?<![\p{L}\p{N}])(?:rest|balance|remainder|difference|half|full|everything|it|amount|money)(?:\s+back(?![\p{L}\p{N}])(?!\s+(?:to|into)\s)|(?:\s+back)?\s+(to|into)\s+(?=\p{L}))/iu;
 /* Where a share is paid when the merchant receives it ("to me", "to my account"). */
 /* The destination is the merchant's only when no other noun follows it: "my business partner" or
  * "my shop manager" is someone else (CodeRabbit on #449 at 92811e4). Words that say how, when or
@@ -2800,7 +2825,12 @@ function recordsStated(
         denied?.party ?? payment.party ?? null,
         whole,
       ) ||
-        relativeWrongWay(text.slice(0, segment.index), segment, ownPayment) ||
+        relativeWrongWay(
+          text.slice(0, segment.index),
+          segment,
+          ownPayment,
+          denied?.words ?? payment.words ?? null,
+        ) ||
         /* Or paid to someone else ("Bola paid him the rest"; Codex on #449 at dcde349). */
         payeeElsewhere(segment.text, ownPayment) ||
         relativePaidElsewhere(segment, ownPayment, denied?.words ?? payment.words ?? null) ||
