@@ -110,7 +110,7 @@ async function dueBusiness(): Promise<string> {
       plan: 'chat',
       cycleStartedAt: new Date(renewsAt.getTime() - 30 * DAY),
       renewsAt,
-      anchorDay: renewsAt.getUTCDate(),
+      anchorDay: new Date(renewsAt.getTime() + 3_600_000).getUTCDate(),
     }),
   );
   return business.id;
@@ -435,7 +435,7 @@ describe('OD-44: the initiation job', () => {
         plan: 'chat',
         cycleStartedAt: new Date(),
         renewsAt: moved,
-        anchorDay: moved.getUTCDate(),
+        anchorDay: new Date(moved.getTime() + 3_600_000).getUTCDate(),
       }),
     );
 

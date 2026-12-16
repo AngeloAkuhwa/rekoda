@@ -215,7 +215,7 @@ describe('OWN-77: on a staging database', () => {
         plan: 'chat',
         cycleStartedAt: new Date(Date.now() - 10 * DAY),
         renewsAt,
-        anchorDay: renewsAt.getUTCDate(),
+        anchorDay: new Date(renewsAt.getTime() + 3_600_000).getUTCDate(),
       }),
     );
     await designate(businessId);

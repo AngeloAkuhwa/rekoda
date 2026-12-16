@@ -644,6 +644,30 @@ export class PrivacyGateway {
   }
 
   /**
+   * Which of a message's words, if any, name the stored supplier `supplierId` (OD-79, Codex on #449
+   * at c49d976). Compared by match key only, as `resolveSupplierMention` folds a mention: nothing is
+   * created, opened, persisted or logged. Null when none does, or the supplier is not this
+   * business's.
+   */
+  async supplierNamedIn(
+    tx: TenantDb,
+    businessId: string,
+    supplierId: string,
+    mentions: readonly string[],
+  ): Promise<string | null> {
+    if (mentions.length === 0) return null;
+    const held = await suppliersRepo.supplierMatchKeyFor(tx, businessId, supplierId);
+    if (!held) return null;
+    for (const mention of mentions) {
+      const normalised = normaliseFacet('supplier_name', mention);
+      if (normalised.length < 2) continue;
+      if (matchKeyFor(businessId, 'supplier_name', normalised, this.config.matchKey) === held)
+        return mention;
+    }
+    return null;
+  }
+
+  /**
    * A storefront checkout's customer (fix-plan 6, M5b).
    *
    * Anchored on the PHONE, the fact that survives repeat orders, with the

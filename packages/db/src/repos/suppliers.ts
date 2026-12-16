@@ -52,6 +52,22 @@ export async function findOrCreateSupplier(
   }
 }
 
+/** The match key of one supplier, by id: a keyed hash, never the name. Null when this business
+ * holds no such supplier. Lets a message's words be compared with a stored supplier without
+ * opening or persisting the name (OD-79, Codex on #449 at c49d976). */
+export async function supplierMatchKeyFor(
+  tx: TenantDb,
+  businessId: string,
+  id: string,
+): Promise<string | null> {
+  const rows = await tx
+    .select({ matchKey: suppliers.matchKey })
+    .from(suppliers)
+    .where(and(eq(suppliers.businessId, businessId), eq(suppliers.id, id)))
+    .limit(1);
+  return rows[0]?.matchKey ?? null;
+}
+
 /** Ciphers by id, for the authorised boundary to open. Never plaintext. */
 export async function supplierCiphersFor(
   tx: TenantDb,

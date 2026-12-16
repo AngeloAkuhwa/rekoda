@@ -212,7 +212,7 @@ describe('OD-37: the sanctioned writers still work', () => {
         plan: 'chat',
         cycleStartedAt: new Date(),
         renewsAt: FUTURE,
-        anchorDay: FUTURE.getUTCDate(),
+        anchorDay: new Date(FUTURE.getTime() + 3_600_000).getUTCDate(),
       }),
     );
     const after = await planOf(businessId);
@@ -256,7 +256,7 @@ describe('OD-37: the sanctioned writers still work', () => {
         plan: 'chat',
         cycleStartedAt: new Date(),
         renewsAt: FUTURE,
-        anchorDay: FUTURE.getUTCDate(),
+        anchorDay: new Date(FUTURE.getTime() + 3_600_000).getUTCDate(),
       }),
     );
     // Not in grace (no failed renewal): a grace lapse must not land.

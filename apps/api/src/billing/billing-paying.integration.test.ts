@@ -108,7 +108,7 @@ async function putOnPlan(businessId: string, plan: string, cycleStart: Date, ren
       plan,
       cycleStartedAt: cycleStart,
       renewsAt,
-      anchorDay: renewsAt.getUTCDate(),
+      anchorDay: new Date(renewsAt.getTime() + 3_600_000).getUTCDate(),
     }),
   );
 }
