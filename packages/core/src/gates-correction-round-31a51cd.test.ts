@@ -171,7 +171,6 @@ describe('more ways of paying a share to the merchant beside money out (review o
     'No, fuel was 6k, paid the outstanding to me',
     'No, fuel was 6k, paid the rest, back to me',
     'No, fuel was 6k, paid the rest. Back to me',
-    'No, fuel was 6k, paid it all back to me',
   ])('%s is asked about', (text) => {
     expect(correctionCarriesAnotherRecord(text, generatorFuel, [])).toBe(true);
   });

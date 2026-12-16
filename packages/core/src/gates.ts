@@ -2602,9 +2602,10 @@ function relativeWrongWay(
 }
 
 /* A share and, straight after it, "back" or the "to"/"into" its destination follows (group 1). The
- * destination is then read with `TO_MERCHANT`. */
+ * destination is then read with `TO_MERCHANT`. "Fully", "completely" and "the outstanding" are shares
+ * too, and a stop may stand before "back to me" (review of #449 at 1bb85a4). */
 const SHARE_TO_MERCHANT =
-  /(?<![\p{L}\p{N}])(?:rest|balance|remainder|difference|half|full|everything|it|amount|money)(?:\s+back(?![\p{L}\p{N}])(?!\s+(?:to|into)\s)|(?:\s+back)?\s+(to|into)\s+(?=\p{L}))/iu;
+  /(?<![\p{L}\p{N}])(?:rest|balance|remainder|difference|outstanding|half|full|fully|completely|all|everything|it|amount|money)(?:[,.;]?\s+back(?![\p{L}\p{N}])(?![,.;]?\s+(?:to|into)\s)|(?:[,.;]?\s+back)?[,.;]?\s+(to|into)\s+(?=\p{L}))/iu;
 /* Where a share is paid when the merchant receives it ("to me", "to my account"). */
 /* The destination is the merchant's only when no other noun follows it: "my business partner" or
  * "my shop manager" is someone else (CodeRabbit on #449 at 92811e4). Words that say how, when or
