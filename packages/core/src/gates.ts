@@ -4378,8 +4378,10 @@ const FIELD_CORRECTIONS_AFTER = String.raw`(?:\s*(?:,\s*)?(?:and|&)?\s+(?:(?:pai
  * still asked about (independent review of #449 at fe9816f). */
 /* The second pair may name its field between the figure and the correcting phrase ("and 6k delivery
  * fee not 5k"; Codex on #449 at 514854e); any other word there is still read as goods. */
+/* A contracted denial ("wasn't 40k and 10k") is read as "not" is (independent review of #449 at
+ * a345316). */
 const AND_FIGURE_AFTER_CORRECTION = new RegExp(
-  String.raw`(?<![\p{L}\p{N}])(?:not|instead\s+of|rather\s+than)\s+(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?\s*,?\s*(?:and|&|plus)\s+(?:₦|NGN|N)?\s*\d(?![\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?(?:\s+(?:${FIELD}|delivery))?\s+(?:not|instead\s+of|rather\s+than)\s+(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?${FIELD_CORRECTIONS_AFTER}${PAYMENT_CLOSING}[\s,.;!:&-]*$)`,
+  String.raw`(?<![\p{L}\p{N}])(?:not|(?:was|is|were|are)n['’]?t|instead\s+of|rather\s+than)\s+(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?\s*,?\s*(?:and|&|plus)\s+(?:₦|NGN|N)?\s*\d(?![\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?(?:\s+(?:${FIELD}|delivery))?\s+(?:not|(?:was|is|were|are)n['’]?t|instead\s+of|rather\s+than)\s+(?:₦|NGN|N)?\s*\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?(?:\s+naira)?${FIELD_CORRECTIONS_AFTER}${PAYMENT_CLOSING}[\s,.;!:&-]*$)`,
   'iu',
 );
 
