@@ -2066,7 +2066,7 @@ const ON_PURPOSE = new RegExp(
 /* Space before the figure is read once: a second run only after a currency mark (independent review
  * of #449 at fc6b7c9). */
 const CORRECTING_PHRASE = new RegExp(
-  String.raw`(?<![\p{L}\p{N}])(?:(?:not|instead\s+of|rather\s+than)(?:\s+(?:the|that|this|it|its|it's|was|paid)){0,2}|should\s+be|make\s+it|change(?:\s+\p{L}+){0,2}\s+to)\s*(?:(?:₦|NGN|N)\s*)?\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?`,
+  String.raw`(?<![\p{L}\p{N}])(?:(?:not|(?:was|is|were|are)n['’]?t|instead\s+of|rather\s+than)(?:\s+(?:the|that|this|it|its|it's|was|paid)){0,2}|should\s+be|make\s+it|change(?:\s+\p{L}+){0,2}\s+to)\s*(?:(?:₦|NGN|N)\s*)?\d[\d,.]*(?:\s*[km](?![\p{L}\p{N}]))?`,
   'giu',
 );
 /* A sentence end, never a decimal point (a digit follows it). */
@@ -3779,7 +3779,7 @@ function withoutFigureMethodOrTime(clause: string): string {
  * at 2269231). */
 function endsAtCorrection(clause: string): boolean {
   return new RegExp(
-    String.raw`(?<![\p{L}\p{N}])(?:(?:not|instead\s+of|rather\s+than)(?:\s+(?:the|that|this|it|its|it's|was|paid)){0,2}|should\s+be)\s+${HELD_FIELD_FIGURE}(?:\s+${UNIT_AFTER_FIGURE})?\s*$`,
+    String.raw`(?<![\p{L}\p{N}])(?:(?:not|(?:was|is|were|are)n['’]?t|instead\s+of|rather\s+than)(?:\s+(?:the|that|this|it|its|it's|was|paid)){0,2}|should\s+be)\s+${HELD_FIELD_FIGURE}(?:\s+${UNIT_AFTER_FIGURE})?\s*$`,
     'iu',
   ).test(clause);
 }
@@ -4038,7 +4038,7 @@ function opensNextCorrection(
    * (independent review of #449 at 9e0dfa0). */
   /* So does a sale with nothing paid, stated with its own verb or as its customer's purchase ("No,
    * Bola bought 4 caps on credit not 3"; Codex on #449 at b7ed937), under the same conditions. */
-  const item =
+  const credited =
     held.soleCorrection === true &&
     ((held.ownVerb === OWN_VERBS['RecordPurchase'] && held.ownVerb.test(verb)) ||
       (held.onCredit === true &&
@@ -4046,6 +4046,17 @@ function opensNextCorrection(
         (held.ownVerb.test(verb) || (customerBuys && CUSTOMER_BUYS.test(verb)))))
       ? timeless.replace(HEAD_ON_CREDIT, '')
       : timeless;
+  /* The held customer buying from the merchant names the sale's own seller ("No, Bola bought 4 caps
+   * from me not 3"; Codex on #449 at df0d790), under the same conditions: only the held customer as
+   * subject, only "me" or "us", and only when nothing follows the correction. Another seller ("from
+   * Tunde") is still something else. */
+  const item =
+    held.soleCorrection === true &&
+    held.ownVerb === OWN_VERBS['RecordSale'] &&
+    customerBuys &&
+    CUSTOMER_BUYS.test(verb)
+      ? credited.replace(HEAD_FROM_MERCHANT, '')
+      : credited;
   if (item === '' && timeless !== '') return true;
   if (HELD_WORDS.test(item) && itemWordsHeld(item, held.words)) return true;
   /* A purchase's own stored description after its own verb ("No, bought 4 bags of rice not 3"
@@ -4295,6 +4306,8 @@ const SETTLES = /^(?:settled|settle|settles|settling|cleared|clear|clears|cleari
 /* The held customer taking goods is that sale too ("No, Bola took 4 caps not 3"; `new-name-1` and
  * `credit-1` in the AI eval set; Codex on #449 at 4449a0e); taking out of stock stays an adjustment's
  * verb, and is only read so with the held customer as subject. */
+/* The merchant as the seller after a held customer's purchase ("caps from me", "caps from us"). */
+const HEAD_FROM_MERCHANT = /(?:^|\s+)from\s+(?:me|us)$/iu;
 const CUSTOMER_BUYS =
   /^(?:bought|buy|buys|buying|purchased|purchase|purchases|purchasing|took|take|takes|taking)$/iu;
 /** Whether the subject before a head is the held customer by name ("Bola bought 3 caps"). */
